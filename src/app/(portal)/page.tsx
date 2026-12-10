@@ -51,7 +51,7 @@ export default function Inicio() {
             <ul className="space-y-2">
               {painel.pendencias.map((p) => (
                 <li key={p.protocolo}>
-                  <Link href={`/pedidos/${p.protocolo}`} className="block rounded-xl border border-borda bg-white p-3.5 hover:border-marca/40">
+                  <Link href={`/pedidos/detalhe?p=${p.protocolo}`} className="block rounded-xl border border-borda bg-white p-3.5 hover:border-marca/40">
                     <p className="font-semibold text-titulo">{p.cliente.nome}</p>
                     <p className="text-sm">{STATUS[p.status].falta}</p>
                   </Link>

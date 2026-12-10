@@ -16,7 +16,7 @@ chamar as rotas `/api/portal/*` do motor (ver a especificação da fase 1).
 | `/simular` | CPF e celular do cliente, autorização e todos os prazos |
 | `/pedido/novo?prazo=84` | Emitir pedido em 3 passos: dados do cliente, dados bancários, documentos |
 | `/pedidos` | Lista com busca e filtros |
-| `/pedidos/[protocolo]` | Detalhe com o que falta, linha do tempo dos 8 status e documentos |
+| `/pedidos/detalhe?p=CC-...` | Detalhe com o que falta, linha do tempo dos 8 status e documentos |
 | `/admin/parceiros` | Interno: parceiros e agentes |
 
 ## Rodar

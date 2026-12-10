@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Circle, FileCheck2, FileWarning, MessageCircle } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { SeloStatus } from "@/components/selo-status";
@@ -12,8 +12,8 @@ import { ESTEIRA, STATUS } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
-export default function DetalhePedido() {
-  const { protocolo } = useParams<{ protocolo: string }>();
+function Detalhe() {
+  const protocolo = useSearchParams().get("p") ?? "";
   const [p, setP] = useState<Pedido | null>();
   useEffect(() => { api.pedido(protocolo).then((x) => setP(x ?? null)); }, [protocolo]);
 
@@ -101,5 +101,13 @@ export default function DetalhePedido() {
         <a href="#" className={estilosBotao("secundario", "w-full")}><MessageCircle className="h-5 w-5" /> Falar com o suporte</a>
       </main>
     </>
+  );
+}
+
+export default function DetalhePedido() {
+  return (
+    <Suspense>
+      <Detalhe />
+    </Suspense>
   );
 }

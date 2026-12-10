@@ -1,0 +1,92 @@
+/** Os 8 status que o parceiro vê (especificação fase 1, 09/12). Ordem da esteira. */
+export type StatusPedido =
+  | "AGUARDANDO_DOCUMENTOS"
+  | "RECEBIDO"
+  | "EM_VALIDACAO"
+  | "PROPOSTA_ENVIADA"
+  | "AGUARDANDO_ASSINATURA"
+  | "ANUENCIA"
+  | "PAGA"
+  | "NAO_APROVADO";
+
+export interface Oferta {
+  prazo: number;          // meses
+  parcela: number;
+  valorLiberado: number;
+  taxaMensal: number;     // % a.m.
+}
+
+export interface Simulacao {
+  id: string;
+  nome: string;           // primeiro nome devolvido pela consulta
+  cpf: string;
+  celular: string;
+  margemDisponivel: number;
+  ofertas: Oferta[];
+  criadaEm: string;
+}
+
+export type TipoDocumento = "DOCUMENTO_PESSOAL" | "EXTRATO_INSS";
+
+export interface Documento {
+  tipo: TipoDocumento;
+  enviado: boolean;
+  enviadoEm?: string;
+}
+
+export interface EventoPedido {
+  status: StatusPedido;
+  quando: string;
+}
+
+export interface Pedido {
+  protocolo: string;
+  cliente: { nome: string; cpf: string; celular: string };
+  oferta: Oferta;
+  status: StatusPedido;
+  motivo?: string;        // quando Não aprovado
+  agente: string;
+  documentos: Documento[];
+  eventos: EventoPedido[];
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
+export interface DadosCliente {
+  nome: string;
+  nascimento: string;
+  email?: string;
+  cep: string;
+  endereco: string;
+  numero: string;
+  complemento?: string;
+}
+
+export interface DadosBancarios {
+  banco: string;
+  agencia: string;
+  conta: string;
+  tipoConta: "CORRENTE" | "POUPANCA";
+  contaDoCliente: boolean;
+}
+
+export interface Usuario {
+  nome: string;
+  email: string;
+  papel: "GESTOR" | "AGENTE" | "ADMIN";
+  organizacao: string;
+}
+
+export interface Painel {
+  mes: { pedidos: number; emAndamento: number; pagos: number; valorPago: number };
+  pendencias: Pedido[];
+  ultimos: Pedido[];
+}
+
+export interface Organizacao {
+  id: number;
+  nome: string;
+  cnpj: string;
+  ativa: boolean;
+  agentes: { id: number; nome: string; email: string; papel: "GESTOR" | "AGENTE"; ativo: boolean }[];
+}

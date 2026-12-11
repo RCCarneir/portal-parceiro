@@ -35,6 +35,7 @@ const MENSAGENS: Record<string, string> = {
   valor_acima_do_limite: "Esse valor passa do limite neste prazo. Simule de novo.",
   linha_invalida: "Uma das linhas escolhidas não vale mais. Simule de novo.",
   contrato_invalido: "Contrato escolhido não pertence a esse benefício. Simule de novo.",
+  sem_aumento: "O motor não tem mais o aumento do reajuste para este cliente. Simule de novo.",
   extrato_obrigatorio: "Envie o extrato do INSS antes de pedir a análise.",
   extrato_sem_emprestimo_novo: "Com o extrato, o motor não encontrou empréstimo novo para este cliente. Fale com a mesa.",
   pedido_nao_encontrado: "Pedido não encontrado.",
@@ -198,6 +199,13 @@ const exemplo = {
               novo: { prazo: 96, parcela: 334.4, valorLiberado: 14156.89, taxaMensal: 1.85, banco: "FACTA" } },
             { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "2290", margem: 105.35,
               novo: { prazo: 96, parcela: 105.35, valorLiberado: 4460.02, taxaMensal: 1.85, banco: "FACTA" } }] },
+      } : {}),
+      // CPF terminado em 01: endividado sem nenhuma oferta hoje, só o aumento do reajuste
+      ...(d.endsWith("01") ? {
+        ofertas: [], margemDisponivel: 0,
+        analise: { caminho: "SEM_OPCAO" as const, perfil: "ENDIVIDADO", motivo: "Margem toda comprometida e sem portabilidade vantajosa hoje.",
+          margemComplementar: { ano: 2027, valor: 1912.55, parcela: 45.16, prazo: 96, banco: "FACTA" },
+          beneficios: [{ chave: "REF", papel: "REF" as const, especie: "Aposentadoria por idade", nbFinal: "4410", margem: 0, novo: null }] },
       } : {}),
     };
   },

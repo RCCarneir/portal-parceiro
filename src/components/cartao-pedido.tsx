@@ -16,7 +16,9 @@ export function CartaoPedido({ pedido }: { pedido: Pedido }) {
           <SeloStatus status={pedido.status} />
         </div>
         <p className="text-sm">
-          {pedido.tipo === "ANALISE"
+          {pedido.tipo === "AUMENTO"
+            ? `Pré-digitação do aumento · ${moeda(pedido.oferta.valorLiberado)} em ${pedido.oferta.prazo}x`
+            : pedido.tipo === "ANALISE"
             ? `Análise portabilidade/refin${pedido.oferta.valorLiberado > 0 ? ` · troco estimado ${moeda(pedido.oferta.valorLiberado)}` : ""}`
             : `${moeda(pedido.oferta.valorLiberado)} · ${pedido.oferta.prazo}x de ${moeda(pedido.oferta.parcela)}`}
         </p>

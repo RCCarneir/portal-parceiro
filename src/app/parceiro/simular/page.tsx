@@ -155,7 +155,17 @@ export default function Simular() {
             <SemEmprestimoNovo analise={sim.analise} onAnalise={() => {
               sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
               router.push("/parceiro/pedido/analise");
-            }} />
+            }} onAumento={an?.margemComplementar ? () => {
+              const mc = an.margemComplementar!;
+              const chave = bens[0]?.chave ?? "REF";
+              sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
+              sessionStorage.setItem("portal:linhas", JSON.stringify({
+                linhas: [{ tipo: "AUMENTO", beneficio: chave }],
+                resumo: [{ tipo: "AUMENTO", beneficio: chave, rotulo: bens.length ? rotuloBen(chave) : "Aumento do reajuste", valor: mc.valor,
+                  detalhe: `Aumento (pré-digitação) · ${mc.prazo}x de ${moeda(mc.parcela)}` }],
+              }));
+              router.push("/parceiro/pedido/novo?linhas=1");
+            } : undefined} />
           ) : (
           <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
             <div className="space-y-4">

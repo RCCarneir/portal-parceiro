@@ -25,7 +25,28 @@ export function BeneficiosAnalisados({ analise }: { analise?: AnaliseMotor }) {
 }
 
 /** Sem empréstimo novo: mostra o caminho que o motor indicou em vez de encerrar. */
-export function SemEmprestimoNovo({ analise, onAnalise }: { analise?: AnaliseMotor; onAnalise: () => void }) {
+/** Endividado sem oferta hoje: em vez de encerrar, oferece a pré-digitação do aumento do reajuste. */
+function AumentoPreDigitacao({ analise, onAumento }: { analise?: AnaliseMotor; onAumento?: () => void }) {
+  const mc = analise?.margemComplementar;
+  if (!mc || !onAumento) return null;
+  return (
+    <Card className="space-y-3 border-sucesso/40 bg-sucesso-suave">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-2 font-bold text-titulo"><TrendingUp className="h-5 w-5 text-sucesso" /> Oportunidade de aumento</p>
+          <p className="text-sm">Com o reajuste de {mc.ano ?? "janeiro"} a margem do cliente cresce. Dá para deixar o pedido pré-digitado agora e ele sai quando o reajuste entrar.</p>
+        </div>
+        <div className="text-right">
+          <p className="text-2xl font-bold text-titulo">{moeda(mc.valor)}</p>
+          <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>
+        </div>
+      </div>
+      <Button className="w-full sm:w-auto" onClick={onAumento}>Fazer pré-digitação do aumento</Button>
+    </Card>
+  );
+}
+
+export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?: AnaliseMotor; onAnalise: () => void; onAumento?: () => void }) {
   const caminho = analise?.caminho ?? "SEM_OPCAO";
   if (caminho === "PORTABILIDADE" || caminho === "EXTRATO") {
     const troco = analise?.trocoPortabilidade;
@@ -56,15 +77,19 @@ export function SemEmprestimoNovo({ analise, onAnalise }: { analise?: AnaliseMot
           </ol>
           <Button className="w-full" onClick={onAnalise}><FileText className="h-4 w-4" /> Enviar extrato para análise</Button>
         </Card>
+        <div className="md:col-span-2"><AumentoPreDigitacao analise={analise} onAumento={onAumento} /></div>
       </div>
     );
   }
   return (
-    <Card className="space-y-2">
-      <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
-      <p className="text-sm">{analise?.motivo || "A consulta não encontrou margem para um contrato novo nem portabilidade agora."}</p>
-      <BeneficiosAnalisados analise={analise} />
-    </Card>
+    <div className="space-y-4">
+      <Card className="space-y-2">
+        <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
+        <p className="text-sm">{analise?.motivo || "A consulta não encontrou margem para um contrato novo nem portabilidade agora."}</p>
+        <BeneficiosAnalisados analise={analise} />
+      </Card>
+      <AumentoPreDigitacao analise={analise} onAumento={onAumento} />
+    </div>
   );
 }
 

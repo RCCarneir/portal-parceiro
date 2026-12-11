@@ -62,6 +62,9 @@ function Detalhe() {
             </div>
             <SeloStatus status={p.status} />
           </div>
+          {p.tipo === "AUMENTO" && (
+            <p className="rounded-lg bg-sucesso-suave p-3 text-sm text-sucesso-texto">Pré-digitação do aumento do reajuste. O pedido sai quando o reajuste entrar na margem do cliente.</p>
+          )}
           {p.tipo === "ANALISE" ? (
             <div className="rounded-lg bg-bloco p-3 text-sm">
               <p className="font-semibold text-titulo">Análise de portabilidade e refinanciamento</p>

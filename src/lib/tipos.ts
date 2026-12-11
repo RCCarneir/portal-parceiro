@@ -63,7 +63,7 @@ export interface BeneficioMotor {
 
 /** Uma linha do pedido: novo num benefício ou portabilidade de contratos de um benefício. */
 export interface LinhaSelecionada {
-  tipo: "NOVO" | "PORTABILIDADE";
+  tipo: "NOVO" | "PORTABILIDADE" | "AUMENTO";
   beneficio: string;
   prazo?: number;
   valor?: number;
@@ -95,9 +95,9 @@ export interface AnaliseMotor {
 export interface Pedido {
   protocolo: string;
   /** EMPRESTIMO (novo, com valor) ou ANALISE (portabilidade/refin pelo extrato; valor = troco estimado). */
-  tipo?: "EMPRESTIMO" | "ANALISE";
+  tipo?: "EMPRESTIMO" | "ANALISE" | "AUMENTO";
   /** Pedido com várias linhas (novo por benefício e portabilidade por contrato). */
-  linhas?: { tipo: "NOVO" | "PORTABILIDADE"; beneficio: string; especie: string; nbFinal?: string | null;
+  linhas?: { tipo: "NOVO" | "PORTABILIDADE" | "AUMENTO"; beneficio: string; especie: string; nbFinal?: string | null;
     valor?: number; parcela?: number; prazo?: number; banco?: string | null; troco?: number; contratos?: unknown[] }[] | null;
   cliente: { nome: string; cpf: string; celular: string };
   oferta: Oferta;

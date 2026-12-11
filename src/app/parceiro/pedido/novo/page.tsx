@@ -195,7 +195,7 @@ function Formulario() {
 
       {passo === 0 && alvo && (
         <div className="space-y-3">
-          <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" situacao={docs.EXTRATO} onEnviado={recarregar}
+          <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" rotuloBotao="Enviar extrato" situacao={docs.EXTRATO} onEnviado={recarregar}
             ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
               A leitura do extrato preenche o cadastro e a conta do benefício. Extrato de pagamento ou de outro dia é recusado.</>} />
           {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
@@ -302,7 +302,7 @@ function Formulario() {
             A conta está no nome e no CPF do cliente.
           </label>
           {alvo && (
-            <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" situacao={docs.CARTAO_BENEFICIO}
+            <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" rotuloBotao="Enviar foto do cartão" situacao={docs.CARTAO_BENEFICIO}
               onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
               ajuda="Obrigatória quando o benefício é pago por cartão magnético. Foto da frente do cartão, com o nome legível." />
           )}
@@ -312,7 +312,7 @@ function Formulario() {
 
       {passo === 3 && alvo && (
         <div className="space-y-3">
-          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade titulo="Documento com foto"
+          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
             situacao={docs.RG ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
             ajuda="RG ou CNH do cliente, frente e verso." />
           <Card className="space-y-1.5">

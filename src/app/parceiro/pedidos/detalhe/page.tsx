@@ -23,9 +23,9 @@ function DocumentosDoPedido({ protocolo, aoMudar }: { protocolo: string; aoMudar
   return (
     <div className="space-y-3">
       <h2 className="text-base font-bold text-titulo">Documentos</h2>
-      <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" situacao={docs.EXTRATO} onEnviado={depois}
+      <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" rotuloBotao="Enviar extrato" situacao={docs.EXTRATO} onEnviado={depois}
         ajuda={<>Histórico de Empréstimo Consignado emitido <strong>hoje</strong> no Meu INSS (PDF).</>} />
-      <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade titulo="Documento com foto"
+      <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
         situacao={docs.RG ?? docs.CNH} onEnviado={depois} ajuda="RG ou CNH do cliente, frente e verso." />
       {docs.CARTAO_BENEFICIO && (
         <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" situacao={docs.CARTAO_BENEFICIO} onEnviado={depois} />

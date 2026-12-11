@@ -45,8 +45,10 @@ export function SeloDocumento({ s }: { s?: SituacaoDocumento }) {
  * ou um único PDF com os dois lados.
  */
 export function EnvioDocumento({
-  alvo, tipo, titulo, ajuda, situacao, extra, onEnviado, escolherIdentidade,
+  alvo, tipo, titulo, ajuda, situacao, extra, onEnviado, escolherIdentidade, rotuloBotao,
 }: {
+  /** texto do botão de envio (padrão: "Enviar") */
+  rotuloBotao?: string;
   alvo: AlvoDocumento;
   tipo: GrupoDocumento;
   titulo: string;
@@ -136,7 +138,7 @@ export function EnvioDocumento({
             </button>
           )}
           {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
-          <Button type="button" className="w-full" disabled={!pronto} carregando={enviando} onClick={enviar}>Enviar {titulo.toLowerCase()}</Button>
+          <Button type="button" className="w-full" disabled={!pronto} carregando={enviando} onClick={enviar}>{rotuloBotao ?? "Enviar"}</Button>
         </div>
       )}
     </Card>

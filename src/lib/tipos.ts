@@ -110,6 +110,14 @@ export interface CadastroMotor {
   contaBeneficio?: { banco: string; agencia: string; conta: string } | null;
   bloqueioAssinatura?: string | null;
 }
-export interface StatusDocumentos { docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>; cadastro: CadastroMotor }
+/** Oferta refeita pelo motor com o extrato (a simulação é só a prévia). */
+export interface ConfirmacaoOferta {
+  estado: "SEM_EXTRATO" | "PROCESSANDO" | "CONFIRMADA" | "CONFERENCIA" | "SEM_EMPRESTIMO_NOVO";
+  mensagem?: string;
+  oferta?: Oferta;
+  margemExtrato?: number | null;
+  margemPrevia?: number | null;
+}
+export interface StatusDocumentos { docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>; cadastro: CadastroMotor; confirmacao?: ConfirmacaoOferta }
 /** Onde o documento entra: na simulação (pedido em montagem) ou num pedido já emitido. */
 export type AlvoDocumento = { simulacaoId: string } | { protocolo: string };

@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { EnvioDocumento } from "@/components/envio-documento";
 import { useDocumentos } from "@/lib/use-documentos";
 import { Cabecalho } from "@/components/cabecalho";
@@ -12,7 +12,7 @@ import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { ajustarOferta } from "@/lib/oferta";
 import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
-import type { DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
+import type { ConfirmacaoOferta, DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
 const PASSOS = ["Extrato", "Dados do cliente", "Conta para o crédito", "Documento com foto"];
@@ -83,9 +83,15 @@ function Formulario() {
   }, []);
 
   const base = sim?.ofertas.find((o) => o.prazo === prazo);
-  const oferta: Oferta | undefined = base && valorPedido ? ajustarOferta(base, "credito", valorPedido) : base;
+  const previa: Oferta | undefined = base && valorPedido ? ajustarOferta(base, "credito", valorPedido) : base;
+  // a simulação é a prévia; com o extrato o motor refaz a oferta e ela vale (pedido menor que o confirmado fica como pedido)
+  const conf = status?.confirmacao;
+  const confirmada = conf?.estado === "CONFIRMADA" && conf.oferta ? conf.oferta : undefined;
+  const oferta: Oferta | undefined = confirmada
+    ? (valorPedido && valorPedido < confirmada.valorLiberado ? ajustarOferta(confirmada, "credito", valorPedido) : confirmada)
+    : previa;
 
-  if (!sim || !oferta) {
+  if (!sim || !oferta || !previa) {
     return (
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="mb-4">Faça uma simulação antes de emitir o pedido.</p>
@@ -121,7 +127,8 @@ function Formulario() {
   const b = (k: keyof DadosBancarios) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBanco({ ...banco, [k]: e.target.value });
 
   const docs = status?.docs ?? {};
-  const extratoOk = ["LIDO", "RECEBIDO"].includes(docs.EXTRATO?.estado ?? "");
+  const extratoOk = ["LIDO", "RECEBIDO"].includes(docs.EXTRATO?.estado ?? "")
+    && (!conf || conf.estado === "CONFIRMADA" || conf.estado === "CONFERENCIA");
   const cartaoOk = !!docs.CARTAO_BENEFICIO && docs.CARTAO_BENEFICIO.estado !== "RECUSADO";
   const identidadeOk = [docs.RG, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
   const passoOk = [
@@ -158,8 +165,8 @@ function Formulario() {
       r = await api.emitirPedido({
       simulacaoId: sim!.id,
       celular: soDigitos(celular),
-      prazo,
-      valor: valorPedido,
+      prazo: oferta!.prazo,
+      valor: confirmada ? oferta!.valorLiberado : valorPedido,
       cliente,
       banco,
       documentos: [...(extratoOk ? ["EXTRATO_INSS" as const] : []), ...(identidadeOk ? ["DOCUMENTO_PESSOAL" as const] : [])],
@@ -178,10 +185,11 @@ function Formulario() {
     <main className="mx-auto max-w-lg space-y-4 px-4 py-4 md:max-w-2xl md:px-8 md:py-6">
       <Card className="flex items-center justify-between bg-gelo py-3">
         <div className="text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">{confirmada ? "Confirmada pelo extrato" : "Prévia da simulação"}</p>
           <p className="font-bold text-titulo">{moeda(oferta.valorLiberado)}</p>
-          <p>{oferta.prazo}x de {moeda(oferta.parcela)}</p>
+          <p>{oferta.prazo}x de {moeda(oferta.parcela)}{oferta.banco ? ` · ${oferta.banco}` : ""}</p>
         </div>
-        <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>
+        {!confirmada && <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>}
       </Card>
 
       <ol className="flex gap-2" aria-label="Etapas">
@@ -200,6 +208,9 @@ function Formulario() {
               A leitura do extrato preenche o cadastro e a conta do benefício. Extrato de pagamento ou de outro dia é recusado.</>} />
           {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
             <p className="rounded-xl bg-bloco p-3 text-sm">Pelo cadastro, este CPF é de <strong>{titulo(cadMotor.nome)}</strong>. Confira se é o seu cliente antes de continuar.</p>
+          )}
+          {conf && conf.estado !== "SEM_EXTRATO" && docs.EXTRATO?.estado !== "LENDO" && (
+            <ConfirmacaoDaOferta conf={conf} previa={previa} oferta={oferta} />
           )}
         </div>
       )}
@@ -334,6 +345,40 @@ function Formulario() {
         )}
       </div>
     </main>
+  );
+}
+
+/** Oferta refeita pelo motor com o extrato, lado a lado com a prévia da simulação. */
+function ConfirmacaoDaOferta({ conf, previa, oferta }: { conf: ConfirmacaoOferta; previa: Oferta; oferta: Oferta }) {
+  if (conf.estado === "PROCESSANDO") {
+    return <Card className="flex items-center gap-3 text-sm"><Loader2 className="h-5 w-5 animate-spin text-marca" /> Refazendo a oferta com o extrato...</Card>;
+  }
+  if (conf.estado === "SEM_EMPRESTIMO_NOVO") {
+    return <p role="alert" className="rounded-xl bg-erro-suave p-3 text-sm text-erro">{conf.mensagem}</p>;
+  }
+  if (conf.estado === "CONFERENCIA") {
+    return <p className="rounded-xl border border-destaque/40 bg-destaque-suave p-3 text-sm text-alerta-texto">{conf.mensagem}</p>;
+  }
+  const dif = Math.round((oferta.valorLiberado - previa.valorLiberado) * 100) / 100;
+  const igual = Math.abs(dif) < 1 && oferta.prazo === previa.prazo;
+  const linha = (rotulo: string, o: Oferta, forte?: boolean) => (
+    <div className={cn("flex items-baseline justify-between gap-3", forte ? "text-titulo" : "text-texto/80")}>
+      <span className="text-sm">{rotulo}</span>
+      <span className={cn("text-right text-sm", forte && "font-bold")}>{moeda(o.valorLiberado)} em {o.prazo}x de {moeda(o.parcela)}{o.banco ? ` · ${o.banco}` : ""}</span>
+    </div>
+  );
+  return (
+    <Card className="space-y-2">
+      <CardTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-sucesso" /> Oferta confirmada pelo extrato</CardTitle>
+      {linha("Prévia", previa)}
+      {linha("Com o extrato", oferta, true)}
+      <p className={cn("rounded-lg p-2 text-sm", igual ? "bg-bloco" : dif < 0 ? "bg-destaque-suave text-alerta-texto" : "bg-sucesso-suave text-sucesso-texto")}>
+        {igual ? "Igual à prévia." : dif < 0 ? `${moeda(-dif)} a menos que a prévia. Avise o cliente antes de seguir.` : dif > 0 ? `${moeda(dif)} a mais que a prévia.` : `Mesmo valor, prazo diferente da prévia.`}
+        {conf.margemExtrato && conf.margemPrevia && Math.abs(conf.margemExtrato - conf.margemPrevia) >= 1
+          ? ` Margem pelo extrato: ${moeda(conf.margemExtrato)} (na prévia, ${moeda(conf.margemPrevia)}).` : ""}
+      </p>
+      <p className="text-xs text-texto/80">O pedido sai com a oferta confirmada.</p>
+    </Card>
   );
 }
 

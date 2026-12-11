@@ -33,6 +33,7 @@ const MENSAGENS: Record<string, string> = {
   dados_bancarios_incompletos: "Preencha banco, agência e conta do cliente.",
   recebimento_invalido: "Informe como o cliente recebe o benefício.",
   valor_acima_do_limite: "Esse valor passa do limite neste prazo. Simule de novo.",
+  extrato_sem_emprestimo_novo: "Com o extrato, o motor não encontrou empréstimo novo para este cliente. Fale com a mesa.",
   pedido_nao_encontrado: "Pedido não encontrado.",
 };
 
@@ -128,7 +129,10 @@ const exemplo = {
     await espera(200);
     const d = docsExemplo[JSON.stringify(alvo)] ?? {};
     const lido = d.EXTRATO?.estado === "LIDO";
-    return { docs: { ...d }, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
+    const confirmacao: StatusDocumentos["confirmacao"] = !d.EXTRATO ? { estado: "SEM_EXTRATO" } : !lido ? { estado: "PROCESSANDO" }
+      : { estado: "CONFIRMADA", margemExtrato: 240, margemPrevia: 262,
+          oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, banco: "BRB" } };
+    return { docs: { ...d }, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
   },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
   async cep(cep: string): Promise<Endereco> {

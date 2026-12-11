@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Check, Circle, FileCheck2, FileWarning, MessageCircle } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { LinkCliente } from "@/components/link-cliente";
+import { EnvioDocumento } from "@/components/envio-documento";
+import { useDocumentos } from "@/lib/use-documentos";
 import { SeloStatus } from "@/components/selo-status";
 import { Card, CardTitle } from "@/components/ui/card";
 import { estilosBotao } from "@/components/ui/button";
@@ -12,6 +14,25 @@ import { dataHora, mascaraCpf, moeda } from "@/lib/formato";
 import { ESTEIRA, STATUS } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
+
+function DocumentosDoPedido({ protocolo, aoMudar }: { protocolo: string; aoMudar: () => void }) {
+  const alvo = { protocolo };
+  const { status, recarregar } = useDocumentos(alvo);
+  const docs = status?.docs ?? {};
+  const depois = () => { recarregar(); aoMudar(); };
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-bold text-titulo">Documentos</h2>
+      <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" situacao={docs.EXTRATO} onEnviado={depois}
+        ajuda={<>Histórico de Empréstimo Consignado emitido <strong>hoje</strong> no Meu INSS (PDF).</>} />
+      <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade titulo="Documento com foto"
+        situacao={docs.RG ?? docs.CNH} onEnviado={depois} ajuda="RG ou CNH do cliente, frente e verso." />
+      {docs.CARTAO_BENEFICIO && (
+        <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" situacao={docs.CARTAO_BENEFICIO} onEnviado={depois} />
+      )}
+    </div>
+  );
+}
 
 function Detalhe() {
   const protocolo = useSearchParams().get("p") ?? "";
@@ -80,23 +101,22 @@ function Detalhe() {
           </ol>
         </Card>
 
-        <Card className="space-y-2">
-          <CardTitle>Documentos</CardTitle>
-          {p.documentos.map((d) => (
-            <div key={d.tipo} className="flex items-center justify-between rounded-lg bg-bloco p-3 text-sm">
-              <span className="flex items-center gap-2">
-                {d.enviado ? <FileCheck2 className="h-4 w-4 text-sucesso" /> : <FileWarning className="h-4 w-4 text-destaque" />}
-                {d.tipo === "DOCUMENTO_PESSOAL" ? "Documento pessoal" : "Extrato do INSS"}
-              </span>
-              {d.enviado ? <span className="text-xs font-semibold text-sucesso-texto">Enviado</span> : (
-                <label className="cursor-pointer text-sm font-semibold text-marca hover:underline">
-                  Enviar
-                  <input type="file" accept="image/*,application/pdf" className="sr-only" />
-                </label>
-              )}
-            </div>
-          ))}
-        </Card>
+        {["PAGA", "NAO_APROVADO"].includes(p.status) ? (
+          <Card className="space-y-2">
+            <CardTitle>Documentos</CardTitle>
+            {p.documentos.map((d) => (
+              <div key={d.tipo} className="flex items-center justify-between rounded-lg bg-bloco p-3 text-sm">
+                <span className="flex items-center gap-2">
+                  {d.enviado ? <FileCheck2 className="h-4 w-4 text-sucesso" /> : <FileWarning className="h-4 w-4 text-destaque" />}
+                  {d.tipo === "DOCUMENTO_PESSOAL" ? "Documento pessoal" : "Extrato do INSS"}
+                </span>
+                <span className="text-xs font-semibold">{d.enviado ? "Enviado" : "Não enviado"}</span>
+              </div>
+            ))}
+          </Card>
+        ) : (
+          <DocumentosDoPedido protocolo={p.protocolo} aoMudar={() => api.pedido(protocolo).then((x) => x && setP(x))} />
+        )}
 
         {p.status !== "NAO_APROVADO" && <LinkCliente protocolo={p.protocolo} />}
 

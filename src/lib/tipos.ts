@@ -98,3 +98,18 @@ export interface Organizacao {
   ativa: boolean;
   agentes: { id: number; nome: string; email: string; papel: "GESTOR" | "AGENTE"; ativo: boolean }[];
 }
+
+/** Documentos enviados pelo portal (mesmo caminho do painel: Worker, cofre e OCR do motor). */
+export type GrupoDocumento = "EXTRATO" | "HOLERITE" | "RG" | "CNH" | "CARTAO_BENEFICIO";
+export type EstadoDocumento = "LENDO" | "LIDO" | "RECEBIDO" | "RECUSADO";
+export interface SituacaoDocumento { estado: EstadoDocumento; mensagem: string | null; enviadoEm: string }
+export interface CadastroMotor {
+  nome?: string | null;
+  nascimento?: string | null;
+  recebeCartao?: boolean;
+  contaBeneficio?: { banco: string; agencia: string; conta: string } | null;
+  bloqueioAssinatura?: string | null;
+}
+export interface StatusDocumentos { docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>; cadastro: CadastroMotor }
+/** Onde o documento entra: na simulação (pedido em montagem) ou num pedido já emitido. */
+export type AlvoDocumento = { simulacaoId: string } | { protocolo: string };

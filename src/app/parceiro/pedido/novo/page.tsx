@@ -2,7 +2,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Camera, CheckCircle2, FileUp, Upload } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { EnvioDocumento } from "@/components/envio-documento";
+import { useDocumentos } from "@/lib/use-documentos";
 import { Cabecalho } from "@/components/cabecalho";
 import { Button, estilosBotao } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -13,7 +15,8 @@ import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/l
 import type { DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
-const PASSOS = ["Dados do cliente", "Conta para o crédito", "Documentos"];
+const PASSOS = ["Extrato", "Dados do cliente", "Conta para o crédito", "Documento com foto"];
+const titulo = (t: string) => t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E) /g, (m) => m.toLowerCase());
 const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi"];
 
 function Formulario() {
@@ -24,7 +27,6 @@ function Formulario() {
   const [passo, setPasso] = useState(0);
   const [cliente, setCliente] = useState<DadosCliente>({ nome: "", nascimento: "", cep: "", endereco: "", numero: "" });
   const [banco, setBanco] = useState<DadosBancarios>({ recebimento: "", banco: "", agencia: "", conta: "", tipoConta: "CORRENTE", contaDoCliente: false });
-  const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
   const ultimoCep = useRef("");
@@ -32,6 +34,18 @@ function Formulario() {
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");
   const [resultado, setResultado] = useState<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>();
+  const alvo = sim ? { simulacaoId: sim.id } : undefined;
+  const { status, recarregar } = useDocumentos(alvo);
+  const cadMotor = status?.cadastro;
+
+  // OCR do extrato + bureau (cadastro-dados do motor): completa o que ainda está vazio
+  useEffect(() => {
+    if (!cadMotor) return;
+    const nome = cadMotor.nome ? (cadMotor.nome === cadMotor.nome.toUpperCase() ? titulo(cadMotor.nome) : cadMotor.nome) : "";
+    setCliente((a) => ({ ...a, nome: a.nome || nome, nascimento: a.nascimento || cadMotor.nascimento || "" }));
+    const meio = cadMotor.recebeCartao ? "CARTAO" : cadMotor.contaBeneficio ? "CONTA" : "";
+    if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
+  }, [cadMotor]);
 
   useEffect(() => {
     const s = sessionStorage.getItem("portal:simulacao");
@@ -106,9 +120,14 @@ function Formulario() {
   const c = (k: keyof DadosCliente) => (e: React.ChangeEvent<HTMLInputElement>) => setCliente({ ...cliente, [k]: e.target.value });
   const b = (k: keyof DadosBancarios) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBanco({ ...banco, [k]: e.target.value });
 
+  const docs = status?.docs ?? {};
+  const extratoOk = ["LIDO", "RECEBIDO"].includes(docs.EXTRATO?.estado ?? "");
+  const cartaoOk = !!docs.CARTAO_BENEFICIO && docs.CARTAO_BENEFICIO.estado !== "RECUSADO";
+  const identidadeOk = [docs.RG, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
   const passoOk = [
+    extratoOk,
     cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
-    banco.recebimento === "CONTA" || (banco.recebimento === "CARTAO" && banco.banco && banco.agencia && banco.conta && banco.contaDoCliente),
+    banco.recebimento === "CONTA" || (banco.recebimento === "CARTAO" && banco.banco && banco.agencia && banco.conta && banco.contaDoCliente && cartaoOk),
     true,
   ][passo];
 
@@ -143,7 +162,7 @@ function Formulario() {
       valor: valorPedido,
       cliente,
       banco,
-      documentos: (Object.keys(docs) as TipoDocumento[]).filter((t) => docs[t]),
+      documentos: [...(extratoOk ? ["EXTRATO_INSS" as const] : []), ...(identidadeOk ? ["DOCUMENTO_PESSOAL" as const] : [])],
       observacao: obs || undefined,
       });
     } catch (err) {
@@ -174,7 +193,18 @@ function Formulario() {
         ))}
       </ol>
 
-      {passo === 0 && (
+      {passo === 0 && alvo && (
+        <div className="space-y-3">
+          <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" situacao={docs.EXTRATO} onEnviado={recarregar}
+            ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
+              A leitura do extrato preenche o cadastro e a conta do benefício. Extrato de pagamento ou de outro dia é recusado.</>} />
+          {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
+            <p className="rounded-xl bg-bloco p-3 text-sm">Encontramos <strong>{titulo(cadMotor.nome)}</strong>. Continue para conferir os dados.</p>
+          )}
+        </div>
+      )}
+
+      {passo === 1 && (
         <Card className="space-y-4">
           <CardTitle>Dados do cliente</CardTitle>
           <div className="grid grid-cols-2 gap-3">
@@ -209,7 +239,7 @@ function Formulario() {
         </Card>
       )}
 
-      {passo === 1 && (
+      {passo === 2 && (
         <Card className="space-y-4">
           <CardTitle>Conta para o crédito</CardTitle>
           <fieldset className="space-y-2">
@@ -230,10 +260,16 @@ function Formulario() {
             </p>
           )}
           {banco.recebimento === "CONTA" && (
-            <p className="rounded-xl bg-bloco p-3 text-sm">
-              O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício. Conferimos pelo extrato do INSS,
-              não precisa preencher os dados bancários.
-            </p>
+            <div className="space-y-1 rounded-xl bg-bloco p-3 text-sm">
+              <p>O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício, conferida pelo extrato. Não precisa preencher dados bancários.</p>
+              {cadMotor?.contaBeneficio && (
+                <p className="font-semibold text-titulo">
+                  Conta do benefício: banco {cadMotor.contaBeneficio.banco}
+                  {cadMotor.contaBeneficio.agencia ? ` · agência ${cadMotor.contaBeneficio.agencia}` : ""}
+                  {cadMotor.contaBeneficio.conta ? ` · conta ${cadMotor.contaBeneficio.conta}` : ""}
+                </p>
+              )}
+            </div>
           )}
           {banco.recebimento === "CARTAO" && (<>
           <p className="text-sm">Informe a conta para o crédito, no nome e no CPF do titular do benefício.</p>
@@ -265,57 +301,33 @@ function Formulario() {
               onChange={(e) => setBanco({ ...banco, contaDoCliente: e.target.checked })} />
             A conta está no nome e no CPF do cliente.
           </label>
+          {alvo && (
+            <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" situacao={docs.CARTAO_BENEFICIO}
+              onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
+              ajuda="Obrigatória quando o benefício é pago por cartão magnético. Foto da frente do cartão, com o nome legível." />
+          )}
           </>)}
         </Card>
       )}
 
-      {passo === 2 && (
+      {passo === 3 && alvo && (
         <div className="space-y-3">
-          {([
-            ["DOCUMENTO_PESSOAL", "Documento pessoal", "RG ou CNH, frente e verso"],
-            ["EXTRATO_INSS", "Extrato do INSS", "Extrato de pagamento ou do empréstimo (Meu INSS)"],
-          ] as const).map(([tipo, titulo, ajuda]) => (
-            <Card key={tipo} className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <CardTitle>{titulo}</CardTitle>
-                  <p className="text-sm">{ajuda}</p>
-                </div>
-                <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", docs[tipo] ? "bg-sucesso-suave text-sucesso-texto" : "bg-bloco text-texto")}>
-                  {docs[tipo] ? "Enviado" : "Pendente"}
-                </span>
-              </div>
-              {docs[tipo] ? (
-                <p className="flex items-center gap-2 rounded-lg bg-bloco p-2.5 text-sm"><FileUp className="h-4 w-4 text-marca" /> {docs[tipo]}</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {[["Tirar foto", Camera, "environment"], ["Enviar arquivo", Upload, undefined]].map(([rot, Icone, captura]) => {
-                    const I = Icone as typeof Camera;
-                    return (
-                      <label key={rot as string} className={estilosBotao("secundario", "cursor-pointer text-sm")}>
-                        <I className="h-4 w-4" /> {rot as string}
-                        <input type="file" accept="image/*,application/pdf" capture={captura as "environment" | undefined} className="sr-only"
-                          onChange={(e) => e.target.files?.[0] && setDocs({ ...docs, [tipo]: e.target.files[0].name })} />
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </Card>
-          ))}
+          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade titulo="Documento com foto"
+            situacao={docs.RG ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
+            ajuda="RG ou CNH do cliente, frente e verso." />
           <Card className="space-y-1.5">
             <label htmlFor="obs" className="block text-sm font-medium text-titulo">Observação (opcional)</label>
             <textarea id="obs" rows={3} value={obs} onChange={(e) => setObs(e.target.value)}
               className="w-full rounded-xl border border-borda p-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20" />
           </Card>
-          <p className="text-xs text-texto/80">Pode enviar o pedido mesmo com documento pendente e mandar depois pelo detalhe do pedido.</p>
+          {!identidadeOk && <p className="text-xs text-texto/80">Pode emitir o pedido sem o documento com foto e mandar depois pelo detalhe do pedido.</p>}
         </div>
       )}
 
       {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
       <div className="flex gap-3 pt-1">
         {passo > 0 && <Button variante="secundario" className="flex-1" onClick={() => setPasso(passo - 1)}>Voltar</Button>}
-        {passo < 2 ? (
+        {passo < 3 ? (
           <Button className="flex-[2]" disabled={!passoOk} onClick={() => setPasso(passo + 1)}>Continuar</Button>
         ) : (
           <Button className="flex-[2]" carregando={enviando} onClick={enviar}>Enviar pedido</Button>

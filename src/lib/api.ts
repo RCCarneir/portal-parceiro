@@ -7,7 +7,7 @@
  * qualquer outro valor          -> dados de exemplo (mock.ts), para ver as telas.
  */
 import { ofertasPara, organizacoesExemplo, pedidosExemplo, usuarioExemplo } from "./mock";
-import type { DadosBancarios, DadosCliente, Organizacao, Painel, Pedido, Simulacao, TipoDocumento, Usuario } from "./tipos";
+import type { AlvoDocumento, DadosBancarios, DadosCliente, GrupoDocumento, Organizacao, Painel, Pedido, Simulacao, StatusDocumentos, TipoDocumento, Usuario } from "./tipos";
 import { EM_ANDAMENTO, PEDE_ACAO } from "./status";
 import { soDigitos } from "./formato";
 
@@ -92,9 +92,44 @@ const real = {
   cep: (cep: string) => chamar<Endereco>(`/cep/${encodeURIComponent(cep)}`),
   linkCliente: (protocolo: string) =>
     chamar<{ url: string }>(`/pedidos/${encodeURIComponent(protocolo)}/link-cliente`, { metodo: "POST", corpo: {} }),
+  enviarDocumento: async (alvo: AlvoDocumento, tipo: GrupoDocumento, arquivos: ArquivoEnvio[], extra?: { celular?: string; nome?: string }) =>
+    chamar<{ ok: boolean; codigo?: string; mensagem?: string }>("/documentos", {
+      corpo: { ...alvo, tipo, arquivos: await Promise.all(arquivos.map(paraBase64)), celular: extra?.celular ?? "", nome: extra?.nome ?? "" },
+    }),
+  statusDocumentos: (alvo: AlvoDocumento) =>
+    chamar<StatusDocumentos>(`/documentos?${new URLSearchParams(alvo as Record<string, string>).toString()}`),
 };
 
+export interface ArquivoEnvio { campo: "file_unico" | "file_frente" | "file_verso"; arquivo: File }
+export const TAMANHO_MAXIMO = 10 * 1024 * 1024;
+
+function paraBase64({ campo, arquivo }: ArquivoEnvio) {
+  return new Promise<{ campo: string; nome: string; mime: string; base64: string }>((ok, falha) => {
+    const r = new FileReader();
+    r.onload = () => ok({ campo, nome: arquivo.name, mime: arquivo.type || "application/octet-stream", base64: String(r.result) });
+    r.onerror = () => falha(new Error("Não foi possível ler o arquivo."));
+    r.readAsDataURL(arquivo);
+  });
+}
+
+// estado dos documentos no modo exemplo (só para ver as telas)
+const docsExemplo: Record<string, StatusDocumentos["docs"]> = {};
+
 const exemplo = {
+  async enviarDocumento(alvo: AlvoDocumento, tipo: GrupoDocumento, _arquivos: ArquivoEnvio[], _extra?: { celular?: string; nome?: string }) {
+    await espera(800);
+    const k = JSON.stringify(alvo);
+    const d = (docsExemplo[k] ??= {});
+    d[tipo] = { estado: tipo === "CARTAO_BENEFICIO" ? "RECEBIDO" : "LENDO", mensagem: null, enviadoEm: new Date().toISOString() };
+    if (tipo !== "CARTAO_BENEFICIO") setTimeout(() => { d[tipo] = { ...d[tipo]!, estado: "LIDO" }; }, 2500);
+    return { ok: true } as { ok: boolean; codigo?: string; mensagem?: string };
+  },
+  async statusDocumentos(alvo: AlvoDocumento): Promise<StatusDocumentos> {
+    await espera(200);
+    const d = docsExemplo[JSON.stringify(alvo)] ?? {};
+    const lido = d.EXTRATO?.estado === "LIDO";
+    return { docs: { ...d }, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
+  },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
   async cep(cep: string): Promise<Endereco> {
     await espera(300);

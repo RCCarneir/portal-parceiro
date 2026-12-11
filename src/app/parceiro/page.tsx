@@ -22,7 +22,7 @@ export default function Inicio() {
   return (
     <>
       <Cabecalho />
-      <main className="mx-auto max-w-lg space-y-5 px-4 py-5">
+      <main className="mx-auto max-w-lg space-y-5 px-4 py-5 md:max-w-5xl md:px-8 md:py-8">
         <section>
           <p className="text-sm">Olá, {eu?.nome.split(" ")[0] ?? ""}</p>
           <h1 className="text-2xl font-bold text-titulo">{eu?.organizacao ?? "\u00a0"}</h1>
@@ -32,7 +32,7 @@ export default function Inicio() {
           <Calculator className="h-5 w-5" /> Nova simulação
         </Link>
 
-        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-3">
+        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             ["Pedidos no mês", painel?.mes.pedidos],
             ["Em andamento", painel?.mes.emAndamento],

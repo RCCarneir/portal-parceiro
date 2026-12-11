@@ -8,7 +8,7 @@ import { SeloStatus } from "@/components/selo-status";
 import { Card, CardTitle } from "@/components/ui/card";
 import { estilosBotao } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { cpfOculto, dataHora, moeda } from "@/lib/formato";
+import { dataHora, mascaraCpf, moeda } from "@/lib/formato";
 import { ESTEIRA, STATUS } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
@@ -32,12 +32,12 @@ function Detalhe() {
   return (
     <>
       <Cabecalho titulo={`Pedido ${p.protocolo}`} voltar="/parceiro/pedidos" />
-      <main className="mx-auto max-w-lg space-y-4 px-4 py-4">
+      <main className="mx-auto max-w-lg space-y-4 px-4 py-4 md:max-w-3xl md:px-8 md:py-6">
         <Card className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-lg font-bold text-titulo">{p.cliente.nome}</p>
-              <p className="text-sm">CPF {cpfOculto(p.cliente.cpf)}</p>
+              <p className="text-sm">CPF {mascaraCpf(p.cliente.cpf)}</p>
             </div>
             <SeloStatus status={p.status} />
           </div>

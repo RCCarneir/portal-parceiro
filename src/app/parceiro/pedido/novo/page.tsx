@@ -8,7 +8,7 @@ import { Button, estilosBotao } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { cpfOculto, mascaraCelular, moeda, soDigitos } from "@/lib/formato";
+import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import type { DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
@@ -23,13 +23,18 @@ function Formulario() {
   const [banco, setBanco] = useState<DadosBancarios>({ banco: "", agencia: "", conta: "", tipoConta: "CORRENTE", contaDoCliente: false });
   const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
+  const [celular, setCelular] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");
   const [resultado, setResultado] = useState<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>();
 
   useEffect(() => {
     const s = sessionStorage.getItem("portal:simulacao");
-    if (s) setSim(JSON.parse(s));
+    if (s) {
+      const x: Simulacao = JSON.parse(s);
+      setSim(x);
+      if (x.celular) setCelular(mascaraCelular(x.celular));
+    }
   }, []);
 
   const oferta: Oferta | undefined = sim?.ofertas.find((o) => o.prazo === prazo);
@@ -70,7 +75,7 @@ function Formulario() {
   const b = (k: keyof DadosBancarios) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBanco({ ...banco, [k]: e.target.value });
 
   const passoOk = [
-    cliente.nome.trim().split(" ").length >= 2 && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
+    cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
     banco.banco && banco.agencia && banco.conta && banco.contaDoCliente,
     true,
   ][passo];
@@ -82,6 +87,7 @@ function Formulario() {
     try {
       r = await api.emitirPedido({
       simulacaoId: sim!.id,
+      celular: soDigitos(celular),
       prazo,
       cliente,
       banco,
@@ -98,7 +104,7 @@ function Formulario() {
   }
 
   return (
-    <main className="mx-auto max-w-lg space-y-4 px-4 py-4">
+    <main className="mx-auto max-w-lg space-y-4 px-4 py-4 md:max-w-2xl md:px-8 md:py-6">
       <Card className="flex items-center justify-between bg-gelo py-3">
         <div className="text-sm">
           <p className="font-bold text-titulo">{moeda(oferta.valorLiberado)}</p>
@@ -120,8 +126,10 @@ function Formulario() {
         <Card className="space-y-4">
           <CardTitle>Dados do cliente</CardTitle>
           <div className="grid grid-cols-2 gap-3">
-            <Campo rotulo="CPF" readOnly value={cpfOculto(sim.cpf)} />
-            <Campo rotulo="Celular" readOnly value={mascaraCelular(sim.celular)} />
+            <Campo rotulo="CPF" readOnly value={mascaraCpf(sim.cpf)} />
+            <Campo rotulo="Celular do cliente" name="celular" type="tel" inputMode="tel" placeholder="(27) 99999-9999"
+              value={celular} onChange={(e) => setCelular(mascaraCelular(e.target.value))}
+              ajuda="Para onde vai o link de assinatura." />
           </div>
           <Campo rotulo="Nome completo" name="nome" autoComplete="off" value={cliente.nome} onChange={c("nome")} />
           <Campo rotulo="Data de nascimento" name="nascimento" type="date" value={cliente.nascimento} onChange={c("nascimento")} />
@@ -129,7 +137,17 @@ function Formulario() {
           <Campo rotulo="CEP" name="cep" inputMode="numeric" value={cliente.cep}
             onChange={(e) => {
               const cep = soDigitos(e.target.value).slice(0, 8);
-              setCliente({ ...cliente, cep, endereco: cep.length === 8 && !cliente.endereco ? "Rua Sete de Setembro, Centro, Vitória - ES" : cliente.endereco });
+              setCliente((atual) => ({ ...atual, cep }));
+              if (cep.length === 8 && !cliente.endereco) {
+                fetch(`https://viacep.com.br/ws/${cep}/json/`)
+                  .then((r) => r.json())
+                  .then((d) => {
+                    if (d && !d.erro && d.logradouro) {
+                      setCliente((atual) => ({ ...atual, endereco: atual.endereco || `${d.logradouro}, ${d.bairro} - ${d.localidade}/${d.uf}` }));
+                    }
+                  })
+                  .catch(() => {});
+              }
             }}
             ajuda="O endereço é preenchido pelo CEP." />
           <Campo rotulo="Endereço" name="endereco" value={cliente.endereco} onChange={c("endereco")} />

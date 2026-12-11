@@ -1,22 +1,20 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ShieldCheck } from "lucide-react";
+import { Check } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { celularValido, cpfOculto, cpfValido, mascaraCelular, mascaraCpf, moeda } from "@/lib/formato";
+import { cpfValido, mascaraCpf, moeda } from "@/lib/formato";
 import type { Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
 export default function Simular() {
   const router = useRouter();
   const [cpf, setCpf] = useState("");
-  const [celular, setCelular] = useState("");
-  const [consentiu, setConsentiu] = useState(false);
-  const [erros, setErros] = useState<{ cpf?: string; celular?: string; consent?: string }>({});
+  const [erros, setErros] = useState<{ cpf?: string }>({});
   const [carregando, setCarregando] = useState(false);
   const [falha, setFalha] = useState("");
   const [sim, setSim] = useState<Simulacao>();
@@ -26,14 +24,12 @@ export default function Simular() {
     e.preventDefault();
     const novos: typeof erros = {};
     if (!cpfValido(cpf)) novos.cpf = "Confira o CPF.";
-    if (!celularValido(celular)) novos.celular = "Informe o celular com DDD.";
-    if (!consentiu) novos.consent = "O cliente precisa autorizar a consulta.";
     setErros(novos);
     if (Object.keys(novos).length) return;
     setCarregando(true);
     setFalha("");
     try {
-      const r = await api.simular(cpf, celular);
+      const r = await api.simular(cpf);
       setSim(r);
       setEscolhido(r.ofertas[0]?.prazo);
     } catch (err) {
@@ -53,10 +49,10 @@ export default function Simular() {
     return (
       <>
         <Cabecalho titulo="Prazos disponíveis" />
-        <main className="mx-auto max-w-lg space-y-4 px-4 py-5">
+        <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-2xl md:px-8 md:py-8">
           <Card className="flex items-center justify-between bg-gelo">
             <div>
-              <p className="text-xs font-medium">Cliente · CPF {cpfOculto(sim.cpf)}</p>
+              <p className="text-xs font-medium">Cliente · CPF {mascaraCpf(sim.cpf)}</p>
               <p className="text-lg font-bold text-titulo">Parcela de até {moeda(sim.margemDisponivel)}</p>
             </div>
             <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Trocar</Button>
@@ -66,7 +62,7 @@ export default function Simular() {
               <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
               <p className="text-sm">
                 A consulta não encontrou margem para um contrato novo agora. Nossa equipe pode avaliar outras opções,
-                como a portabilidade. Fale com a Carrera Carneiro informando o celular do cliente.
+                como a portabilidade. Fale com a Carrera Carneiro informando o CPF do cliente.
               </p>
             </Card>
           ) : (
@@ -110,30 +106,18 @@ export default function Simular() {
   return (
     <>
       <Cabecalho titulo="Simular" />
-      <main className="mx-auto max-w-lg space-y-4 px-4 py-5">
+      <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-2xl md:px-8 md:py-8">
         <div>
           <h1 className="text-xl font-bold text-titulo">Nova simulação</h1>
-          <p className="text-sm">Consignado INSS. Informe os dados do cliente para ver todos os prazos.</p>
+          <p className="text-sm">Consignado INSS. Informe o CPF do cliente para ver todos os prazos.</p>
         </div>
         <form onSubmit={simular} className="space-y-4" noValidate>
           <Card className="space-y-4">
             <Campo rotulo="CPF do cliente" name="cpf" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00"
               value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} erro={erros.cpf} />
-            <Campo rotulo="Celular do cliente" name="celular" type="tel" inputMode="tel" placeholder="(27) 99999-9999"
-              value={celular} onChange={(e) => setCelular(mascaraCelular(e.target.value))} erro={erros.celular} />
           </Card>
-          <label className={cn("flex gap-3 rounded-xl border bg-white p-4 text-sm", erros.consent ? "border-erro" : "border-borda")}>
-            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" checked={consentiu} onChange={(e) => setConsentiu(e.target.checked)} />
-            <span>
-              O cliente está presente e autoriza a Carrera Carneiro a consultar os dados do benefício INSS e a entrar em contato pelo celular informado.
-              {erros.consent && <span className="mt-1 block text-erro">{erros.consent}</span>}
-            </span>
-          </label>
           {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
           <Button type="submit" className="w-full" carregando={carregando}>Ver prazos</Button>
-          <p className="flex items-center justify-center gap-1.5 text-xs text-texto/80">
-            <ShieldCheck className="h-4 w-4 text-sucesso" /> Dados protegidos. O CPF não fica visível no portal.
-          </p>
         </form>
       </main>
     </>

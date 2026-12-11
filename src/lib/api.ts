@@ -73,11 +73,10 @@ const real = {
   entrar: (email: string, senha: string) => chamar<Usuario>("/auth/login", { corpo: { email, senha } }),
   sair: () => chamar<{ ok: boolean }>("/auth/logout", { metodo: "POST", corpo: {} }),
   eu: () => chamar<Usuario>("/me"),
-  simular: (cpf: string, celular: string) =>
-    chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf), celular: soDigitos(celular), autorizado: true } }),
+  simular: (cpf: string) => chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf) } }),
   emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
-      corpo: { simulacaoId: p.simulacaoId, prazo: p.prazo, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
+      corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
     }),
   pedidos: () => chamar<Pedido[]>("/pedidos"),
   pedido: (protocolo: string) => chamar<Pedido>(`/pedidos/${encodeURIComponent(protocolo)}`).catch((e) => {
@@ -103,7 +102,7 @@ const exemplo = {
   },
 
   /** POST /api/portal/simulacoes  (consulta da margem + ofertas-novo no motor) */
-  async simular(cpf: string, celular: string): Promise<Simulacao> {
+  async simular(cpf: string): Promise<Simulacao> {
     await espera(900);
     const d = soDigitos(cpf);
     const margem = 180 + (Number(d.slice(-3)) % 340); // varia por CPF, só para o exemplo
@@ -111,7 +110,7 @@ const exemplo = {
       id: `SIM-${d.slice(-4)}`,
       nome: "Cliente",
       cpf: d,
-      celular: soDigitos(celular),
+      celular: "",
       margemDisponivel: margem,
       ofertas: ofertasPara(margem),
       criadaEm: new Date().toISOString(),
@@ -121,6 +120,7 @@ const exemplo = {
   /** POST /api/portal/pedidos */
   async emitirPedido(_: {
     simulacaoId: string;
+    celular: string;
     prazo: number;
     cliente: DadosCliente;
     banco: DadosBancarios;

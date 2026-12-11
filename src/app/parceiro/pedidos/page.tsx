@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Search } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { CartaoPedido } from "@/components/cartao-pedido";
+import { SeloStatus } from "@/components/selo-status";
+import { dataCurta, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { api } from "@/lib/api";
 import { EM_ANDAMENTO, PEDE_ACAO } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
@@ -25,18 +28,21 @@ export default function Pedidos() {
   const visiveis = useMemo(() => {
     const f = FILTROS.find((x) => x.id === filtro)!.f;
     const q = busca.trim().toLowerCase();
-    return (lista ?? []).filter(f).filter((p) => !q || p.cliente.nome.toLowerCase().includes(q) || p.protocolo.toLowerCase().includes(q));
+    const qd = soDigitos(q);
+    return (lista ?? []).filter(f).filter((p) => !q || p.cliente.nome.toLowerCase().includes(q) || p.protocolo.toLowerCase().includes(q)
+      || (qd.length >= 3 && p.cliente.cpf.includes(qd)));
   }, [lista, filtro, busca]);
 
   return (
     <>
       <Cabecalho titulo="Pedidos" />
-      <main className="mx-auto max-w-lg space-y-3 px-4 py-4">
+      <h1 className="mx-auto hidden max-w-5xl px-8 pt-8 text-2xl font-bold text-titulo md:block">Pedidos</h1>
+      <main className="mx-auto max-w-lg space-y-3 px-4 py-4 md:max-w-5xl md:px-8 md:pt-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-texto/60" />
           <input
-            aria-label="Buscar por nome ou número do pedido"
-            placeholder="Buscar por nome ou número"
+            aria-label="Buscar por nome, CPF ou número do pedido"
+            placeholder="Buscar por nome, CPF ou número"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             className="h-12 w-full rounded-xl border border-borda bg-white pl-11 pr-4 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20"
@@ -56,7 +62,36 @@ export default function Pedidos() {
         ) : visiveis.length === 0 ? (
           <p className="py-10 text-center text-sm">Nenhum pedido aqui.</p>
         ) : (
-          <ul className="space-y-2">{visiveis.map((p) => <li key={p.protocolo}><CartaoPedido pedido={p} /></li>)}</ul>
+          <>
+            <ul className="space-y-2 md:hidden">{visiveis.map((p) => <li key={p.protocolo}><CartaoPedido pedido={p} /></li>)}</ul>
+            <div className="hidden overflow-hidden rounded-xl border border-borda bg-white md:block">
+              <table className="w-full text-sm">
+                <thead className="bg-bloco text-left text-xs font-semibold uppercase tracking-wide text-texto/80">
+                  <tr>
+                    <th className="px-4 py-3">Cliente</th><th className="px-4 py-3">CPF</th><th className="px-4 py-3 text-right">Valor</th>
+                    <th className="px-4 py-3">Parcelas</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Atualizado</th><th className="px-4 py-3">Pedido</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-borda">
+                  {visiveis.map((p) => (
+                    <tr key={p.protocolo} className="hover:bg-gelo/60">
+                      <td className="px-4 py-3 font-semibold text-titulo">
+                        <Link href={`/parceiro/pedidos/detalhe?p=${p.protocolo}`} className="hover:underline">{p.cliente.nome}</Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{mascaraCpf(p.cliente.cpf)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{moeda(p.oferta.valorLiberado)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{p.oferta.prazo}x {moeda(p.oferta.parcela)}</td>
+                      <td className="px-4 py-3"><SeloStatus status={p.status} /></td>
+                      <td className="whitespace-nowrap px-4 py-3">{dataCurta(p.atualizadoEm)}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Link href={`/parceiro/pedidos/detalhe?p=${p.protocolo}`} className="font-semibold text-marca hover:underline">{p.protocolo}</Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </main>
     </>

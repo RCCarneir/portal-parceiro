@@ -24,7 +24,7 @@ export default function Inicio() {
           <h1 className="text-2xl font-bold text-titulo">Scopel Odonto</h1>
         </section>
 
-        <Link href="/simular" className={estilosBotao("acao", "w-full")}>
+        <Link href="/parceiro/simular" className={estilosBotao("acao", "w-full")}>
           <Calculator className="h-5 w-5" /> Nova simulação
         </Link>
 
@@ -51,7 +51,7 @@ export default function Inicio() {
             <ul className="space-y-2">
               {painel.pendencias.map((p) => (
                 <li key={p.protocolo}>
-                  <Link href={`/pedidos/detalhe?p=${p.protocolo}`} className="block rounded-xl border border-borda bg-white p-3.5 hover:border-marca/40">
+                  <Link href={`/parceiro/pedidos/detalhe?p=${p.protocolo}`} className="block rounded-xl border border-borda bg-white p-3.5 hover:border-marca/40">
                     <p className="font-semibold text-titulo">{p.cliente.nome}</p>
                     <p className="text-sm">{STATUS[p.status].falta}</p>
                   </Link>
@@ -64,7 +64,7 @@ export default function Inicio() {
         <section className="space-y-2">
           <div className="flex items-baseline justify-between">
             <h2 className="text-base font-semibold text-titulo">Últimos pedidos</h2>
-            <Link href="/pedidos" className="text-sm font-semibold text-marca hover:underline">Ver todos</Link>
+            <Link href="/parceiro/pedidos" className="text-sm font-semibold text-marca hover:underline">Ver todos</Link>
           </div>
           <ul className="space-y-2">
             {painel?.ultimos.map((p) => <li key={p.protocolo}><CartaoPedido pedido={p} /></li>)}

@@ -39,7 +39,7 @@ export default function Simular() {
   function emitir() {
     if (!sim || !escolhido) return;
     sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
-    router.push(`/pedido/novo?prazo=${escolhido}`);
+    router.push(`/parceiro/pedido/novo?prazo=${escolhido}`);
   }
 
   if (sim) {

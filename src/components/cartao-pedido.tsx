@@ -7,7 +7,7 @@ import { SeloStatus } from "./selo-status";
 export function CartaoPedido({ pedido }: { pedido: Pedido }) {
   return (
     <Link
-      href={`/pedidos/detalhe?p=${pedido.protocolo}`}
+      href={`/parceiro/pedidos/detalhe?p=${pedido.protocolo}`}
       className="flex items-center gap-3 rounded-xl border border-borda bg-white p-4 transition-colors hover:border-marca/40"
     >
       <div className="min-w-0 flex-1 space-y-1.5">

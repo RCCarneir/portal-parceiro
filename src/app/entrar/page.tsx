@@ -19,7 +19,7 @@ export default function Entrar() {
     setCarregando(true);
     try {
       await api.entrar(email, senha);
-      router.push("/");
+      router.push("/parceiro");
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível entrar.");
       setCarregando(false);

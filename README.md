@@ -9,15 +9,19 @@ chamar as rotas `/api/portal/*` do motor (ver a especificação da fase 1).
 
 ## Telas
 
+Um endereço só para todos os acessos: `/parceiro` (parceiros), `/cliente` (área do cliente, futura) e `/equipe` (time interno).
+
+
 | Rota | Tela |
 |---|---|
-| `/entrar` | Login por e-mail e senha |
-| `/` | Início: resumo do mês, pendências e últimos pedidos |
-| `/simular` | CPF e celular do cliente, autorização e todos os prazos |
-| `/pedido/novo?prazo=84` | Emitir pedido em 3 passos: dados do cliente, dados bancários, documentos |
-| `/pedidos` | Lista com busca e filtros |
-| `/pedidos/detalhe?p=CC-...` | Detalhe com o que falta, linha do tempo dos 8 status e documentos |
-| `/admin/parceiros` | Interno: parceiros e agentes |
+| `/` | Porta de entrada única: leva ao login |
+| `/entrar` | Login por e-mail e senha (depois leva cada perfil à sua área) |
+| `/parceiro` | Início: resumo do mês, pendências e últimos pedidos |
+| `/parceiro/simular` | CPF e celular do cliente, autorização e todos os prazos |
+| `/parceiro/pedido/novo?prazo=84` | Emitir pedido em 3 passos: dados do cliente, dados bancários, documentos |
+| `/parceiro/pedidos` | Lista com busca e filtros |
+| `/parceiro/pedidos/detalhe?p=CC-...` | Detalhe com o que falta, linha do tempo dos 8 status e documentos |
+| `/equipe/parceiros` | Equipe: parceiros e agentes |
 
 ## Rodar
 

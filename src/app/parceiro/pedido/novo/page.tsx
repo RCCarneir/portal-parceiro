@@ -37,7 +37,7 @@ function Formulario() {
     return (
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="mb-4">Faça uma simulação antes de emitir o pedido.</p>
-        <Link href="/simular" className={estilosBotao("acao")}>Ir para Simular</Link>
+        <Link href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</Link>
       </main>
     );
   }
@@ -58,8 +58,8 @@ function Formulario() {
           </Card>
         )}
         <div className="grid gap-3">
-          <Link href={`/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
-          <Link href="/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
+          <Link href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
+          <Link href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
         </div>
       </main>
     );
@@ -95,7 +95,7 @@ function Formulario() {
           <p className="font-bold text-titulo">{moeda(oferta.valorLiberado)}</p>
           <p>{oferta.prazo}x de {moeda(oferta.parcela)}</p>
         </div>
-        <Link href="/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>
+        <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>
       </Card>
 
       <ol className="flex gap-2" aria-label="Etapas">
@@ -223,7 +223,7 @@ function Formulario() {
 export default function EmitirPedido() {
   return (
     <>
-      <Cabecalho titulo="Emitir pedido" voltar="/simular" />
+      <Cabecalho titulo="Emitir pedido" voltar="/parceiro/simular" />
       <Suspense>
         <Formulario />
       </Suspense>

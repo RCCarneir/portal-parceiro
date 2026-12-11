@@ -17,8 +17,8 @@ function Detalhe() {
   const [p, setP] = useState<Pedido | null>();
   useEffect(() => { api.pedido(protocolo).then((x) => setP(x ?? null)); }, [protocolo]);
 
-  if (p === undefined) return (<><Cabecalho titulo="Pedido" voltar="/pedidos" /><p className="py-10 text-center text-sm">Carregando…</p></>);
-  if (p === null) return (<><Cabecalho titulo="Pedido" voltar="/pedidos" /><p className="py-10 text-center text-sm">Pedido não encontrado.</p></>);
+  if (p === undefined) return (<><Cabecalho titulo="Pedido" voltar="/parceiro/pedidos" /><p className="py-10 text-center text-sm">Carregando…</p></>);
+  if (p === null) return (<><Cabecalho titulo="Pedido" voltar="/parceiro/pedidos" /><p className="py-10 text-center text-sm">Pedido não encontrado.</p></>);
 
   const quando = Object.fromEntries(p.eventos.map((e) => [e.status, e.quando]));
   const naoAprovado = p.status === "NAO_APROVADO";
@@ -30,7 +30,7 @@ function Detalhe() {
 
   return (
     <>
-      <Cabecalho titulo={`Pedido ${p.protocolo}`} voltar="/pedidos" />
+      <Cabecalho titulo={`Pedido ${p.protocolo}`} voltar="/parceiro/pedidos" />
       <main className="mx-auto max-w-lg space-y-4 px-4 py-4">
         <Card className="space-y-2">
           <div className="flex items-start justify-between gap-2">

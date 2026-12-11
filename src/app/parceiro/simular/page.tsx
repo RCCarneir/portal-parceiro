@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { cpfValido, mascaraCpf, moeda } from "@/lib/formato";
-import type { LinhaSelecionada, Simulacao } from "@/lib/tipos";
+import type { LinhaSelecionada, Oferta, Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 
@@ -83,15 +83,33 @@ export default function Simular() {
     const margemTotal = an?.margem ?? sim.margemDisponivel;
     const melhorTotal = multi ? comNovo.reduce((t, b) => t + (b.novo?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
     const contratos = an?.portabilidade?.contratos ?? [];
+    // Simulador por valor/parcela com 2 benefícios: o valor digitado é o total; enche primeiro o benefício de maior margem
+    const ajust: Record<string, Oferta & { cabe: boolean }> = {};
+    let sobra = 0;
+    if (multi) {
+      let resto = modo !== "limite" && alvo > 0 ? alvo : Infinity;
+      for (const b of [...comNovo].sort((x, y) => y.margem - x.margem)) {
+        const o = b.novo!;
+        if (!novosMarcados.has(b.chave) || resto === Infinity) { ajust[b.chave] = { ...o, cabe: true }; continue; }
+        const teto = modo === "credito" ? o.valorLiberado : o.parcela;
+        const parte = Math.min(resto, teto);
+        ajust[b.chave] = parte > 0.004 ? { ...ajustarOferta(o, modo, parte), cabe: true } : { ...o, valorLiberado: 0, parcela: 0, cabe: false };
+        resto -= parte;
+      }
+      sobra = resto !== Infinity && resto > 0.004 ? resto : 0;
+    }
+    const novoDe = (chave: string) => ajust[chave];
 
     // Resumo do que vai no pedido: uma linha por benefício e produto
     type Resumo = { tipo: "NOVO" | "PORTABILIDADE"; beneficio: string; rotulo: string; valor: number; detalhe: string };
     const resumo: Resumo[] = [];
     const pedido: LinhaSelecionada[] = [];
     if (multi) {
-      for (const b of comNovo) if (novosMarcados.has(b.chave) && b.novo) {
-        pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: b.novo.prazo, valor: b.novo.valorLiberado });
-        resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: b.novo.valorLiberado, detalhe: `Novo · ${b.novo.prazo}x de ${moeda(b.novo.parcela)}` });
+      for (const b of comNovo) {
+        const o = novoDe(b.chave);
+        if (!novosMarcados.has(b.chave) || !o?.cabe || o.valorLiberado <= 0) continue;
+        pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: o.prazo, valor: o.valorLiberado });
+        resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: o.valorLiberado, detalhe: `Novo · ${o.prazo}x de ${moeda(o.parcela)}` });
       }
     } else if (sel && novosMarcados.has(chaveUnica)) {
       pedido.push({ tipo: "NOVO", beneficio: chaveUnica, prazo: sel.prazo, valor: modo !== "limite" && alvo > 0 ? sel.valorLiberado : undefined });
@@ -177,7 +195,31 @@ export default function Simular() {
 
               {multi ? (
               <Card className="p-0">
-                <p className="border-b border-borda px-4 py-3 text-sm">Uma linha por benefício. Marque em qual (ou quais) o cliente quer o novo.</p>
+                <div className="flex flex-wrap items-end gap-3 border-b border-borda px-4 py-3">
+                  <div className="flex rounded-xl border border-borda p-1" role="tablist" aria-label="Simular por">
+                    {MODOS.map(([m, t]) => (
+                      <button key={m} role="tab" aria-selected={modo === m}
+                        onClick={() => { setModo(m); setAlvoTxt(""); }}
+                        className={cn("rounded-lg px-3 py-2 text-sm font-semibold", modo === m ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  {modo !== "limite" && (
+                    <label className="flex items-center gap-2 text-sm">
+                      {modo === "credito" ? "Crédito de" : "Parcela de"}
+                      <span className="flex h-10 items-center rounded-xl border border-borda bg-white px-3 focus-within:border-marca">
+                        R$&nbsp;<input autoFocus inputMode="decimal" className="w-28 bg-transparent text-base font-semibold text-titulo outline-none"
+                          placeholder={modo === "credito" ? "5.000" : "300"} value={alvoTxt} onChange={(e) => setAlvoTxt(e.target.value)} />
+                      </span>
+                    </label>
+                  )}
+                </div>
+                <p className="border-b border-borda px-4 py-3 text-sm">
+                  {modo === "limite" ? "Uma linha por benefício. Marque em qual (ou quais) o cliente quer o novo."
+                    : alvo > 0 ? (sobra > 0 ? `Passa do limite dos benefícios marcados em ${moeda(sobra)}. Mostramos o máximo.` : "O valor é dividido entre os benefícios marcados, primeiro o de maior margem.")
+                    : `Digite o ${modo === "credito" ? "crédito" : "valor da parcela"} total que o cliente quer.`}
+                </p>
                 <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs uppercase tracking-wide">
@@ -191,7 +233,7 @@ export default function Simular() {
                     </tr>
                   </thead>
                   {comNovo.map((b) => {
-                    const o = b.novo!;
+                    const o = novoDe(b.chave);
                     const on = novosMarcados.has(b.chave);
                     const alt = alternar(novosMarcados, setNovosMarcados);
                     return (
@@ -206,7 +248,7 @@ export default function Simular() {
                           </td>
                           <td className="px-4 py-3 font-semibold text-titulo">{o.prazo} meses</td>
                           <td className="px-4 py-3">{moeda(o.parcela)}</td>
-                          <td className="px-4 py-3 text-base font-bold text-titulo">{moeda(o.valorLiberado)}</td>
+                          <td className="px-4 py-3 text-base font-bold text-titulo">{o.cabe ? moeda(o.valorLiberado) : <span className="text-sm font-medium">Não precisa</span>}</td>
                           <td className="px-4 py-3">{pct(o.taxaMensal)}</td>
                           <td className="px-4 py-3">{o.banco ?? ""}</td>
                         </tr>
@@ -217,8 +259,8 @@ export default function Simular() {
                     <tr className="font-bold text-titulo">
                       <td />
                       <td className="px-4 py-3">Total marcado</td>
-                      <td className="px-4 py-3">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + b.novo!.parcela, 0))}</td>
-                      <td className="px-4 py-3 text-base">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + b.novo!.valorLiberado, 0))}</td>
+                      <td className="px-4 py-3">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + novoDe(b.chave).parcela, 0))}</td>
+                      <td className="px-4 py-3 text-base">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + novoDe(b.chave).valorLiberado, 0))}</td>
                       <td colSpan={2} />
                     </tr>
                   </tbody>

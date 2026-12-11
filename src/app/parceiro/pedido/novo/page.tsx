@@ -27,6 +27,7 @@ function Formulario() {
   const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
+  const [cepBusca, setCepBusca] = useState<{ cep: string; estado: "" | "buscando" | "ok" | "erro" }>({ cep: "", estado: "" });
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");
   const [resultado, setResultado] = useState<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>();
@@ -48,6 +49,19 @@ function Formulario() {
         numero: a.numero || k.numero || "",
         complemento: a.complemento || k.complemento || undefined,
       }));
+      if (k.cep && k.cep.length === 8) {
+        if (k.endereco) setCepBusca({ cep: k.cep, estado: "ok" });
+        else {
+          setCepBusca({ cep: k.cep, estado: "buscando" });
+          api.cep(k.cep)
+            .then((d) => {
+              const linha = [d.endereco, [d.bairro, `${d.cidade}/${d.uf}`].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
+              setCliente((a) => ({ ...a, endereco: a.endereco || linha }));
+              setCepBusca({ cep: k.cep!, estado: "ok" });
+            })
+            .catch(() => setCepBusca({ cep: k.cep!, estado: "erro" }));
+        }
+      }
       const meio = x.recebimento?.meio;
       if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
     }
@@ -159,18 +173,22 @@ function Formulario() {
           <Campo rotulo="CEP" name="cep" inputMode="numeric" value={cliente.cep}
             onChange={(e) => {
               const cep = soDigitos(e.target.value).slice(0, 8);
-              const trocou = cep.length === 8 && cep !== cliente.cep && !!sim.cadastro?.cep && cliente.cep === sim.cadastro.cep;
-              setCliente((atual) => ({ ...atual, cep, ...(trocou ? { endereco: "", numero: "" } : {}) }));
-              if (cep.length === 8 && (!cliente.endereco || trocou)) {
+              setCliente((atual) => ({ ...atual, cep }));
+              if (cep.length === 8 && cep !== cepBusca.cep) {
+                setCepBusca({ cep, estado: "buscando" });
                 api.cep(cep)
                   .then((d) => {
                     const linha = [d.endereco, [d.bairro, `${d.cidade}/${d.uf}`].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
-                    setCliente((atual) => ({ ...atual, endereco: atual.endereco || linha }));
+                    // CEP novo: troca o endereço inteiro; número e complemento são do endereço antigo
+                    setCliente((atual) => ({ ...atual, endereco: linha, numero: "", complemento: undefined }));
+                    setCepBusca({ cep, estado: "ok" });
                   })
-                  .catch(() => {});
+                  .catch(() => setCepBusca({ cep, estado: "erro" }));
               }
             }}
-            ajuda={sim.cadastro?.cep ? "Do cadastro. Se mudar, o endereço é buscado pelo CEP." : "O endereço é preenchido pelo CEP."} />
+            ajuda={cepBusca.estado === "buscando" ? "Buscando o endereço..."
+              : cepBusca.estado === "erro" ? "Não achamos esse CEP. Preencha o endereço à mão."
+              : sim.cadastro?.cep ? "Do cadastro. Se mudar, o endereço é buscado pelo CEP." : "O endereço é preenchido pelo CEP."} />
           <Campo rotulo="Endereço" name="endereco" value={cliente.endereco} onChange={c("endereco")} />
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Número" name="numero" inputMode="numeric" value={cliente.numero} onChange={c("numero")} />

@@ -3,13 +3,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
-import { BeneficiosAnalisados, PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
+import { PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { cpfValido, mascaraCpf, moeda } from "@/lib/formato";
-import type { Simulacao } from "@/lib/tipos";
+import type { LinhaSelecionada, Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 
@@ -23,6 +23,9 @@ export default function Simular() {
   const [escolhido, setEscolhido] = useState<number>();
   const [modo, setModo] = useState<ModoSimulacao>("limite");
   const [alvoTxt, setAlvoTxt] = useState("");
+  // Seleção do pedido (Carrera, 11/12): novo por benefício e portabilidade por contrato
+  const [novosMarcados, setNovosMarcados] = useState<Set<string>>(new Set());
+  const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(new Set());
   const alvo = lerValor(alvoTxt);
   const linhas = (sim?.ofertas ?? []).map((o) => ajustarOferta(o, modo, alvo));
 
@@ -38,6 +41,9 @@ export default function Simular() {
       const r = await api.simular(cpf);
       setSim(r);
       setEscolhido(r.ofertas[0]?.prazo);
+      const bs = r.analise?.beneficios ?? [];
+      setNovosMarcados(new Set(r.ofertas.length ? (bs.length ? bs.filter((b) => b.novo || bs.length === 1).map((b) => b.chave) : ["REF"]) : []));
+      setContratosMarcados(new Set((r.analise?.portabilidade?.contratos ?? []).map((c) => c.id)));
     } catch (err) {
       setFalha(err instanceof Error ? err.message : "Não foi possível simular agora.");
     } finally {
@@ -45,14 +51,11 @@ export default function Simular() {
     }
   }
 
-  function emitir() {
-    const ok = linhas.filter((x) => x.cabe);
-    const o = ok.find((x) => x.prazo === escolhido) ?? ok[0];
-    if (!sim || !o) return;
-    sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
-    const valor = modo !== "limite" && alvo > 0 ? `&valor=${o.valorLiberado}` : "";
-    router.push(`/parceiro/pedido/novo?prazo=${o.prazo}${valor}`);
-  }
+  const alternar = (set: Set<string>, fn: (s: Set<string>) => void) => (id: string) => {
+    const n = new Set(set);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    fn(n);
+  };
 
   function pedirAnalise() {
     if (!sim) return;
@@ -61,6 +64,11 @@ export default function Simular() {
   }
 
   if (sim) {
+    const an = sim.analise;
+    const bens = an?.beneficios ?? [];
+    const comNovo = bens.filter((b) => b.novo);
+    const multi = comNovo.length >= 2;
+    const chaveUnica = bens[0]?.chave ?? "REF";
     const melhor = sim.ofertas[0];
     const cabem = linhas.filter((o) => o.cabe);
     const sel = cabem.find((o) => o.prazo === escolhido) ?? cabem[0];
@@ -68,6 +76,49 @@ export default function Simular() {
     const pct = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}%` : "-");
     // só a taxa de juros da tabela do banco (Carrera, 11/12)
     const taxa = (t?: number | null) => (t != null ? `juros ${pct(t)} a.m.` : "");
+    const rotuloBen = (chave: string) => {
+      const b = bens.find((x) => x.chave === chave);
+      return b ? `Benefício ${b.especie.toLowerCase()}${b.nbFinal ? ` · final ${b.nbFinal}` : ""}` : "Benefício";
+    };
+    const margemTotal = an?.margem ?? sim.margemDisponivel;
+    const melhorTotal = multi ? comNovo.reduce((t, b) => t + (b.novo?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
+    const contratos = an?.portabilidade?.contratos ?? [];
+
+    // Resumo do que vai no pedido: uma linha por benefício e produto
+    type Resumo = { tipo: "NOVO" | "PORTABILIDADE"; beneficio: string; rotulo: string; valor: number; detalhe: string };
+    const resumo: Resumo[] = [];
+    const pedido: LinhaSelecionada[] = [];
+    if (multi) {
+      for (const b of comNovo) if (novosMarcados.has(b.chave) && b.novo) {
+        pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: b.novo.prazo, valor: b.novo.valorLiberado });
+        resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: b.novo.valorLiberado, detalhe: `Novo · ${b.novo.prazo}x de ${moeda(b.novo.parcela)}` });
+      }
+    } else if (sel && novosMarcados.has(chaveUnica)) {
+      pedido.push({ tipo: "NOVO", beneficio: chaveUnica, prazo: sel.prazo, valor: modo !== "limite" && alvo > 0 ? sel.valorLiberado : undefined });
+      resumo.push({ tipo: "NOVO", beneficio: chaveUnica, rotulo: bens.length ? rotuloBen(chaveUnica) : "Empréstimo novo", valor: sel.valorLiberado, detalhe: `Novo · ${sel.prazo}x de ${moeda(sel.parcela)}` });
+    }
+    for (const chave of [...new Set(contratos.map((c) => c.beneficio ?? chaveUnica))]) {
+      const cs = contratos.filter((c) => (c.beneficio ?? chaveUnica) === chave && contratosMarcados.has(c.id));
+      if (!cs.length) continue;
+      pedido.push({ tipo: "PORTABILIDADE", beneficio: chave, contratos: cs.map((c) => c.id) });
+      resumo.push({ tipo: "PORTABILIDADE", beneficio: chave, rotulo: rotuloBen(chave), valor: cs.reduce((t, c) => t + c.troco, 0),
+        detalhe: `Portabilidade · ${cs.length} contrato${cs.length > 1 ? "s" : ""} (troco)` });
+    }
+    const totalPedido = resumo.reduce((t, r) => t + r.valor, 0);
+    const usaLinhas = multi || pedido.some((l) => l.tipo === "PORTABILIDADE");
+
+    const emitir = () => {
+      if (!pedido.length) return;
+      sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
+      if (!usaLinhas && sel) {
+        const valor = modo !== "limite" && alvo > 0 ? `&valor=${sel.valorLiberado}` : "";
+        router.push(`/parceiro/pedido/novo?prazo=${sel.prazo}${valor}`);
+        return;
+      }
+      sessionStorage.setItem("portal:linhas", JSON.stringify({ linhas: pedido, resumo }));
+      router.push("/parceiro/pedido/novo?linhas=1");
+    };
+
     return (
       <>
         <Cabecalho titulo="Resultado da simulação" />
@@ -90,7 +141,16 @@ export default function Simular() {
           ) : (
           <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
             <div className="space-y-4">
-              <BeneficiosAnalisados analise={sim.analise} />
+              {bens.length >= 2 && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-medium">{bens.length} benefícios:</span>
+                  {bens.map((x) => (
+                    <span key={x.chave} className="rounded-full bg-bloco px-3 py-1 font-semibold text-titulo">
+                      {x.especie}{x.nbFinal ? <span className="font-normal text-texto/80"> · final {x.nbFinal}</span> : null}
+                    </span>
+                  ))}
+                </div>
+              )}
               {sim.analise?.precisaExtrato && (
                 <p className="rounded-xl border border-destaque/40 bg-destaque-suave p-3 text-sm text-alerta-texto">
                   Cliente com contratos ativos: os valores abaixo são <strong>prévia</strong>. O extrato do INSS, enviado no pedido, confirma ou ajusta.
@@ -103,17 +163,79 @@ export default function Simular() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <Card className="bg-gelo">
                   <p className="text-xs font-medium">Margem livre</p>
-                  <p className="text-xl font-bold text-titulo">{moeda(sim.margemDisponivel)}</p>
-                  <p className="text-xs">parcela máxima por mês</p>
+                  <p className="text-xl font-bold text-titulo">{moeda(margemTotal)}</p>
+                  <p className="text-xs">parcela máxima por mês{multi ? `, soma dos ${comNovo.length} benefícios` : ""}</p>
                 </Card>
                 <Card className="bg-gelo sm:col-span-2">
                   <p className="text-xs font-medium">Melhor oferta</p>
-                  <p className="text-xl font-bold text-titulo">{moeda(melhor.valorLiberado)}</p>
-                  <p className="text-xs">{melhor.prazo}x de {moeda(melhor.parcela)} · {taxa(melhor.taxaMensal)}{melhor.banco ? ` · ${melhor.banco}` : ""}</p>
+                  <p className="text-xl font-bold text-titulo">{moeda(melhorTotal)}</p>
+                  <p className="text-xs">{multi
+                    ? comNovo.map((b) => `${b.especie}: ${moeda(b.novo!.valorLiberado)}`).join(" + ")
+                    : `${melhor.prazo}x de ${moeda(melhor.parcela)} · ${taxa(melhor.taxaMensal)}${melhor.banco ? ` · ${melhor.banco}` : ""}`}</p>
                 </Card>
               </div>
 
+              {multi ? (
               <Card className="p-0">
+                <p className="border-b border-borda px-4 py-3 text-sm">Uma linha por benefício. Marque em qual (ou quais) o cliente quer o novo.</p>
+                <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs uppercase tracking-wide">
+                    <tr className="border-b border-borda">
+                      <th className="w-10 px-4 py-2" />
+                      <th className="px-4 py-2">Prazo</th>
+                      <th className="px-4 py-2">Parcela</th>
+                      <th className="px-4 py-2">Valor liberado</th>
+                      <th className="px-4 py-2">Juros a.m.</th>
+                      <th className="px-4 py-2">Banco</th>
+                    </tr>
+                  </thead>
+                  {comNovo.map((b) => {
+                    const o = b.novo!;
+                    const on = novosMarcados.has(b.chave);
+                    const alt = alternar(novosMarcados, setNovosMarcados);
+                    return (
+                      <tbody key={b.chave}>
+                        <tr className="bg-gelo">
+                          <td colSpan={6} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-titulo">{rotuloBen(b.chave)}</td>
+                        </tr>
+                        <tr onClick={() => alt(b.chave)} className={cn("cursor-pointer border-b border-borda", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
+                          <td className="px-4 py-3">
+                            <input type="checkbox" aria-label={`Novo no ${rotuloBen(b.chave)}`} className="h-5 w-5 accent-marca" checked={on}
+                              onChange={() => alt(b.chave)} onClick={(e) => e.stopPropagation()} />
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-titulo">{o.prazo} meses</td>
+                          <td className="px-4 py-3">{moeda(o.parcela)}</td>
+                          <td className="px-4 py-3 text-base font-bold text-titulo">{moeda(o.valorLiberado)}</td>
+                          <td className="px-4 py-3">{pct(o.taxaMensal)}</td>
+                          <td className="px-4 py-3">{o.banco ?? ""}</td>
+                        </tr>
+                      </tbody>
+                    );
+                  })}
+                  <tbody>
+                    <tr className="font-bold text-titulo">
+                      <td />
+                      <td className="px-4 py-3">Total marcado</td>
+                      <td className="px-4 py-3">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + b.novo!.parcela, 0))}</td>
+                      <td className="px-4 py-3 text-base">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + b.novo!.valorLiberado, 0))}</td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tbody>
+                </table>
+                </div>
+              </Card>
+              ) : (
+              <Card className="p-0">
+                {(bens.length === 1 || contratos.length > 0) && (
+                  <label className="flex cursor-pointer items-center gap-3 border-b border-borda bg-gelo px-4 py-2 text-xs font-bold uppercase tracking-wide text-titulo">
+                    {contratos.length > 0 && (
+                      <input type="checkbox" className="h-5 w-5 accent-marca" checked={novosMarcados.has(chaveUnica)}
+                        onChange={() => alternar(novosMarcados, setNovosMarcados)(chaveUnica)} />
+                    )}
+                    {bens.length ? rotuloBen(chaveUnica) : "Empréstimo novo"}{contratos.length > 0 ? " · incluir o novo no pedido" : ""}
+                  </label>
+                )}
                 <div className="flex flex-wrap items-end gap-3 border-b border-borda px-4 py-3">
                   <div className="flex rounded-xl border border-borda p-1" role="tablist" aria-label="Simular por">
                     {MODOS.map(([m, t]) => (
@@ -196,35 +318,46 @@ export default function Simular() {
                   })}
                 </ul>
               </Card>
+              )}
               </>)}
-              <PortabilidadeERefin analise={sim.analise} onPedir={pedirAnalise} />
+              <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)} />
               <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
             </div>
 
             <aside className="space-y-4 md:sticky md:top-6 md:self-start">
-              {sim.ofertas.length > 0 && (
               <Card className="space-y-3 border-marca">
-                <p className="text-xs font-medium uppercase tracking-wide">Empréstimo novo escolhido</p>
-                {sel ? (
+                <p className="text-xs font-medium uppercase tracking-wide">Resumo do pedido</p>
+                {resumo.length ? (
                   <>
-                    <p className="text-2xl font-bold text-titulo">{moeda(sel.valorLiberado)}</p>
-                    <p className="text-sm">{sel.prazo}x de {moeda(sel.parcela)}</p>
-                    <p className="text-sm">Juros {pct(sel.taxaMensal)} a.m.</p>
-                    {sel.banco && <p className="text-sm">Banco: <span className="font-semibold text-titulo">{sel.banco}</span></p>}
+                    <ul className="divide-y divide-borda text-sm">
+                      {resumo.map((r) => (
+                        <li key={`${r.tipo}-${r.beneficio}`} className="flex items-start justify-between gap-3 py-2">
+                          <span>
+                            <span className="block font-semibold text-titulo">{r.rotulo}</span>
+                            <span className="block text-xs">{r.detalhe}</span>
+                          </span>
+                          <span className="font-semibold tabular-nums text-titulo">{moeda(r.valor)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex items-end justify-between border-t border-borda pt-2">
+                      <span className="text-sm font-medium">Total para o cliente</span>
+                      <span className="text-2xl font-bold text-titulo">{moeda(totalPedido)}</span>
+                    </div>
+                    {!multi && sel && novosMarcados.has(chaveUnica) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                     <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
+                    {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}
                   </>
                 ) : (
-                  <p className="text-sm">Nenhum prazo comporta esse valor. Ajuste o valor ou veja o limite total.</p>
+                  <p className="text-sm">{sim.ofertas.length && !sel ? "Nenhum prazo comporta esse valor. Ajuste o valor ou veja o limite total." : "Marque o novo ou os contratos que o cliente quer."}</p>
                 )}
               </Card>
-              )}
-              {sim.analise?.portabilidade && (
+              {an?.portabilidade && contratos.length === 0 && (
                 <Card className="space-y-2">
                   <p className="text-xs font-medium uppercase tracking-wide">Portabilidade</p>
-                  <p className="text-2xl font-bold text-titulo">{moeda(sim.analise.portabilidade.troco)}</p>
-                  <p className="text-sm">de troco{sim.analise.portabilidade.banco ? ` · ${sim.analise.portabilidade.banco}` : ""}</p>
-                  <Button variante={sim.ofertas.length ? "secundario" : "acao"} className="w-full" onClick={pedirAnalise}>Pedir portabilidade</Button>
-                  {sim.ofertas.length > 0 && <p className="text-xs text-texto/80">Pode pedir os dois: o novo e a portabilidade andam em pedidos separados.</p>}
+                  <p className="text-2xl font-bold text-titulo">{moeda(an.portabilidade.troco)}</p>
+                  <p className="text-sm">de troco{an.portabilidade.banco ? ` · ${an.portabilidade.banco}` : ""}</p>
+                  <Button variante="secundario" className="w-full" onClick={pedirAnalise}>Pedir análise da portabilidade</Button>
                 </Card>
               )}
               <Card className="space-y-3">

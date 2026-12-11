@@ -52,19 +52,39 @@ export interface EventoPedido {
   quando: string;
 }
 
+export interface BeneficioMotor {
+  chave: string;              // REF | SEC (papel no motor)
+  papel?: "REF" | "SEC" | null;
+  especie: string;
+  nbFinal?: string | null;    // 4 últimos dígitos do NB
+  margem: number;
+  novo?: Oferta | null;       // empréstimo novo deste benefício
+}
+
+/** Uma linha do pedido: novo num benefício ou portabilidade de contratos de um benefício. */
+export interface LinhaSelecionada {
+  tipo: "NOVO" | "PORTABILIDADE";
+  beneficio: string;
+  prazo?: number;
+  valor?: number;
+  contratos?: string[];
+}
+
 export interface AnaliseMotor {
   caminho: "OFERTA_NOVO" | "PORTABILIDADE" | "EXTRATO" | "SEM_OPCAO";
   cenario?: string | null;
   perfil?: string | null;
   trocoPortabilidade?: number | null;
   bancoPortabilidade?: string | null;
-  beneficios: { papel: "REF" | "SEC"; especie: string; margem: number }[];
+  beneficios: BeneficioMotor[];
+  /** Margem total do cliente (soma dos benefícios). */
+  margem?: number | null;
   motivo?: string | null;
   /** Novo pelo potencial do motor (endividado). */
   novo?: Oferta | null;
   portabilidade?: {
     banco?: string | null; troco: number; saldo: number;
-    contratos: { bancoAtual?: string | number | null; parcelaAtual?: number | null; parcelasPagas: number; parcelasEmAberto: number;
+    contratos: { id: string; beneficio?: string | null; bancoAtual?: string | number | null; parcelaAtual?: number | null; parcelasPagas: number; parcelasEmAberto: number;
       saldo: number; troco: number; novoPrazo?: number | null; valorCredito: number }[];
   } | null;
   refin?: { banco?: string | null; reducaoParcela?: number | null } | null;
@@ -76,6 +96,9 @@ export interface Pedido {
   protocolo: string;
   /** EMPRESTIMO (novo, com valor) ou ANALISE (portabilidade/refin pelo extrato; valor = troco estimado). */
   tipo?: "EMPRESTIMO" | "ANALISE";
+  /** Pedido com várias linhas (novo por benefício e portabilidade por contrato). */
+  linhas?: { tipo: "NOVO" | "PORTABILIDADE"; beneficio: string; especie: string; nbFinal?: string | null;
+    valor?: number; parcela?: number; prazo?: number; banco?: string | null; troco?: number; contratos?: unknown[] }[] | null;
   cliente: { nome: string; cpf: string; celular: string };
   oferta: Oferta;
   status: StatusPedido;
@@ -148,6 +171,12 @@ export interface ConfirmacaoOferta {
   /** Sem empréstimo novo, mas o motor vê portabilidade pelo extrato. */
   portabilidade?: boolean;
 }
-export interface StatusDocumentos { docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>; cadastro: CadastroMotor; confirmacao?: ConfirmacaoOferta }
+export interface StatusDocumentos {
+  docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>;
+  cadastro: CadastroMotor;
+  confirmacao?: ConfirmacaoOferta;
+  /** Extrato mais recente de cada benefício, pelo final do NB lido no extrato. */
+  extratosPorNb?: Record<string, SituacaoDocumento>;
+}
 /** Onde o documento entra: na simulação (pedido em montagem) ou num pedido já emitido. */
 export type AlvoDocumento = { simulacaoId: string } | { protocolo: string };

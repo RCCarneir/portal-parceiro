@@ -12,7 +12,7 @@ import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { ajustarOferta } from "@/lib/oferta";
 import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
-import type { ConfirmacaoOferta, DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
+import type { ConfirmacaoOferta, DadosBancarios, DadosCliente, LinhaSelecionada, Oferta, Simulacao, SituacaoDocumento, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
 const PASSOS = ["Extrato", "Dados do cliente", "Conta para o crédito", "Documento com foto"];
@@ -23,6 +23,10 @@ function Formulario() {
   const busca = useSearchParams();
   const prazo = Number(busca.get("prazo"));
   const valorPedido = Number(busca.get("valor")) || undefined;
+  const modoLinhas = busca.get("linhas") === "1";
+  // MULTI-NB: o que foi marcado na simulação (uma linha por benefício e produto)
+  const [selecao, setSelecao] = useState<{ linhas: LinhaSelecionada[]; resumo: { tipo: string; beneficio: string; rotulo: string; valor: number; detalhe: string }[] }>();
+  const [bancos, setBancos] = useState<Record<string, DadosBancarios>>({});
   const [sim, setSim] = useState<Simulacao>();
   const [passo, setPasso] = useState(0);
   const [cliente, setCliente] = useState<DadosCliente>({ nome: "", nascimento: "", cep: "", endereco: "", numero: "" });
@@ -48,6 +52,8 @@ function Formulario() {
   }, [cadMotor]);
 
   useEffect(() => {
+    const l = modoLinhas ? sessionStorage.getItem("portal:linhas") : null;
+    if (l) setSelecao(JSON.parse(l));
     const s = sessionStorage.getItem("portal:simulacao");
     if (s) {
       const x: Simulacao = JSON.parse(s);
@@ -80,7 +86,7 @@ function Formulario() {
       const meio = x.recebimento?.meio;
       if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
     }
-  }, []);
+  }, [modoLinhas]);
 
   const base = sim?.ofertas.find((o) => o.prazo === prazo);
   const previa: Oferta | undefined = base && valorPedido ? ajustarOferta(base, "credito", valorPedido) : base;
@@ -91,7 +97,15 @@ function Formulario() {
     ? (valorPedido && valorPedido < confirmada.valorLiberado ? ajustarOferta(confirmada, "credito", valorPedido) : confirmada)
     : previa;
 
-  if (!sim || !oferta || !previa) {
+  // benefícios do pedido: cada um pede o seu extrato e a sua conta
+  const bensPedido = [...new Set((selecao?.linhas ?? []).map((l) => l.beneficio))].map((chave) => {
+    const b = sim?.analise?.beneficios.find((x) => x.chave === chave);
+    return { chave, especie: b?.especie ?? "", nbFinal: b?.nbFinal ?? null,
+      rotulo: b ? `Benefício ${b.especie.toLowerCase()}${b.nbFinal ? ` · final ${b.nbFinal}` : ""}` : "Benefício" };
+  });
+  const contaDe = (chave: string): DadosBancarios => bancos[chave] ?? { ...banco, banco: "", agencia: "", conta: "", contaDoCliente: false };
+
+  if (!sim || (modoLinhas ? !selecao?.linhas.length : !oferta || !previa)) {
     return (
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="mb-4">Faça uma simulação antes de emitir o pedido.</p>
@@ -117,7 +131,7 @@ function Formulario() {
         )}
         <div className="grid gap-3">
           <Link href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
-          {sim.analise?.portabilidade && (
+          {sim.analise?.portabilidade && !modoLinhas && (
             <Link href="/parceiro/pedido/analise" className={estilosBotao("secundario")}>
               Pedir também a portabilidade ({moeda(sim.analise.portabilidade.troco)} de troco)
             </Link>
@@ -129,17 +143,26 @@ function Formulario() {
   }
 
   const c = (k: keyof DadosCliente) => (e: React.ChangeEvent<HTMLInputElement>) => setCliente({ ...cliente, [k]: e.target.value });
-  const b = (k: keyof DadosBancarios) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBanco({ ...banco, [k]: e.target.value });
 
   const docs = status?.docs ?? {};
-  const extratoOk = ["LIDO", "RECEBIDO"].includes(docs.EXTRATO?.estado ?? "")
-    && (!conf || conf.estado === "CONFIRMADA" || conf.estado === "CONFERENCIA");
+  const lido = (x?: SituacaoDocumento) => ["LIDO", "RECEBIDO"].includes(x?.estado ?? "");
+  // extrato de cada benefício: o motor lê o NB do extrato e liga ao benefício
+  const extratoDe = (nbFinal: string | null): SituacaoDocumento | undefined => {
+    if (bensPedido.length <= 1 || !nbFinal) return docs.EXTRATO;
+    const x = status?.extratosPorNb?.[nbFinal];
+    return x ?? (docs.EXTRATO?.estado === "LENDO" ? docs.EXTRATO : undefined);
+  };
+  const extratoOk = modoLinhas
+    ? bensPedido.every((b) => lido(extratoDe(b.nbFinal)))
+    : lido(docs.EXTRATO) && (!conf || conf.estado === "CONFIRMADA" || conf.estado === "CONFERENCIA");
+  const contaOk = (k: DadosBancarios) => k.recebimento === "CONTA" || (k.recebimento === "CARTAO" && !!k.banco && !!k.agencia && !!k.conta && k.contaDoCliente);
+  const algumCartao = modoLinhas ? bensPedido.some((b) => contaDe(b.chave).recebimento === "CARTAO") : banco.recebimento === "CARTAO";
   const cartaoOk = !!docs.CARTAO_BENEFICIO && docs.CARTAO_BENEFICIO.estado !== "RECUSADO";
   const identidadeOk = [docs.RG, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
   const passoOk = [
     extratoOk,
     cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
-    banco.recebimento === "CONTA" || (banco.recebimento === "CARTAO" && banco.banco && banco.agencia && banco.conta && banco.contaDoCliente && cartaoOk),
+    (modoLinhas ? bensPedido.every((b) => contaOk(contaDe(b.chave))) : contaOk(banco)) && (!algumCartao || cartaoOk),
     true,
   ][passo];
 
@@ -162,18 +185,86 @@ function Formulario() {
       .catch(() => { if (ultimoCep.current === cep) setCepBusca({ cep, estado: "erro" }); });
   }
 
+  const formConta = (k: DadosBancarios, setK: (d: DadosBancarios) => void, id: string, contaBeneficio = true) => (
+    <>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-titulo">Como o cliente recebe o benefício?</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {([["CONTA", "Em conta"], ["CARTAO", "Cartão magnético"]] as const).map(([v, t]) => (
+                <button key={v} type="button" onClick={() => setK({ ...k, recebimento: v })}
+                  className={cn("h-12 rounded-xl border text-sm font-semibold", k.recebimento === v ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {contaBeneficio && sim.recebimento?.meio && (
+            <p className="text-sm">
+              Pelo INSS, o benefício é pago {sim.recebimento.meio === "CARTAO" ? "por cartão magnético" : "em conta"}
+              {sim.recebimento.banco ? ` (banco ${sim.recebimento.banco})` : ""}. Já deixamos marcado.
+            </p>
+          )}
+          {k.recebimento === "CONTA" && (
+            <div className="space-y-1 rounded-xl bg-bloco p-3 text-sm">
+              <p>O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício, conferida pelo extrato. Não precisa preencher dados bancários.</p>
+              {contaBeneficio && cadMotor?.contaBeneficio && (
+                <p className="font-semibold text-titulo">
+                  Conta do benefício: banco {cadMotor.contaBeneficio.banco}
+                  {cadMotor.contaBeneficio.agencia ? ` · agência ${cadMotor.contaBeneficio.agencia}` : ""}
+                  {cadMotor.contaBeneficio.conta ? ` · conta ${cadMotor.contaBeneficio.conta}` : ""}
+                </p>
+              )}
+            </div>
+          )}
+          {k.recebimento === "CARTAO" && (<>
+          <p className="text-sm">Informe a conta para o crédito, no nome e no CPF do titular do benefício.</p>
+          <div className="space-y-1.5">
+            <label htmlFor={`banco-${id}`} className="block text-sm font-medium text-titulo">Banco</label>
+            <select id={`banco-${id}`} value={k.banco} onChange={(e) => setK({ ...k, banco: e.target.value })}
+              className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20">
+              <option value="">Selecione</option>
+              {BANCOS.map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="Agência" name={`agencia-${id}`} inputMode="numeric" value={k.agencia} onChange={(e) => setK({ ...k, agencia: e.target.value })} />
+            <Campo rotulo="Conta com dígito" name={`conta-${id}`} value={k.conta} onChange={(e) => setK({ ...k, conta: e.target.value })} />
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-titulo">Tipo de conta</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {(["CORRENTE", "POUPANCA"] as const).map((t) => (
+                <button key={t} type="button" onClick={() => setK({ ...k, tipoConta: t })}
+                  className={cn("h-12 rounded-xl border text-sm font-semibold", k.tipoConta === t ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
+                  {t === "CORRENTE" ? "Corrente" : "Poupança"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex gap-3 rounded-xl bg-bloco p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-marca" checked={k.contaDoCliente}
+              onChange={(e) => setK({ ...k, contaDoCliente: e.target.checked })} />
+            A conta está no nome e no CPF do cliente.
+          </label>
+          </>)}
+    </>
+  );
+
   async function enviar() {
     setEnviando(true);
     setFalha("");
     let r;
     try {
+      const bancosLinhas = modoLinhas ? Object.fromEntries(bensPedido.map((b) => [b.chave, contaDe(b.chave)])) : undefined;
       r = await api.emitirPedido({
       simulacaoId: sim!.id,
       celular: soDigitos(celular),
-      prazo: oferta!.prazo,
-      valor: confirmada ? oferta!.valorLiberado : valorPedido,
+      prazo: modoLinhas ? Math.max(0, ...selecao!.linhas.map((l) => l.prazo ?? 0)) : oferta!.prazo,
+      valor: modoLinhas ? undefined : confirmada ? oferta!.valorLiberado : valorPedido,
       cliente,
-      banco,
+      banco: modoLinhas ? bancosLinhas![bensPedido[0].chave] : banco,
+      linhas: modoLinhas ? selecao!.linhas : undefined,
+      bancos: bancosLinhas,
       documentos: [...(extratoOk ? ["EXTRATO_INSS" as const] : []), ...(identidadeOk ? ["DOCUMENTO_PESSOAL" as const] : [])],
       observacao: obs || undefined,
       });
@@ -182,12 +273,32 @@ function Formulario() {
       setEnviando(false);
       return;
     }
-    if (!sim?.analise?.portabilidade) sessionStorage.removeItem("portal:simulacao");   // com portabilidade, o parceiro ainda pode pedir
+    if (!sim?.analise?.portabilidade || modoLinhas) sessionStorage.removeItem("portal:simulacao");
+    sessionStorage.removeItem("portal:linhas");   // com portabilidade, o parceiro ainda pode pedir
     setResultado(r);
   }
 
   return (
     <main className="mx-auto max-w-lg space-y-4 px-4 py-4 md:max-w-2xl md:px-8 md:py-6">
+      {modoLinhas && selecao ? (
+      <Card className="space-y-2 bg-gelo py-3">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">Linhas do pedido</p>
+          <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar seleção</Link>
+        </div>
+        <ul className="divide-y divide-borda text-sm">
+          {selecao.resumo.map((r) => (
+            <li key={`${r.tipo}-${r.beneficio}`} className="flex justify-between gap-3 py-1.5">
+              <span><span className="font-semibold text-titulo">{r.rotulo}</span> · {r.detalhe}</span>
+              <span className="font-semibold tabular-nums text-titulo">{moeda(r.valor)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="flex justify-between border-t border-borda pt-1.5 text-sm font-bold text-titulo">
+          <span>Total</span><span>{moeda(selecao.resumo.reduce((t, r) => t + r.valor, 0))}</span>
+        </p>
+      </Card>
+      ) : oferta && (
       <Card className="flex items-center justify-between bg-gelo py-3">
         <div className="text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">{confirmada ? "Confirmada pelo extrato" : "Prévia da simulação"}</p>
@@ -196,6 +307,7 @@ function Formulario() {
         </div>
         {!confirmada && <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>}
       </Card>
+      )}
 
       <ol className="flex gap-2" aria-label="Etapas">
         {PASSOS.map((p, i) => (
@@ -206,7 +318,22 @@ function Formulario() {
         ))}
       </ol>
 
-      {passo === 0 && alvo && (
+      {passo === 0 && alvo && modoLinhas && (
+        <div className="space-y-3">
+          {bensPedido.map((bp) => (
+            <EnvioDocumento key={bp.chave} alvo={alvo} tipo="EXTRATO" titulo={bensPedido.length > 1 ? `Extrato do INSS · ${bp.rotulo}` : "Extrato do INSS"}
+              rotuloBotao="Enviar extrato" situacao={extratoDe(bp.nbFinal)} onEnviado={recarregar}
+              ajuda={<>Histórico de Empréstimo Consignado <strong>deste benefício</strong>{bp.nbFinal ? <> (NB final <strong>{bp.nbFinal}</strong>)</> : null}, emitido <strong>hoje</strong> no Meu INSS (PDF).</>} />
+          ))}
+          {bensPedido.length > 1 && <p className="text-xs text-texto/80">O motor lê o número do benefício em cada extrato e liga ao benefício certo.</p>}
+          {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
+            <p className="rounded-xl bg-bloco p-3 text-sm">Pelo cadastro, este CPF é de <strong>{titulo(cadMotor.nome)}</strong>. Confira se é o seu cliente antes de continuar.</p>
+          )}
+          <p className="rounded-xl bg-bloco p-3 text-sm">Com os extratos, a mesa confere cada linha (valor do novo, saldo e troco de cada contrato) antes de mandar ao banco.</p>
+        </div>
+      )}
+
+      {passo === 0 && alvo && !modoLinhas && oferta && previa && (
         <div className="space-y-3">
           <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" rotuloBotao="Enviar extrato" situacao={docs.EXTRATO} onEnviado={recarregar}
             ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
@@ -258,65 +385,13 @@ function Formulario() {
       {passo === 2 && (
         <Card className="space-y-4">
           <CardTitle>Conta para o crédito</CardTitle>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-titulo">Como o cliente recebe o benefício?</legend>
-            <div className="grid grid-cols-2 gap-3">
-              {([["CONTA", "Em conta"], ["CARTAO", "Cartão magnético"]] as const).map(([v, t]) => (
-                <button key={v} type="button" onClick={() => setBanco({ ...banco, recebimento: v })}
-                  className={cn("h-12 rounded-xl border text-sm font-semibold", banco.recebimento === v ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
-                  {t}
-                </button>
-              ))}
+          {modoLinhas ? bensPedido.map((bp) => (
+            <div key={bp.chave} className="space-y-3 rounded-xl border border-borda p-3">
+              <p className="text-sm font-bold uppercase tracking-wide text-titulo">{bp.rotulo}</p>
+              {formConta(contaDe(bp.chave), (d) => setBancos((x) => ({ ...x, [bp.chave]: d })), bp.chave, bensPedido.length === 1)}
             </div>
-          </fieldset>
-          {sim.recebimento?.meio && (
-            <p className="text-sm">
-              Pelo INSS, o benefício é pago {sim.recebimento.meio === "CARTAO" ? "por cartão magnético" : "em conta"}
-              {sim.recebimento.banco ? ` (banco ${sim.recebimento.banco})` : ""}. Já deixamos marcado.
-            </p>
-          )}
-          {banco.recebimento === "CONTA" && (
-            <div className="space-y-1 rounded-xl bg-bloco p-3 text-sm">
-              <p>O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício, conferida pelo extrato. Não precisa preencher dados bancários.</p>
-              {cadMotor?.contaBeneficio && (
-                <p className="font-semibold text-titulo">
-                  Conta do benefício: banco {cadMotor.contaBeneficio.banco}
-                  {cadMotor.contaBeneficio.agencia ? ` · agência ${cadMotor.contaBeneficio.agencia}` : ""}
-                  {cadMotor.contaBeneficio.conta ? ` · conta ${cadMotor.contaBeneficio.conta}` : ""}
-                </p>
-              )}
-            </div>
-          )}
-          {banco.recebimento === "CARTAO" && (<>
-          <p className="text-sm">Informe a conta para o crédito, no nome e no CPF do titular do benefício.</p>
-          <div className="space-y-1.5">
-            <label htmlFor="banco" className="block text-sm font-medium text-titulo">Banco</label>
-            <select id="banco" value={banco.banco} onChange={b("banco")}
-              className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20">
-              <option value="">Selecione</option>
-              {BANCOS.map((x) => <option key={x}>{x}</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Campo rotulo="Agência" name="agencia" inputMode="numeric" value={banco.agencia} onChange={b("agencia")} />
-            <Campo rotulo="Conta com dígito" name="conta" value={banco.conta} onChange={b("conta")} />
-          </div>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-titulo">Tipo de conta</legend>
-            <div className="grid grid-cols-2 gap-3">
-              {(["CORRENTE", "POUPANCA"] as const).map((t) => (
-                <button key={t} type="button" onClick={() => setBanco({ ...banco, tipoConta: t })}
-                  className={cn("h-12 rounded-xl border text-sm font-semibold", banco.tipoConta === t ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
-                  {t === "CORRENTE" ? "Corrente" : "Poupança"}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <label className="flex gap-3 rounded-xl bg-bloco p-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-marca" checked={banco.contaDoCliente}
-              onChange={(e) => setBanco({ ...banco, contaDoCliente: e.target.checked })} />
-            A conta está no nome e no CPF do cliente.
-          </label>
+          )) : formConta(banco, setBanco, "unico")}
+          {algumCartao && (<>
           {alvo && (
             <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" rotuloBotao="Enviar foto do cartão" situacao={docs.CARTAO_BENEFICIO}
               onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}

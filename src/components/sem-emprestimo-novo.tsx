@@ -2,6 +2,7 @@ import { ArrowRightLeft, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { moeda } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 import type { AnaliseMotor } from "@/lib/tipos";
 
 /** Benefícios que o motor analisou. Ele usa o de maior margem como referência; o parceiro só confere. */
@@ -67,56 +68,71 @@ export function SemEmprestimoNovo({ analise, onAnalise }: { analise?: AnaliseMot
   );
 }
 
-/** Portabilidade (por contrato) e refin, com os números do motor. Fica na mesma tela do empréstimo novo. */
-export function PortabilidadeERefin({ analise, onPedir }: { analise?: AnaliseMotor; onPedir: () => void }) {
+/** Portabilidade por benefício: os contratos de cada benefício, com escolha por contrato. Refin e reajuste embaixo. */
+export function PortabilidadeERefin({ analise, marcados, alternar }: {
+  analise?: AnaliseMotor; marcados: Set<string>; alternar: (id: string) => void;
+}) {
   const p = analise?.portabilidade;
   const mc = analise?.margemComplementar;
+  const bens = analise?.beneficios ?? [];
+  const grupos = p ? [...new Set(p.contratos.map((c) => c.beneficio ?? ""))].map((chave) => ({
+    chave, beneficio: bens.find((b) => b.chave === chave), contratos: p.contratos.filter((c) => (c.beneficio ?? "") === chave),
+  })) : [];
   return (
     <>
-      {p && (
-        <Card className="space-y-3 p-0">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3">
-            <div>
-              <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade</p>
-              <p className="text-sm">Traz {p.contratos.length === 1 ? "o contrato" : `${p.contratos.length} contratos`} para {p.banco ?? "o banco da proposta"} e libera troco.</p>
+      {p && grupos.map((g) => {
+        const troco = g.contratos.filter((c) => marcados.has(c.id)).reduce((t, c) => t + c.troco, 0);
+        return (
+          <Card key={g.chave || "x"} className="space-y-3 p-0">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3">
+              <div>
+                <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade{g.beneficio ? ` · ${g.beneficio.especie}` : ""}</p>
+                <p className="text-sm">
+                  {g.beneficio?.nbFinal ? `Benefício final ${g.beneficio.nbFinal}. ` : ""}Marque os contratos que o cliente quer trazer para {p.banco ?? "o banco da proposta"}.
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs">Troco dos marcados</p>
+                <p className="text-xl font-bold text-titulo">{moeda(troco)}</p>
+              </div>
             </div>
-            <div className="text-right">
-              <p className="text-xs">Troco total</p>
-              <p className="text-xl font-bold text-titulo">{moeda(p.troco)}</p>
-            </div>
-          </div>
-          <div className="overflow-x-auto px-1">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide">
-                <tr className="border-b border-borda">
-                  <th className="px-3 py-2">Banco atual</th>
-                  <th className="px-3 py-2">Parcela hoje</th>
-                  <th className="px-3 py-2">Pagas / abertas</th>
-                  <th className="px-3 py-2">Saldo</th>
-                  <th className="px-3 py-2">Novo prazo</th>
-                  <th className="px-3 py-2 text-right">Troco</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.contratos.map((c, i) => (
-                  <tr key={i} className="border-b border-borda last:border-0">
-                    <td className="px-3 py-2">{c.bancoAtual ?? "-"}</td>
-                    <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
-                    <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
-                    <td className="px-3 py-2">{moeda(c.saldo)}</td>
-                    <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
-                    <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
+            <div className="overflow-x-auto px-1">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide">
+                  <tr className="border-b border-borda">
+                    <th className="w-10 px-3 py-2" />
+                    <th className="px-3 py-2">Banco atual</th>
+                    <th className="px-3 py-2">Parcela hoje</th>
+                    <th className="px-3 py-2">Pagas / abertas</th>
+                    <th className="px-3 py-2">Saldo</th>
+                    <th className="px-3 py-2">Novo prazo</th>
+                    <th className="px-3 py-2 text-right">Troco</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-borda px-4 py-3">
-            <p className="text-xs text-texto/80">Saldo a quitar {moeda(p.saldo)}. Valores da consulta; o extrato confirma saldo e parcela.</p>
-            <Button variante="secundario" className="h-10 px-4 text-sm" onClick={onPedir}>Pedir portabilidade</Button>
-          </div>
-        </Card>
-      )}
+                </thead>
+                <tbody>
+                  {g.contratos.map((c) => {
+                    const on = marcados.has(c.id);
+                    return (
+                      <tr key={c.id} onClick={() => alternar(c.id)} className={cn("cursor-pointer border-b border-borda last:border-0", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
+                        <td className="px-3 py-2">
+                          <input type="checkbox" aria-label="Incluir contrato" className="h-5 w-5 accent-marca" checked={on} onChange={() => alternar(c.id)} onClick={(e) => e.stopPropagation()} />
+                        </td>
+                        <td className="px-3 py-2">{c.bancoAtual ?? "-"}</td>
+                        <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
+                        <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
+                        <td className="px-3 py-2">{moeda(c.saldo)}</td>
+                        <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="border-t border-borda px-4 py-3 text-xs text-texto/80">Valores da consulta; o extrato deste benefício confirma saldo e parcela.</p>
+          </Card>
+        );
+      })}
       {(p || analise?.precisaExtrato) && (
         <Card className="space-y-1">
           <p className="font-bold text-titulo">Refinanciamento</p>

@@ -7,7 +7,7 @@
  * qualquer outro valor          -> dados de exemplo (mock.ts), para ver as telas.
  */
 import { ofertasPara, organizacoesExemplo, pedidosExemplo, usuarioExemplo } from "./mock";
-import type { AlvoDocumento, DadosBancarios, DadosCliente, GrupoDocumento, Organizacao, Painel, Pedido, Simulacao, StatusDocumentos, TipoDocumento, Usuario } from "./tipos";
+import type { LinhaSelecionada, SituacaoDocumento, AlvoDocumento, DadosBancarios, DadosCliente, GrupoDocumento, Organizacao, Painel, Pedido, Simulacao, StatusDocumentos, TipoDocumento, Usuario } from "./tipos";
 import { EM_ANDAMENTO, PEDE_ACAO } from "./status";
 import { soDigitos } from "./formato";
 
@@ -33,6 +33,8 @@ const MENSAGENS: Record<string, string> = {
   dados_bancarios_incompletos: "Preencha banco, agência e conta do cliente.",
   recebimento_invalido: "Informe como o cliente recebe o benefício.",
   valor_acima_do_limite: "Esse valor passa do limite neste prazo. Simule de novo.",
+  linha_invalida: "Uma das linhas escolhidas não vale mais. Simule de novo.",
+  contrato_invalido: "Contrato escolhido não pertence a esse benefício. Simule de novo.",
   extrato_obrigatorio: "Envie o extrato do INSS antes de pedir a análise.",
   extrato_sem_emprestimo_novo: "Com o extrato, o motor não encontrou empréstimo novo para este cliente. Fale com a mesa.",
   pedido_nao_encontrado: "Pedido não encontrado.",
@@ -83,7 +85,8 @@ const real = {
   simular: (cpf: string) => chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf) } }),
   emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
-      corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
+      corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao,
+        linhas: p.linhas ?? [], bancos: p.bancos ?? {} },
     }),
   pedirAnalise: (p: Parameters<typeof exemplo.pedirAnalise>[0]) =>
     chamar<{ protocolo: string; status: string }>("/pedidos/analise", { corpo: p }),
@@ -118,6 +121,7 @@ function paraBase64({ campo, arquivo }: ArquivoEnvio) {
 
 // estado dos documentos no modo exemplo (só para ver as telas)
 const docsExemplo: Record<string, StatusDocumentos["docs"]> = {};
+const extratosExemplo: Record<string, SituacaoDocumento[]> = {};
 
 const exemplo = {
   async enviarDocumento(alvo: AlvoDocumento, tipo: GrupoDocumento, _arquivos: ArquivoEnvio[], _extra?: { celular?: string; nome?: string }) {
@@ -125,7 +129,10 @@ const exemplo = {
     const k = JSON.stringify(alvo);
     const d = (docsExemplo[k] ??= {});
     d[tipo] = { estado: tipo === "CARTAO_BENEFICIO" ? "RECEBIDO" : "LENDO", mensagem: null, enviadoEm: new Date().toISOString() };
-    if (tipo !== "CARTAO_BENEFICIO") setTimeout(() => { d[tipo] = { ...d[tipo]!, estado: "LIDO" }; }, 2500);
+    if (tipo !== "CARTAO_BENEFICIO") setTimeout(() => {
+      d[tipo] = { ...d[tipo]!, estado: "LIDO" };
+      if (tipo === "EXTRATO") (extratosExemplo[k] ??= []).push({ ...d[tipo]! });
+    }, 2500);
     return { ok: true } as { ok: boolean; codigo?: string; mensagem?: string };
   },
   async statusDocumentos(alvo: AlvoDocumento): Promise<StatusDocumentos> {
@@ -138,7 +145,10 @@ const exemplo = {
           mensagem: "Com o extrato, o motor não vê margem para empréstimo novo. O caminho para este cliente é portabilidade; fale com a mesa." }
       : { estado: "CONFIRMADA", margemExtrato: 240, margemPrevia: 262,
           oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, cetMensal: 1.91, banco: "BRB" } };
-    return { docs: { ...d }, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
+    // exemplo: o 1º extrato enviado é do benefício final 1200, o 2º do final 2290
+    const env = extratosExemplo[JSON.stringify(alvo)] ?? [];
+    const extratosPorNb = endividado ? Object.fromEntries(env.map((x, i) => [i === 0 ? "1200" : "2290", x])) : undefined;
+    return { docs: { ...d }, extratosPorNb, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
   },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
   async cep(cep: string): Promise<Endereco> {
@@ -172,23 +182,30 @@ const exemplo = {
       criadaEm: new Date().toISOString(),
       cadastro: { nome: "Maria das Graças Souza", nascimento: "1962-03-10", cep: "29100200", endereco: "Rua das Flores", numero: "45", bairro: "Centro", cidade: "Vila Velha", uf: "ES" },
       recebimento: { meio: "CARTAO", banco: "341" },
-      analise: { caminho: "OFERTA_NOVO", beneficios: [] },
+      analise: { caminho: "OFERTA_NOVO", beneficios: [{ chave: "REF", papel: "REF", especie: "Aposentadoria por idade", nbFinal: "4410", margem, novo: null }] },
       // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
       ...(d.endsWith("00") ? {
         ofertas: [{ prazo: 96, parcela: 334.4, valorLiberado: 18616.91, taxaMensal: 1.66, cetMensal: 1.79, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
         analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
           precisaExtrato: true, refin: null,
           portabilidade: { banco: "BRB", troco: 7186.87, saldo: 9623.21, contratos: [
-            { bancoAtual: "Paraná Banco", parcelaAtual: 238, parcelasPagas: 46, parcelasEmAberto: 38, saldo: 5617.27, troco: 4863.16, novoPrazo: 108, valorCredito: 10480.43 },
-            { bancoAtual: "Itaú Consignado", parcelaAtual: 101, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2323.71, novoPrazo: 108, valorCredito: 6329.65 }] },
+            { id: "c1", beneficio: "REF", bancoAtual: "Paraná Banco", parcelaAtual: 238, parcelasPagas: 46, parcelasEmAberto: 38, saldo: 5617.27, troco: 4863.16, novoPrazo: 108, valorCredito: 10480.43 },
+            { id: "c2", beneficio: "SEC", bancoAtual: "Itaú Consignado", parcelaAtual: 101, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2323.71, novoPrazo: 108, valorCredito: 6329.65 }] },
           margemComplementar: { ano: 2027, valor: 4480.34, parcela: 105.83, prazo: 96, banco: "FACTA" },
-          beneficios: [{ papel: "REF" as const, especie: "Pensão por morte", margem: 334.4 }, { papel: "SEC" as const, especie: "Aposentadoria por idade", margem: 105.35 }] },
+          margem: 439.75,
+          beneficios: [
+            { chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "1200", margem: 334.4,
+              novo: { prazo: 96, parcela: 334.4, valorLiberado: 14156.89, taxaMensal: 1.85, banco: "FACTA" } },
+            { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "2290", margem: 105.35,
+              novo: { prazo: 96, parcela: 105.35, valorLiberado: 4460.02, taxaMensal: 1.85, banco: "FACTA" } }] },
       } : {}),
     };
   },
 
   /** POST /api/portal/pedidos */
   async emitirPedido(_: {
+    linhas?: LinhaSelecionada[];
+    bancos?: Record<string, DadosBancarios>;
     simulacaoId: string;
     celular: string;
     prazo: number;

@@ -199,7 +199,7 @@ function Formulario() {
             ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
               A leitura do extrato preenche o cadastro e a conta do benefício. Extrato de pagamento ou de outro dia é recusado.</>} />
           {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
-            <p className="rounded-xl bg-bloco p-3 text-sm">Encontramos <strong>{titulo(cadMotor.nome)}</strong>. Continue para conferir os dados.</p>
+            <p className="rounded-xl bg-bloco p-3 text-sm">Pelo cadastro, este CPF é de <strong>{titulo(cadMotor.nome)}</strong>. Confira se é o seu cliente antes de continuar.</p>
           )}
         </div>
       )}

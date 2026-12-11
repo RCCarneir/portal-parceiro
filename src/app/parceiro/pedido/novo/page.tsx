@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Camera, CheckCircle2, FileUp, Upload } from "lucide-react";
@@ -27,6 +27,7 @@ function Formulario() {
   const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
+  const ultimoCep = useRef("");
   const [cepBusca, setCepBusca] = useState<{ cep: string; estado: "" | "buscando" | "ok" | "erro" }>({ cep: "", estado: "" });
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");
@@ -111,6 +112,25 @@ function Formulario() {
     true,
   ][passo];
 
+  function buscarCep(cep: string) {
+    if (cep.length !== 8) return;
+    if (cep === cepBusca.cep && cepBusca.estado === "buscando") return;
+    // busca quando o CEP é novo, quando o endereço está vazio ou quando a busca anterior falhou
+    if (cep === cepBusca.cep && cliente.endereco.trim() && cepBusca.estado !== "erro") return;
+    const mesmo = cep === cepBusca.cep;
+    ultimoCep.current = cep;
+    setCepBusca({ cep, estado: "buscando" });
+    api.cep(cep)
+      .then((d) => {
+        if (ultimoCep.current !== cep) return; // o parceiro já digitou outro CEP
+        const linha = [d.endereco, [d.bairro, `${d.cidade}/${d.uf}`].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
+        // CEP novo troca o endereço inteiro; número e complemento eram do endereço antigo
+        setCliente((atual) => ({ ...atual, endereco: linha, ...(mesmo ? {} : { numero: "", complemento: undefined }) }));
+        setCepBusca({ cep, estado: "ok" });
+      })
+      .catch(() => { if (ultimoCep.current === cep) setCepBusca({ cep, estado: "erro" }); });
+  }
+
   async function enviar() {
     setEnviando(true);
     setFalha("");
@@ -174,21 +194,13 @@ function Formulario() {
             onChange={(e) => {
               const cep = soDigitos(e.target.value).slice(0, 8);
               setCliente((atual) => ({ ...atual, cep }));
-              if (cep.length === 8 && cep !== cepBusca.cep) {
-                setCepBusca({ cep, estado: "buscando" });
-                api.cep(cep)
-                  .then((d) => {
-                    const linha = [d.endereco, [d.bairro, `${d.cidade}/${d.uf}`].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
-                    // CEP novo: troca o endereço inteiro; número e complemento são do endereço antigo
-                    setCliente((atual) => ({ ...atual, endereco: linha, numero: "", complemento: undefined }));
-                    setCepBusca({ cep, estado: "ok" });
-                  })
-                  .catch(() => setCepBusca({ cep, estado: "erro" }));
-              }
+              buscarCep(cep);
             }}
+            onBlur={() => buscarCep(cliente.cep)}
             ajuda={cepBusca.estado === "buscando" ? "Buscando o endereço..."
               : cepBusca.estado === "erro" ? "Não achamos esse CEP. Preencha o endereço à mão."
-              : sim.cadastro?.cep ? "Do cadastro. Se mudar, o endereço é buscado pelo CEP." : "O endereço é preenchido pelo CEP."} />
+              : cepBusca.estado === "ok" && cepBusca.cep === cliente.cep && cepBusca.cep !== sim.cadastro?.cep ? "Endereço buscado pelo CEP. Confira a rua."
+              : sim.cadastro?.cep && cliente.cep === sim.cadastro.cep ? "Do cadastro. Se mudar, o endereço é buscado pelo CEP." : "O endereço é preenchido pelo CEP."} />
           <Campo rotulo="Endereço" name="endereco" value={cliente.endereco} onChange={c("endereco")} />
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Número" name="numero" inputMode="numeric" value={cliente.numero} onChange={c("numero")} />

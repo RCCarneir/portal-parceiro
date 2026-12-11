@@ -8,19 +8,22 @@ import { Button, estilosBotao } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { ajustarOferta } from "@/lib/oferta";
 import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import type { DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
-const PASSOS = ["Dados do cliente", "Dados bancários", "Documentos"];
+const PASSOS = ["Dados do cliente", "Conta para o crédito", "Documentos"];
 const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi"];
 
 function Formulario() {
-  const prazo = Number(useSearchParams().get("prazo"));
+  const busca = useSearchParams();
+  const prazo = Number(busca.get("prazo"));
+  const valorPedido = Number(busca.get("valor")) || undefined;
   const [sim, setSim] = useState<Simulacao>();
   const [passo, setPasso] = useState(0);
   const [cliente, setCliente] = useState<DadosCliente>({ nome: "", nascimento: "", cep: "", endereco: "", numero: "" });
-  const [banco, setBanco] = useState<DadosBancarios>({ banco: "", agencia: "", conta: "", tipoConta: "CORRENTE", contaDoCliente: false });
+  const [banco, setBanco] = useState<DadosBancarios>({ recebimento: "", banco: "", agencia: "", conta: "", tipoConta: "CORRENTE", contaDoCliente: false });
   const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
@@ -37,7 +40,8 @@ function Formulario() {
     }
   }, []);
 
-  const oferta: Oferta | undefined = sim?.ofertas.find((o) => o.prazo === prazo);
+  const base = sim?.ofertas.find((o) => o.prazo === prazo);
+  const oferta: Oferta | undefined = base && valorPedido ? ajustarOferta(base, "credito", valorPedido) : base;
 
   if (!sim || !oferta) {
     return (
@@ -76,7 +80,7 @@ function Formulario() {
 
   const passoOk = [
     cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
-    banco.banco && banco.agencia && banco.conta && banco.contaDoCliente,
+    banco.recebimento === "CONTA" || (banco.recebimento === "CARTAO" && banco.banco && banco.agencia && banco.conta && banco.contaDoCliente),
     true,
   ][passo];
 
@@ -89,6 +93,7 @@ function Formulario() {
       simulacaoId: sim!.id,
       celular: soDigitos(celular),
       prazo,
+      valor: valorPedido,
       cliente,
       banco,
       documentos: (Object.keys(docs) as TipoDocumento[]).filter((t) => docs[t]),
@@ -160,7 +165,26 @@ function Formulario() {
 
       {passo === 1 && (
         <Card className="space-y-4">
-          <CardTitle>Dados bancários do cliente</CardTitle>
+          <CardTitle>Conta para o crédito</CardTitle>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-titulo">Como o cliente recebe o benefício?</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {([["CONTA", "Em conta"], ["CARTAO", "Cartão magnético"]] as const).map(([v, t]) => (
+                <button key={v} type="button" onClick={() => setBanco({ ...banco, recebimento: v })}
+                  className={cn("h-12 rounded-xl border text-sm font-semibold", banco.recebimento === v ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {banco.recebimento === "CONTA" && (
+            <p className="rounded-xl bg-bloco p-3 text-sm">
+              O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício. Conferimos pelo extrato do INSS,
+              não precisa preencher os dados bancários.
+            </p>
+          )}
+          {banco.recebimento === "CARTAO" && (<>
+          <p className="text-sm">Informe a conta para o crédito, no nome e no CPF do titular do benefício.</p>
           <div className="space-y-1.5">
             <label htmlFor="banco" className="block text-sm font-medium text-titulo">Banco</label>
             <select id="banco" value={banco.banco} onChange={b("banco")}
@@ -189,6 +213,7 @@ function Formulario() {
               onChange={(e) => setBanco({ ...banco, contaDoCliente: e.target.checked })} />
             A conta está no nome e no CPF do cliente.
           </label>
+          </>)}
         </Card>
       )}
 

@@ -28,6 +28,9 @@ const MENSAGENS: Record<string, string> = {
   simulacao_nao_encontrada_ou_vencida: "Esta simulação venceu. Simule de novo.",
   prazo_fora_da_simulacao: "Este prazo não está mais disponível. Simule de novo.",
   conta_precisa_ser_do_cliente: "A conta precisa estar no nome do cliente.",
+  dados_bancarios_incompletos: "Preencha banco, agência e conta do cliente.",
+  recebimento_invalido: "Informe como o cliente recebe o benefício.",
+  valor_acima_do_limite: "Esse valor passa do limite neste prazo. Simule de novo.",
   pedido_nao_encontrado: "Pedido não encontrado.",
 };
 
@@ -76,7 +79,7 @@ const real = {
   simular: (cpf: string) => chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf) } }),
   emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
-      corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
+      corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
     }),
   pedidos: () => chamar<Pedido[]>("/pedidos"),
   pedido: (protocolo: string) => chamar<Pedido>(`/pedidos/${encodeURIComponent(protocolo)}`).catch((e) => {
@@ -122,6 +125,7 @@ const exemplo = {
     simulacaoId: string;
     celular: string;
     prazo: number;
+    valor?: number;
     cliente: DadosCliente;
     banco: DadosBancarios;
     documentos: TipoDocumento[];

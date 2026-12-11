@@ -14,6 +14,7 @@ export interface Oferta {
   parcela: number;
   valorLiberado: number;
   taxaMensal: number | null; // % a.m. (null quando o motor não informa)
+  banco?: string | null;  // banco da melhor oferta do motor neste prazo
 }
 
 export interface Simulacao {
@@ -64,6 +65,7 @@ export interface DadosCliente {
 }
 
 export interface DadosBancarios {
+  recebimento: "CONTA" | "CARTAO" | ""; // CONTA: crédito vai na conta do benefício (validada pelo extrato)
   banco: string;
   agencia: string;
   conta: string;

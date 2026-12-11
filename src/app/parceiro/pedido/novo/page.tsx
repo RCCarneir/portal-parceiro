@@ -295,7 +295,7 @@ function Formulario() {
           ))}
         </ul>
         <p className="flex justify-between border-t border-borda pt-1.5 text-sm font-bold text-titulo">
-          <span>Total</span><span>{moeda(selecao.resumo.reduce((t, r) => t + r.valor, 0))}</span>
+          <span>Total hoje</span><span>{moeda(selecao.resumo.filter((r) => r.tipo !== "AUMENTO" || selecao.resumo.length === 1).reduce((t, r) => t + r.valor, 0))}</span>
         </p>
       </Card>
       ) : oferta && (

@@ -94,8 +94,10 @@ export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?:
 }
 
 /** Portabilidade por benefício: os contratos de cada benefício, com escolha por contrato. Refin e reajuste embaixo. */
-export function PortabilidadeERefin({ analise, marcados, alternar }: {
+export function PortabilidadeERefin({ analise, marcados, alternar, aumento }: {
   analise?: AnaliseMotor; marcados: Set<string>; alternar: (id: string) => void;
+  /** pré-digitação do aumento junto com o pedido de hoje (opcional, desmarcada) */
+  aumento?: { marcado: boolean; alternar: () => void };
 }) {
   const p = analise?.portabilidade;
   const mc = analise?.margemComplementar;
@@ -160,11 +162,17 @@ export function PortabilidadeERefin({ analise, marcados, alternar }: {
       })}
       {mc && (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-sucesso/40 bg-sucesso-suave">
-          <div>
+          <div className="space-y-2">
             <p className="flex items-center gap-2 font-bold text-titulo"><TrendingUp className="h-5 w-5 text-sucesso" /> Oportunidade de aumento</p>
             <p className="text-sm">
               Com o reajuste de {mc.ano ?? "janeiro"} a margem cresce. Vale a partir do reajuste.
             </p>
+            {aumento && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-titulo">
+                <input type="checkbox" className="h-5 w-5 accent-marca" checked={aumento.marcado} onChange={aumento.alternar} />
+                Incluir a pré-digitação do aumento neste pedido
+              </label>
+            )}
           </div>
           <div className="text-right">
             <p className="text-xl font-bold text-titulo">+ {moeda(mc.valor)}</p>

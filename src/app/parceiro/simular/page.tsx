@@ -26,6 +26,7 @@ export default function Simular() {
   // Seleção do pedido (Carrera, 11/12): novo por benefício e portabilidade por contrato
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(new Set());
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(new Set());
+  const [comAumento, setComAumento] = useState(false);
   const alvo = lerValor(alvoTxt);
   const linhas = (sim?.ofertas ?? []).map((o) => ajustarOferta(o, modo, alvo));
 
@@ -44,6 +45,7 @@ export default function Simular() {
       const bs = r.analise?.beneficios ?? [];
       setNovosMarcados(new Set(r.ofertas.length ? (bs.length ? bs.filter((b) => b.novo || bs.length === 1).map((b) => b.chave) : ["REF"]) : []));
       setContratosMarcados(new Set((r.analise?.portabilidade?.contratos ?? []).map((c) => c.id)));
+      setComAumento(false);
     } catch (err) {
       setFalha(err instanceof Error ? err.message : "Não foi possível simular agora.");
     } finally {
@@ -101,7 +103,7 @@ export default function Simular() {
     const novoDe = (chave: string) => ajust[chave];
 
     // Resumo do que vai no pedido: uma linha por benefício e produto
-    type Resumo = { tipo: "NOVO" | "PORTABILIDADE"; beneficio: string; rotulo: string; valor: number; detalhe: string };
+    type Resumo = { tipo: "NOVO" | "PORTABILIDADE" | "AUMENTO"; beneficio: string; rotulo: string; valor: number; detalhe: string };
     const resumo: Resumo[] = [];
     const pedido: LinhaSelecionada[] = [];
     if (multi) {
@@ -122,8 +124,15 @@ export default function Simular() {
       resumo.push({ tipo: "PORTABILIDADE", beneficio: chave, rotulo: rotuloBen(chave), valor: cs.reduce((t, c) => t + c.troco, 0),
         detalhe: `Portabilidade · ${cs.length} contrato${cs.length > 1 ? "s" : ""} (troco)` });
     }
-    const totalPedido = resumo.reduce((t, r) => t + r.valor, 0);
-    const usaLinhas = multi || pedido.some((l) => l.tipo === "PORTABILIDADE");
+    const mc = an?.margemComplementar;
+    if (mc && comAumento) {
+      pedido.push({ tipo: "AUMENTO", beneficio: chaveUnica });
+      resumo.push({ tipo: "AUMENTO", beneficio: chaveUnica, rotulo: "Aumento do reajuste", valor: mc.valor,
+        detalhe: `Pré-digitação · ${mc.prazo}x de ${moeda(mc.parcela)} · sai no reajuste` });
+    }
+    // o total é o que o cliente recebe hoje; o aumento aparece à parte
+    const totalPedido = resumo.filter((r) => r.tipo !== "AUMENTO").reduce((t, r) => t + r.valor, 0);
+    const usaLinhas = multi || pedido.some((l) => l.tipo !== "NOVO");
 
     const emitir = () => {
       if (!pedido.length) return;
@@ -372,7 +381,8 @@ export default function Simular() {
               </Card>
               )}
               </>)}
-              <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)} />
+              <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)}
+                aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x) }} />
               <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
             </div>
 
@@ -382,7 +392,7 @@ export default function Simular() {
                 {resumo.length ? (
                   <>
                     <ul className="divide-y divide-borda text-sm">
-                      {resumo.map((r) => (
+                      {resumo.filter((r) => r.tipo !== "AUMENTO").map((r) => (
                         <li key={`${r.tipo}-${r.beneficio}`} className="flex items-start justify-between gap-3 py-2">
                           <span>
                             <span className="block font-semibold text-titulo">{r.rotulo}</span>
@@ -396,6 +406,12 @@ export default function Simular() {
                       <span className="text-sm font-medium">Total para o cliente</span>
                       <span className="text-2xl font-bold text-titulo">{moeda(totalPedido)}</span>
                     </div>
+                    {resumo.filter((r) => r.tipo === "AUMENTO").map((r) => (
+                      <p key="aumento" className="flex justify-between gap-3 rounded-lg bg-sucesso-suave px-3 py-2 text-sm text-sucesso-texto">
+                        <span><span className="block font-semibold">+ Aumento no reajuste</span><span className="text-xs">{r.detalhe}</span></span>
+                        <span className="font-semibold tabular-nums">{moeda(r.valor)}</span>
+                      </p>
+                    ))}
                     {!multi && sel && novosMarcados.has(chaveUnica) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                     <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
                     {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}

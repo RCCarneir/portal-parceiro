@@ -18,6 +18,7 @@ export default function Simular() {
   const [consentiu, setConsentiu] = useState(false);
   const [erros, setErros] = useState<{ cpf?: string; celular?: string; consent?: string }>({});
   const [carregando, setCarregando] = useState(false);
+  const [falha, setFalha] = useState("");
   const [sim, setSim] = useState<Simulacao>();
   const [escolhido, setEscolhido] = useState<number>();
 
@@ -30,10 +31,16 @@ export default function Simular() {
     setErros(novos);
     if (Object.keys(novos).length) return;
     setCarregando(true);
-    const r = await api.simular(cpf, celular);
-    setSim(r);
-    setEscolhido(r.ofertas[0].prazo);
-    setCarregando(false);
+    setFalha("");
+    try {
+      const r = await api.simular(cpf, celular);
+      setSim(r);
+      setEscolhido(r.ofertas[0]?.prazo);
+    } catch (err) {
+      setFalha(err instanceof Error ? err.message : "Não foi possível simular agora.");
+    } finally {
+      setCarregando(false);
+    }
   }
 
   function emitir() {
@@ -54,6 +61,16 @@ export default function Simular() {
             </div>
             <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Trocar</Button>
           </Card>
+          {sim.ofertas.length === 0 ? (
+            <Card className="space-y-2">
+              <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
+              <p className="text-sm">
+                A consulta não encontrou margem para um contrato novo agora. Nossa equipe pode avaliar outras opções,
+                como a portabilidade. Fale com a Carrera Carneiro informando o celular do cliente.
+              </p>
+            </Card>
+          ) : (
+          <>
           <p className="text-sm">Mostre os prazos ao cliente e toque no escolhido.</p>
           <ul className="space-y-2" role="radiogroup" aria-label="Prazos">
             {sim.ofertas.map((o) => {
@@ -74,7 +91,7 @@ export default function Simular() {
                     </span>
                     <span className="flex-1">
                       <span className="block text-2xl font-bold text-titulo">{moeda(o.valorLiberado)}</span>
-                      <span className="block text-sm">{o.prazo}x de {moeda(o.parcela)} · {o.taxaMensal.toFixed(2).replace(".", ",")}% a.m.</span>
+                      <span className="block text-sm">{o.prazo}x de {moeda(o.parcela)}{o.taxaMensal != null ? ` · ${o.taxaMensal.toFixed(2).replace(".", ",")}% a.m.` : ""}</span>
                     </span>
                   </button>
                 </li>
@@ -83,6 +100,8 @@ export default function Simular() {
           </ul>
           <p className="text-xs text-texto/80">Valores de referência, sujeitos à análise e à aprovação do banco.</p>
           <Button className="w-full" onClick={emitir}>Emitir pedido com {escolhido} meses</Button>
+          </>
+          )}
         </main>
       </>
     );
@@ -110,6 +129,7 @@ export default function Simular() {
               {erros.consent && <span className="mt-1 block text-erro">{erros.consent}</span>}
             </span>
           </label>
+          {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
           <Button type="submit" className="w-full" carregando={carregando}>Ver prazos</Button>
           <p className="flex items-center justify-center gap-1.5 text-xs text-texto/80">
             <ShieldCheck className="h-4 w-4 text-sucesso" /> Dados protegidos. O CPF não fica visível no portal.

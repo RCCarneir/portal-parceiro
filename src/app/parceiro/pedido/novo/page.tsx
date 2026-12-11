@@ -24,6 +24,7 @@ function Formulario() {
   const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
   const [obs, setObs] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [falha, setFalha] = useState("");
   const [resultado, setResultado] = useState<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>();
 
   useEffect(() => {
@@ -76,14 +77,22 @@ function Formulario() {
 
   async function enviar() {
     setEnviando(true);
-    const r = await api.emitirPedido({
+    setFalha("");
+    let r;
+    try {
+      r = await api.emitirPedido({
       simulacaoId: sim!.id,
       prazo,
       cliente,
       banco,
       documentos: (Object.keys(docs) as TipoDocumento[]).filter((t) => docs[t]),
       observacao: obs || undefined,
-    });
+      });
+    } catch (err) {
+      setFalha(err instanceof Error ? err.message : "Não foi possível emitir o pedido agora.");
+      setEnviando(false);
+      return;
+    }
     sessionStorage.removeItem("portal:simulacao");
     setResultado(r);
   }
@@ -208,6 +217,7 @@ function Formulario() {
         </div>
       )}
 
+      {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
       <div className="flex gap-3 pt-1">
         {passo > 0 && <Button variante="secundario" className="flex-1" onClick={() => setPasso(passo - 1)}>Voltar</Button>}
         {passo < 2 ? (

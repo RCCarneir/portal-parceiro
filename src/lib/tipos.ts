@@ -13,7 +13,7 @@ export interface Oferta {
   prazo: number;          // meses
   parcela: number;
   valorLiberado: number;
-  taxaMensal: number;     // % a.m.
+  taxaMensal: number | null; // % a.m. (null quando o motor não informa)
 }
 
 export interface Simulacao {
@@ -23,6 +23,7 @@ export interface Simulacao {
   celular: string;
   margemDisponivel: number;
   ofertas: Oferta[];
+  semOferta?: boolean;    // o motor não tem empréstimo novo para este cliente hoje
   criadaEm: string;
 }
 

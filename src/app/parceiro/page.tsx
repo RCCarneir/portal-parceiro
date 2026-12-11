@@ -9,19 +9,23 @@ import { estilosBotao } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { moeda } from "@/lib/formato";
 import { STATUS } from "@/lib/status";
-import type { Painel } from "@/lib/tipos";
+import type { Painel, Usuario } from "@/lib/tipos";
 
 export default function Inicio() {
   const [painel, setPainel] = useState<Painel>();
-  useEffect(() => { api.painel().then(setPainel); }, []);
+  const [eu, setEu] = useState<Usuario>();
+  useEffect(() => {
+    api.painel().then(setPainel).catch(() => {});
+    api.eu().then(setEu).catch(() => {});
+  }, []);
 
   return (
     <>
       <Cabecalho />
       <main className="mx-auto max-w-lg space-y-5 px-4 py-5">
         <section>
-          <p className="text-sm">Olá, Juliana</p>
-          <h1 className="text-2xl font-bold text-titulo">Scopel Odonto</h1>
+          <p className="text-sm">Olá, {eu?.nome.split(" ")[0] ?? ""}</p>
+          <h1 className="text-2xl font-bold text-titulo">{eu?.organizacao ?? "\u00a0"}</h1>
         </section>
 
         <Link href="/parceiro/simular" className={estilosBotao("acao", "w-full")}>

@@ -1,17 +1,93 @@
 /**
- * Camada de dados do portal. Hoje responde com dados de exemplo (mock.ts).
- * Na integração, cada função passa a chamar a rota equivalente do motor
- * (/api/portal/..., ver tabela "Rotas do motor" na especificação), com cookie
- * de sessão HttpOnly. As telas não mudam: só este arquivo.
+ * Camada de dados do portal. As telas só falam com este arquivo.
+ *
+ * NEXT_PUBLIC_PORTAL_API=real  -> chama o motor em /api/portal/* (mesmo endereço do
+ *                                 portal; o Apache do 146 repassa ao motor), com o
+ *                                 cookie de sessão HttpOnly.
+ * qualquer outro valor          -> dados de exemplo (mock.ts), para ver as telas.
  */
 import { ofertasPara, organizacoesExemplo, pedidosExemplo, usuarioExemplo } from "./mock";
-import type { DadosBancarios, DadosCliente, Painel, Pedido, Simulacao, TipoDocumento } from "./tipos";
+import type { DadosBancarios, DadosCliente, Organizacao, Painel, Pedido, Simulacao, TipoDocumento, Usuario } from "./tipos";
 import { EM_ANDAMENTO, PEDE_ACAO } from "./status";
 import { soDigitos } from "./formato";
 
 const espera = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 
-export const api = {
+export const MODO_REAL = process.env.NEXT_PUBLIC_PORTAL_API === "real";
+
+/** Mensagens para os códigos que o motor devolve em "detail". */
+const MENSAGENS: Record<string, string> = {
+  email_ou_senha_invalidos: "E-mail ou senha inválidos.",
+  muitas_tentativas: "Muitas tentativas. Espere 15 minutos e tente de novo.",
+  sem_organizacao_ativa: "Seu acesso ainda não foi liberado. Fale com a Carrera Carneiro.",
+  acesso_suspenso: "Seu acesso está suspenso. Fale com a Carrera Carneiro.",
+  cpf_invalido: "Confira o CPF.",
+  celular_invalido: "Informe o celular com DDD.",
+  autorizacao_do_cliente_obrigatoria: "O cliente precisa autorizar a consulta.",
+  limite_diario_de_simulacoes: "Limite de simulações do dia atingido. Fale com a Carrera Carneiro.",
+  simulacao_nao_encontrada_ou_vencida: "Esta simulação venceu. Simule de novo.",
+  prazo_fora_da_simulacao: "Este prazo não está mais disponível. Simule de novo.",
+  conta_precisa_ser_do_cliente: "A conta precisa estar no nome do cliente.",
+  pedido_nao_encontrado: "Pedido não encontrado.",
+};
+
+export class ErroPortal extends Error {
+  constructor(public status: number, public codigo: string) {
+    super(
+      MENSAGENS[codigo] ??
+        (codigo.startsWith("pedido_ja_existe:")
+          ? `Este cliente já tem um pedido em andamento (${codigo.split(":")[1]}).`
+          : "Não foi possível concluir agora. Tente de novo em instantes."),
+    );
+  }
+}
+
+async function chamar<T>(caminho: string, init?: { metodo?: string; corpo?: unknown }): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/portal${caminho}`, {
+      method: init?.metodo ?? (init?.corpo !== undefined ? "POST" : "GET"),
+      credentials: "same-origin",
+      headers: init?.corpo !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: init?.corpo !== undefined ? JSON.stringify(init.corpo) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ErroPortal(0, "sem_conexao");
+  }
+  if (r.ok) return (await r.json()) as T;
+  let codigo = "";
+  try {
+    const d = (await r.json())?.detail;
+    codigo = typeof d === "string" ? d : "";
+  } catch {}
+  const erro = new ErroPortal(r.status, codigo);
+  // sessão vencida em qualquer tela: volta para o login (menos no próprio login)
+  if (r.status === 401 && caminho !== "/auth/login" && typeof window !== "undefined") {
+    window.location.href = "/entrar/";
+  }
+  throw erro;
+}
+
+const real = {
+  entrar: (email: string, senha: string) => chamar<Usuario>("/auth/login", { corpo: { email, senha } }),
+  sair: () => chamar<{ ok: boolean }>("/auth/logout", { metodo: "POST", corpo: {} }),
+  eu: () => chamar<Usuario>("/me"),
+  simular: (cpf: string, celular: string) =>
+    chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf), celular: soDigitos(celular), autorizado: true } }),
+  emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
+    chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
+      corpo: { simulacaoId: p.simulacaoId, prazo: p.prazo, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
+    }),
+  pedidos: () => chamar<Pedido[]>("/pedidos"),
+  pedido: (protocolo: string) => chamar<Pedido>(`/pedidos/${encodeURIComponent(protocolo)}`).catch((e) => {
+    if (e instanceof ErroPortal && e.status === 404) return undefined;
+    throw e;
+  }),
+  organizacoes: () => chamar<Organizacao[]>("/admin/organizacoes"),
+};
+
+const exemplo = {
   /** POST /api/portal/auth/login */
   async entrar(email: string, senha: string) {
     await espera();
@@ -66,9 +142,12 @@ export const api = {
     return pedidosExemplo.find((p) => p.protocolo === protocolo);
   },
 
-  /** GET /api/portal/painel */
+  async sair() {
+    return { ok: true };
+  },
+
+  /** Painel calculado a partir da lista de pedidos (nos dois modos). */
   async painel(): Promise<Painel> {
-    await espera(300);
     const lista = await api.pedidos();
     const pagos = lista.filter((p) => p.status === "PAGA");
     return {
@@ -89,3 +168,5 @@ export const api = {
     return organizacoesExemplo;
   },
 };
+
+export const api: typeof exemplo = MODO_REAL ? { ...exemplo, ...real } : exemplo;

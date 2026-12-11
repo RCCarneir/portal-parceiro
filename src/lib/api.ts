@@ -175,8 +175,13 @@ const exemplo = {
       analise: { caminho: "OFERTA_NOVO", beneficios: [] },
       // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
       ...(d.endsWith("00") ? {
-        ofertas: [], margemDisponivel: 0, semOferta: true,
+        ofertas: [{ prazo: 96, parcela: 334.4, valorLiberado: 18616.91, taxaMensal: 1.42, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
         analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
+          precisaExtrato: true, refin: null,
+          portabilidade: { banco: "BRB", troco: 7186.87, saldo: 9623.21, contratos: [
+            { bancoAtual: "Paraná Banco", parcelaAtual: 238, parcelasPagas: 46, parcelasEmAberto: 38, saldo: 5617.27, troco: 4863.16, novoPrazo: 108, valorCredito: 10480.43 },
+            { bancoAtual: "Itaú Consignado", parcelaAtual: 101, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2323.71, novoPrazo: 108, valorCredito: 6329.65 }] },
+          margemComplementar: { ano: 2027, valor: 4480.34, parcela: 105.83, prazo: 96, banco: "FACTA" },
           beneficios: [{ papel: "REF" as const, especie: "Pensão por morte", margem: 334.4 }, { papel: "SEC" as const, especie: "Aposentadoria por idade", margem: 105.35 }] },
       } : {}),
     };

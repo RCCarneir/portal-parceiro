@@ -66,3 +66,73 @@ export function SemEmprestimoNovo({ analise, onAnalise }: { analise?: AnaliseMot
     </Card>
   );
 }
+
+/** Portabilidade (por contrato) e refin, com os números do motor. Fica na mesma tela do empréstimo novo. */
+export function PortabilidadeERefin({ analise, onPedir }: { analise?: AnaliseMotor; onPedir: () => void }) {
+  const p = analise?.portabilidade;
+  const mc = analise?.margemComplementar;
+  return (
+    <>
+      {p && (
+        <Card className="space-y-3 p-0">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3">
+            <div>
+              <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade</p>
+              <p className="text-sm">Traz {p.contratos.length === 1 ? "o contrato" : `${p.contratos.length} contratos`} para {p.banco ?? "o banco da proposta"} e libera troco.</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs">Troco total</p>
+              <p className="text-xl font-bold text-titulo">{moeda(p.troco)}</p>
+            </div>
+          </div>
+          <div className="overflow-x-auto px-1">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide">
+                <tr className="border-b border-borda">
+                  <th className="px-3 py-2">Banco atual</th>
+                  <th className="px-3 py-2">Parcela hoje</th>
+                  <th className="px-3 py-2">Pagas / abertas</th>
+                  <th className="px-3 py-2">Saldo</th>
+                  <th className="px-3 py-2">Novo prazo</th>
+                  <th className="px-3 py-2 text-right">Troco</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.contratos.map((c, i) => (
+                  <tr key={i} className="border-b border-borda last:border-0">
+                    <td className="px-3 py-2">{c.bancoAtual ?? "-"}</td>
+                    <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
+                    <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
+                    <td className="px-3 py-2">{moeda(c.saldo)}</td>
+                    <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-borda px-4 py-3">
+            <p className="text-xs text-texto/80">Saldo a quitar {moeda(p.saldo)}. Valores da consulta; o extrato confirma saldo e parcela.</p>
+            <Button variante="secundario" className="h-10 px-4 text-sm" onClick={onPedir}>Pedir portabilidade</Button>
+          </div>
+        </Card>
+      )}
+      {(p || analise?.precisaExtrato) && (
+        <Card className="space-y-1">
+          <p className="font-bold text-titulo">Refinanciamento</p>
+          <p className="text-sm">
+            {analise?.refin?.reducaoParcela
+              ? `O motor vê redução de parcela de ${moeda(analise.refin.reducaoParcela)}${analise.refin.banco ? ` (${analise.refin.banco})` : ""}.`
+              : p ? "A proposta de portabilidade já vem com refin (troco). Redução de parcela ou refin no mesmo banco, a mesa avalia com o extrato."
+                : "Com o extrato, a mesa avalia refin e redução de parcela dos contratos ativos."}
+          </p>
+        </Card>
+      )}
+      {mc && (
+        <p className="rounded-xl bg-bloco p-3 text-sm">
+          Com o reajuste de {mc.ano ?? "janeiro"}, a margem cresce: mais {moeda(mc.valor)} em {mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` (${mc.banco})` : ""}. Fica para depois do reajuste.
+        </p>
+      )}
+    </>
+  );
+}

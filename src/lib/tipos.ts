@@ -15,6 +15,8 @@ export interface Oferta {
   valorLiberado: number;
   taxaMensal: number | null; // % a.m. (null quando o motor não informa)
   banco?: string | null;  // banco da melhor oferta do motor neste prazo
+  /** POTENCIAL_MOTOR: cliente endividado, valor do potencial do motor; o extrato confirma. */
+  previa?: string;
 }
 
 export interface Simulacao {
@@ -56,6 +58,16 @@ export interface AnaliseMotor {
   bancoPortabilidade?: string | null;
   beneficios: { papel: "REF" | "SEC"; especie: string; margem: number }[];
   motivo?: string | null;
+  /** Novo pelo potencial do motor (endividado). */
+  novo?: Oferta | null;
+  portabilidade?: {
+    banco?: string | null; troco: number; saldo: number;
+    contratos: { bancoAtual?: string | number | null; parcelaAtual?: number | null; parcelasPagas: number; parcelasEmAberto: number;
+      saldo: number; troco: number; novoPrazo?: number | null; valorCredito: number }[];
+  } | null;
+  refin?: { banco?: string | null; reducaoParcela?: number | null } | null;
+  margemComplementar?: { ano?: number | null; valor: number; parcela: number; prazo: number; banco?: string | null } | null;
+  precisaExtrato?: boolean;
 }
 
 export interface Pedido {

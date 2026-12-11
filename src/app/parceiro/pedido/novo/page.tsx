@@ -117,6 +117,11 @@ function Formulario() {
         )}
         <div className="grid gap-3">
           <Link href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
+          {sim.analise?.portabilidade && (
+            <Link href="/parceiro/pedido/analise" className={estilosBotao("secundario")}>
+              Pedir também a portabilidade ({moeda(sim.analise.portabilidade.troco)} de troco)
+            </Link>
+          )}
           <Link href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
         </div>
       </main>
@@ -177,7 +182,7 @@ function Formulario() {
       setEnviando(false);
       return;
     }
-    sessionStorage.removeItem("portal:simulacao");
+    if (!sim?.analise?.portabilidade) sessionStorage.removeItem("portal:simulacao");   // com portabilidade, o parceiro ainda pode pedir
     setResultado(r);
   }
 

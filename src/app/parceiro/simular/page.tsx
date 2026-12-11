@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
-import { BeneficiosAnalisados, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
+import { BeneficiosAnalisados, PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
@@ -54,6 +54,12 @@ export default function Simular() {
     router.push(`/parceiro/pedido/novo?prazo=${o.prazo}${valor}`);
   }
 
+  function pedirAnalise() {
+    if (!sim) return;
+    sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
+    router.push("/parceiro/pedido/analise");
+  }
+
   if (sim) {
     const melhor = sim.ofertas[0];
     const cabem = linhas.filter((o) => o.cabe);
@@ -66,7 +72,7 @@ export default function Simular() {
         <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-6xl md:px-8 md:py-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · {sim.ofertas.length ? "empréstimo novo" : "análise do cliente"}</p>
+              <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · {sim.analise?.portabilidade ? "novo, portabilidade e refin" : "empréstimo novo"}</p>
               <h1 className="text-xl font-bold text-titulo md:text-2xl">
                 {sim.cadastro?.nome || sim.nome ? `${sim.cadastro?.nome || sim.nome} · ` : ""}CPF {mascaraCpf(sim.cpf)}
               </h1>
@@ -74,7 +80,7 @@ export default function Simular() {
             <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Nova simulação</Button>
           </div>
 
-          {sim.ofertas.length === 0 ? (
+          {sim.ofertas.length === 0 && !sim.analise?.portabilidade ? (
             <SemEmprestimoNovo analise={sim.analise} onAnalise={() => {
               sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
               router.push("/parceiro/pedido/analise");
@@ -83,6 +89,15 @@ export default function Simular() {
           <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
             <div className="space-y-4">
               <BeneficiosAnalisados analise={sim.analise} />
+              {sim.analise?.precisaExtrato && (
+                <p className="rounded-xl border border-destaque/40 bg-destaque-suave p-3 text-sm text-alerta-texto">
+                  Cliente com contratos ativos: os valores abaixo são <strong>prévia</strong>. O extrato do INSS, enviado no pedido, confirma ou ajusta.
+                </p>
+              )}
+              <p className="text-sm font-bold uppercase tracking-wide text-titulo">Empréstimo novo</p>
+              {sim.ofertas.length === 0 ? (
+                <Card className="text-sm">Sem margem para empréstimo novo agora.</Card>
+              ) : (<>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Card className="bg-gelo">
                   <p className="text-xs font-medium">Margem livre</p>
@@ -179,12 +194,15 @@ export default function Simular() {
                   })}
                 </ul>
               </Card>
+              </>)}
+              <PortabilidadeERefin analise={sim.analise} onPedir={pedirAnalise} />
               <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
             </div>
 
             <aside className="space-y-4 md:sticky md:top-6 md:self-start">
+              {sim.ofertas.length > 0 && (
               <Card className="space-y-3 border-marca">
-                <p className="text-xs font-medium uppercase tracking-wide">Escolhido</p>
+                <p className="text-xs font-medium uppercase tracking-wide">Empréstimo novo escolhido</p>
                 {sel ? (
                   <>
                     <p className="text-2xl font-bold text-titulo">{moeda(sel.valorLiberado)}</p>
@@ -196,6 +214,16 @@ export default function Simular() {
                   <p className="text-sm">Nenhum prazo comporta esse valor. Ajuste o valor ou veja o limite total.</p>
                 )}
               </Card>
+              )}
+              {sim.analise?.portabilidade && (
+                <Card className="space-y-2">
+                  <p className="text-xs font-medium uppercase tracking-wide">Portabilidade</p>
+                  <p className="text-2xl font-bold text-titulo">{moeda(sim.analise.portabilidade.troco)}</p>
+                  <p className="text-sm">de troco{sim.analise.portabilidade.banco ? ` · ${sim.analise.portabilidade.banco}` : ""}</p>
+                  <Button variante={sim.ofertas.length ? "secundario" : "acao"} className="w-full" onClick={pedirAnalise}>Pedir portabilidade</Button>
+                  {sim.ofertas.length > 0 && <p className="text-xs text-texto/80">Pode pedir os dois: o novo e a portabilidade andam em pedidos separados.</p>}
+                </Card>
+              )}
               <Card className="space-y-3">
                 <p className="font-bold text-titulo">Para emitir, tenha em mãos</p>
                 <ul className="space-y-3 text-sm">

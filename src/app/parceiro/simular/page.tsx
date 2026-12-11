@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,17 +46,23 @@ export default function Simular() {
   }
 
   if (sim) {
+    const melhor = sim.ofertas[0];
+    const sel = sim.ofertas.find((o) => o.prazo === escolhido) ?? melhor;
+    const taxa = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}% a.m.` : "");
     return (
       <>
-        <Cabecalho titulo="Prazos disponíveis" />
-        <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-2xl md:px-8 md:py-8">
-          <Card className="flex items-center justify-between bg-gelo">
+        <Cabecalho titulo="Resultado da simulação" />
+        <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-6xl md:px-8 md:py-8">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-medium">Cliente · CPF {mascaraCpf(sim.cpf)}</p>
-              <p className="text-lg font-bold text-titulo">Parcela de até {moeda(sim.margemDisponivel)}</p>
+              <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · empréstimo novo</p>
+              <h1 className="text-xl font-bold text-titulo md:text-2xl">
+                {sim.nome ? `${sim.nome} · ` : ""}CPF {mascaraCpf(sim.cpf)}
+              </h1>
             </div>
-            <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Trocar</Button>
-          </Card>
+            <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Nova simulação</Button>
+          </div>
+
           {sim.ofertas.length === 0 ? (
             <Card className="space-y-2">
               <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
@@ -66,37 +72,116 @@ export default function Simular() {
               </p>
             </Card>
           ) : (
-          <>
-          <p className="text-sm">Mostre os prazos ao cliente e toque no escolhido.</p>
-          <ul className="space-y-2" role="radiogroup" aria-label="Prazos">
-            {sim.ofertas.map((o) => {
-              const ativo = o.prazo === escolhido;
-              return (
-                <li key={o.prazo}>
-                  <button
-                    role="radio"
-                    aria-checked={ativo}
-                    onClick={() => setEscolhido(o.prazo)}
-                    className={cn(
-                      "flex w-full items-center gap-4 rounded-xl border bg-white p-4 text-left transition-colors",
-                      ativo ? "border-marca ring-2 ring-marca/20" : "border-borda hover:border-marca/40",
-                    )}
-                  >
-                    <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", ativo ? "border-marca bg-marca text-white" : "border-borda")}>
-                      {ativo && <Check className="h-4 w-4" strokeWidth={3} />}
-                    </span>
-                    <span className="flex-1">
-                      <span className="block text-2xl font-bold text-titulo">{moeda(o.valorLiberado)}</span>
-                      <span className="block text-sm">{o.prazo}x de {moeda(o.parcela)}{o.taxaMensal != null ? ` · ${o.taxaMensal.toFixed(2).replace(".", ",")}% a.m.` : ""}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="text-xs text-texto/80">Valores de referência, sujeitos à análise e à aprovação do banco.</p>
-          <Button className="w-full" onClick={emitir}>Emitir pedido com {escolhido} meses</Button>
-          </>
+          <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Card className="bg-gelo">
+                  <p className="text-xs font-medium">Margem livre</p>
+                  <p className="text-xl font-bold text-titulo">{moeda(sim.margemDisponivel)}</p>
+                  <p className="text-xs">parcela máxima por mês</p>
+                </Card>
+                <Card className="bg-gelo sm:col-span-2">
+                  <p className="text-xs font-medium">Melhor oferta</p>
+                  <p className="text-xl font-bold text-titulo">{moeda(melhor.valorLiberado)}</p>
+                  <p className="text-xs">{melhor.prazo}x de {moeda(melhor.parcela)} · {taxa(melhor.taxaMensal)}</p>
+                </Card>
+              </div>
+
+              <Card className="p-0">
+                <p className="border-b border-borda px-4 py-3 text-sm">Mostre os prazos ao cliente e marque o escolhido.</p>
+                <table className="hidden w-full text-left text-sm md:table">
+                  <thead className="text-xs uppercase tracking-wide">
+                    <tr className="border-b border-borda">
+                      <th className="w-10 px-4 py-2" />
+                      <th className="px-4 py-2">Prazo</th>
+                      <th className="px-4 py-2">Parcela</th>
+                      <th className="px-4 py-2">Valor liberado</th>
+                      <th className="px-4 py-2">Taxa</th>
+                    </tr>
+                  </thead>
+                  <tbody role="radiogroup" aria-label="Prazos">
+                    {sim.ofertas.map((o) => {
+                      const ativo = o.prazo === sel.prazo;
+                      return (
+                        <tr key={o.prazo} role="radio" aria-checked={ativo} tabIndex={0}
+                          onClick={() => setEscolhido(o.prazo)}
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setEscolhido(o.prazo)}
+                          className={cn("cursor-pointer border-b border-borda last:border-0", ativo ? "bg-marca/5" : "hover:bg-gelo")}>
+                          <td className="px-4 py-3">
+                            <span className={cn("flex h-5 w-5 items-center justify-center rounded-full border-2", ativo ? "border-marca bg-marca text-white" : "border-borda")}>
+                              {ativo && <Check className="h-3 w-3" strokeWidth={3} />}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-titulo">{o.prazo} meses</td>
+                          <td className="px-4 py-3">{moeda(o.parcela)}</td>
+                          <td className="px-4 py-3 text-base font-bold text-titulo">{moeda(o.valorLiberado)}</td>
+                          <td className="px-4 py-3">{taxa(o.taxaMensal)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <ul className="space-y-2 p-3 md:hidden" role="radiogroup" aria-label="Prazos">
+                  {sim.ofertas.map((o) => {
+                    const ativo = o.prazo === sel.prazo;
+                    return (
+                      <li key={o.prazo}>
+                        <button role="radio" aria-checked={ativo} onClick={() => setEscolhido(o.prazo)}
+                          className={cn("flex w-full items-center gap-4 rounded-xl border bg-white p-4 text-left",
+                            ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
+                          <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", ativo ? "border-marca bg-marca text-white" : "border-borda")}>
+                            {ativo && <Check className="h-4 w-4" strokeWidth={3} />}
+                          </span>
+                          <span className="flex-1">
+                            <span className="block text-2xl font-bold text-titulo">{moeda(o.valorLiberado)}</span>
+                            <span className="block text-sm">{o.prazo}x de {moeda(o.parcela)} · {taxa(o.taxaMensal)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+              <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
+            </div>
+
+            <aside className="space-y-4 md:sticky md:top-6 md:self-start">
+              <Card className="space-y-3 border-marca">
+                <p className="text-xs font-medium uppercase tracking-wide">Escolhido</p>
+                <p className="text-2xl font-bold text-titulo">{moeda(sel.valorLiberado)}</p>
+                <p className="text-sm">{sel.prazo}x de {moeda(sel.parcela)} · {taxa(sel.taxaMensal)}</p>
+                <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
+              </Card>
+              <Card className="space-y-3">
+                <p className="font-bold text-titulo">Para emitir, tenha em mãos</p>
+                <ul className="space-y-3 text-sm">
+                  {[
+                    [IdCard, "Documento com foto", "RG ou CNH, frente e verso"],
+                    [FileText, "Extrato do benefício", "Extrato INSS atualizado"],
+                    [Landmark, "Dados bancários", "Conta em nome do cliente"],
+                    [Smartphone, "Celular do cliente", "Recebe o link de assinatura"],
+                  ].map(([Icone, t, d]) => {
+                    const I = Icone as typeof IdCard;
+                    return (
+                      <li key={t as string} className="flex gap-3">
+                        <I className="mt-0.5 h-5 w-5 shrink-0 text-marca" />
+                        <span><span className="block font-medium text-titulo">{t as string}</span>{d as string}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+              <Card className="space-y-2 text-sm">
+                <p className="font-bold text-titulo">Depois do pedido</p>
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>Nossa equipe valida os documentos</li>
+                  <li>O banco envia a proposta</li>
+                  <li>O cliente assina pelo celular</li>
+                  <li>Valor cai na conta do cliente</li>
+                </ol>
+              </Card>
+            </aside>
+          </div>
           )}
         </main>
       </>

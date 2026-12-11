@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { dataCurta, moeda } from "@/lib/formato";
+import type { Pedido } from "@/lib/tipos";
+import { SeloStatus } from "./selo-status";
+
+export function CartaoPedido({ pedido }: { pedido: Pedido }) {
+  return (
+    <Link
+      href={`/parceiro/pedidos/detalhe?p=${pedido.protocolo}`}
+      className="flex items-center gap-3 rounded-xl border border-borda bg-white p-4 transition-colors hover:border-marca/40"
+    >
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <p className="truncate font-semibold text-titulo">{pedido.cliente.nome}</p>
+          <SeloStatus status={pedido.status} />
+        </div>
+        <p className="text-sm">
+          {moeda(pedido.oferta.valorLiberado)} · {pedido.oferta.prazo}x de {moeda(pedido.oferta.parcela)}
+        </p>
+        <p className="text-xs text-texto/70">
+          {pedido.protocolo} · atualizado em {dataCurta(pedido.atualizadoEm)}
+        </p>
+      </div>
+      <ChevronRight className="h-5 w-5 shrink-0 text-texto/50" />
+    </Link>
+  );
+}

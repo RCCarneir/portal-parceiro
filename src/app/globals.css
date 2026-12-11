@@ -1,0 +1,38 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Paleta Carrera Carneiro (guia de cores, 10/12/2026).
+   60% fundos neutros, 30% azuis, 10% laranja (laranja só em ação e destaque). */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-marca: #005b96;          /* azul da marca: logo, cabeçalho, aba ativa */
+  --color-titulo: #003354;         /* azul institucional: títulos */
+  --color-texto: #28516f;          /* azul secundário: textos e descrições */
+  --color-profundo: #00243d;       /* azul profundo: fundos digitais */
+  --color-digital: #0088cc;        /* azul digital: destaques digitais */
+
+  --color-acao: #c65c00;           /* laranja escuro: botão principal (contraste 4,3:1 com branco em negrito) */
+  --color-acao-hover: #a94e00;
+  --color-destaque: #f57808;       /* laranja principal: ícones e destaques, nunca com texto branco */
+  --color-destaque-suave: #fce8d5; /* fundo dos ícones */
+
+  --color-fundo: #f4f6f8;          /* cinza tecnológico: fundo da tela */
+  --color-bloco: #f0f3f6;          /* cinza azulado: blocos informativos */
+  --color-borda: #d2deeb;          /* azul suave: bordas e divisórias */
+  --color-gelo: #eaf4fc;           /* azul gelo: fundos suaves */
+
+  --color-sucesso: #20a779;
+  --color-sucesso-suave: #e3f5ee;
+  --color-sucesso-texto: #13684b;
+  --color-erro: #b42318;
+  --color-erro-suave: #fdecea;
+  --color-alerta-texto: #8a4500;
+}
+
+html, body { background: var(--color-fundo); color: var(--color-texto); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+.gradiente-tecnologico {
+  background: linear-gradient(90deg, #00243d 0%, #005b96 55%, #0088cc 100%);
+}

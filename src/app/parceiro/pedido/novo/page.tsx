@@ -1,0 +1,232 @@
+"use client";
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Camera, CheckCircle2, FileUp, Upload } from "lucide-react";
+import { Cabecalho } from "@/components/cabecalho";
+import { Button, estilosBotao } from "@/components/ui/button";
+import { Card, CardTitle } from "@/components/ui/card";
+import { Campo } from "@/components/ui/input";
+import { api } from "@/lib/api";
+import { cpfOculto, mascaraCelular, moeda, soDigitos } from "@/lib/formato";
+import type { DadosBancarios, DadosCliente, Oferta, Simulacao, TipoDocumento } from "@/lib/tipos";
+import { cn } from "@/lib/utils";
+
+const PASSOS = ["Dados do cliente", "Dados bancários", "Documentos"];
+const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi"];
+
+function Formulario() {
+  const prazo = Number(useSearchParams().get("prazo"));
+  const [sim, setSim] = useState<Simulacao>();
+  const [passo, setPasso] = useState(0);
+  const [cliente, setCliente] = useState<DadosCliente>({ nome: "", nascimento: "", cep: "", endereco: "", numero: "" });
+  const [banco, setBanco] = useState<DadosBancarios>({ banco: "", agencia: "", conta: "", tipoConta: "CORRENTE", contaDoCliente: false });
+  const [docs, setDocs] = useState<Record<TipoDocumento, string | undefined>>({ DOCUMENTO_PESSOAL: undefined, EXTRATO_INSS: undefined });
+  const [obs, setObs] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [resultado, setResultado] = useState<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>();
+
+  useEffect(() => {
+    const s = sessionStorage.getItem("portal:simulacao");
+    if (s) setSim(JSON.parse(s));
+  }, []);
+
+  const oferta: Oferta | undefined = sim?.ofertas.find((o) => o.prazo === prazo);
+
+  if (!sim || !oferta) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-10 text-center">
+        <p className="mb-4">Faça uma simulação antes de emitir o pedido.</p>
+        <Link href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</Link>
+      </main>
+    );
+  }
+
+  if (resultado) {
+    return (
+      <main className="mx-auto max-w-lg space-y-5 px-4 py-10 text-center">
+        <CheckCircle2 className="mx-auto h-16 w-16 text-sucesso" />
+        <div>
+          <h1 className="text-2xl font-bold text-titulo">Pedido emitido</h1>
+          <p className="mt-1">Número do pedido</p>
+          <p className="text-xl font-bold tracking-wide text-marca">{resultado.protocolo}</p>
+        </div>
+        {resultado.faltamDocumentos.length > 0 && (
+          <Card className="border-destaque/40 bg-destaque-suave text-left text-sm text-alerta-texto">
+            <strong>Faltam documentos.</strong> O pedido fica em &quot;Aguardando documentos&quot; até você enviar{" "}
+            {resultado.faltamDocumentos.map((t) => (t === "EXTRATO_INSS" ? "o extrato do INSS" : "o documento pessoal")).join(" e ")}.
+          </Card>
+        )}
+        <div className="grid gap-3">
+          <Link href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
+          <Link href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const c = (k: keyof DadosCliente) => (e: React.ChangeEvent<HTMLInputElement>) => setCliente({ ...cliente, [k]: e.target.value });
+  const b = (k: keyof DadosBancarios) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setBanco({ ...banco, [k]: e.target.value });
+
+  const passoOk = [
+    cliente.nome.trim().split(" ").length >= 2 && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
+    banco.banco && banco.agencia && banco.conta && banco.contaDoCliente,
+    true,
+  ][passo];
+
+  async function enviar() {
+    setEnviando(true);
+    const r = await api.emitirPedido({
+      simulacaoId: sim!.id,
+      prazo,
+      cliente,
+      banco,
+      documentos: (Object.keys(docs) as TipoDocumento[]).filter((t) => docs[t]),
+      observacao: obs || undefined,
+    });
+    sessionStorage.removeItem("portal:simulacao");
+    setResultado(r);
+  }
+
+  return (
+    <main className="mx-auto max-w-lg space-y-4 px-4 py-4">
+      <Card className="flex items-center justify-between bg-gelo py-3">
+        <div className="text-sm">
+          <p className="font-bold text-titulo">{moeda(oferta.valorLiberado)}</p>
+          <p>{oferta.prazo}x de {moeda(oferta.parcela)}</p>
+        </div>
+        <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>
+      </Card>
+
+      <ol className="flex gap-2" aria-label="Etapas">
+        {PASSOS.map((p, i) => (
+          <li key={p} className="flex-1">
+            <div className={cn("h-1.5 rounded-full", i <= passo ? "bg-marca" : "bg-borda")} />
+            <p className={cn("mt-1.5 text-xs", i === passo ? "font-semibold text-titulo" : "text-texto/70")}>{i + 1}. {p}</p>
+          </li>
+        ))}
+      </ol>
+
+      {passo === 0 && (
+        <Card className="space-y-4">
+          <CardTitle>Dados do cliente</CardTitle>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="CPF" readOnly value={cpfOculto(sim.cpf)} />
+            <Campo rotulo="Celular" readOnly value={mascaraCelular(sim.celular)} />
+          </div>
+          <Campo rotulo="Nome completo" name="nome" autoComplete="off" value={cliente.nome} onChange={c("nome")} />
+          <Campo rotulo="Data de nascimento" name="nascimento" type="date" value={cliente.nascimento} onChange={c("nascimento")} />
+          <Campo rotulo="E-mail (opcional)" name="email" type="email" value={cliente.email ?? ""} onChange={c("email")} />
+          <Campo rotulo="CEP" name="cep" inputMode="numeric" value={cliente.cep}
+            onChange={(e) => {
+              const cep = soDigitos(e.target.value).slice(0, 8);
+              setCliente({ ...cliente, cep, endereco: cep.length === 8 && !cliente.endereco ? "Rua Sete de Setembro, Centro, Vitória - ES" : cliente.endereco });
+            }}
+            ajuda="O endereço é preenchido pelo CEP." />
+          <Campo rotulo="Endereço" name="endereco" value={cliente.endereco} onChange={c("endereco")} />
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="Número" name="numero" inputMode="numeric" value={cliente.numero} onChange={c("numero")} />
+            <Campo rotulo="Complemento" name="complemento" value={cliente.complemento ?? ""} onChange={c("complemento")} />
+          </div>
+        </Card>
+      )}
+
+      {passo === 1 && (
+        <Card className="space-y-4">
+          <CardTitle>Dados bancários do cliente</CardTitle>
+          <div className="space-y-1.5">
+            <label htmlFor="banco" className="block text-sm font-medium text-titulo">Banco</label>
+            <select id="banco" value={banco.banco} onChange={b("banco")}
+              className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20">
+              <option value="">Selecione</option>
+              {BANCOS.map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="Agência" name="agencia" inputMode="numeric" value={banco.agencia} onChange={b("agencia")} />
+            <Campo rotulo="Conta com dígito" name="conta" value={banco.conta} onChange={b("conta")} />
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-titulo">Tipo de conta</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {(["CORRENTE", "POUPANCA"] as const).map((t) => (
+                <button key={t} type="button" onClick={() => setBanco({ ...banco, tipoConta: t })}
+                  className={cn("h-12 rounded-xl border text-sm font-semibold", banco.tipoConta === t ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>
+                  {t === "CORRENTE" ? "Corrente" : "Poupança"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex gap-3 rounded-xl bg-bloco p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-marca" checked={banco.contaDoCliente}
+              onChange={(e) => setBanco({ ...banco, contaDoCliente: e.target.checked })} />
+            A conta está no nome e no CPF do cliente.
+          </label>
+        </Card>
+      )}
+
+      {passo === 2 && (
+        <div className="space-y-3">
+          {([
+            ["DOCUMENTO_PESSOAL", "Documento pessoal", "RG ou CNH, frente e verso"],
+            ["EXTRATO_INSS", "Extrato do INSS", "Extrato de pagamento ou do empréstimo (Meu INSS)"],
+          ] as const).map(([tipo, titulo, ajuda]) => (
+            <Card key={tipo} className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <CardTitle>{titulo}</CardTitle>
+                  <p className="text-sm">{ajuda}</p>
+                </div>
+                <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", docs[tipo] ? "bg-sucesso-suave text-sucesso-texto" : "bg-bloco text-texto")}>
+                  {docs[tipo] ? "Enviado" : "Pendente"}
+                </span>
+              </div>
+              {docs[tipo] ? (
+                <p className="flex items-center gap-2 rounded-lg bg-bloco p-2.5 text-sm"><FileUp className="h-4 w-4 text-marca" /> {docs[tipo]}</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {[["Tirar foto", Camera, "environment"], ["Enviar arquivo", Upload, undefined]].map(([rot, Icone, captura]) => {
+                    const I = Icone as typeof Camera;
+                    return (
+                      <label key={rot as string} className={estilosBotao("secundario", "cursor-pointer text-sm")}>
+                        <I className="h-4 w-4" /> {rot as string}
+                        <input type="file" accept="image/*,application/pdf" capture={captura as "environment" | undefined} className="sr-only"
+                          onChange={(e) => e.target.files?.[0] && setDocs({ ...docs, [tipo]: e.target.files[0].name })} />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          ))}
+          <Card className="space-y-1.5">
+            <label htmlFor="obs" className="block text-sm font-medium text-titulo">Observação (opcional)</label>
+            <textarea id="obs" rows={3} value={obs} onChange={(e) => setObs(e.target.value)}
+              className="w-full rounded-xl border border-borda p-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20" />
+          </Card>
+          <p className="text-xs text-texto/80">Pode enviar o pedido mesmo com documento pendente e mandar depois pelo detalhe do pedido.</p>
+        </div>
+      )}
+
+      <div className="flex gap-3 pt-1">
+        {passo > 0 && <Button variante="secundario" className="flex-1" onClick={() => setPasso(passo - 1)}>Voltar</Button>}
+        {passo < 2 ? (
+          <Button className="flex-[2]" disabled={!passoOk} onClick={() => setPasso(passo + 1)}>Continuar</Button>
+        ) : (
+          <Button className="flex-[2]" carregando={enviando} onClick={enviar}>Enviar pedido</Button>
+        )}
+      </div>
+    </main>
+  );
+}
+
+export default function EmitirPedido() {
+  return (
+    <>
+      <Cabecalho titulo="Emitir pedido" voltar="/parceiro/simular" />
+      <Suspense>
+        <Formulario />
+      </Suspense>
+    </>
+  );
+}

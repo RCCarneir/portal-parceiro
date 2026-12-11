@@ -13,6 +13,8 @@ import { soDigitos } from "./formato";
 
 const espera = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 
+export interface Endereco { cep: string; endereco: string; bairro: string; cidade: string; uf: string }
+
 export const MODO_REAL = process.env.NEXT_PUBLIC_PORTAL_API === "real";
 
 /** Mensagens para os códigos que o motor devolve em "detail". */
@@ -87,11 +89,17 @@ const real = {
     throw e;
   }),
   organizacoes: () => chamar<Organizacao[]>("/admin/organizacoes"),
+  cep: (cep: string) => chamar<Endereco>(`/cep/${encodeURIComponent(cep)}`),
   linkCliente: (protocolo: string) =>
     chamar<{ url: string }>(`/pedidos/${encodeURIComponent(protocolo)}/link-cliente`, { metodo: "POST", corpo: {} }),
 };
 
 const exemplo = {
+  /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
+  async cep(cep: string): Promise<Endereco> {
+    await espera(300);
+    return { cep, endereco: "Rua Exemplo", bairro: "Centro", cidade: "Vitória", uf: "ES" };
+  },
   /** POST /api/portal/auth/login */
   async entrar(email: string, senha: string) {
     await espera();

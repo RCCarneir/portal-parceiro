@@ -162,12 +162,10 @@ function Formulario() {
               const trocou = cep.length === 8 && cep !== cliente.cep && !!sim.cadastro?.cep && cliente.cep === sim.cadastro.cep;
               setCliente((atual) => ({ ...atual, cep, ...(trocou ? { endereco: "", numero: "" } : {}) }));
               if (cep.length === 8 && (!cliente.endereco || trocou)) {
-                fetch(`https://viacep.com.br/ws/${cep}/json/`)
-                  .then((r) => r.json())
+                api.cep(cep)
                   .then((d) => {
-                    if (d && !d.erro && d.logradouro) {
-                      setCliente((atual) => ({ ...atual, endereco: atual.endereco || `${d.logradouro}, ${d.bairro} - ${d.localidade}/${d.uf}` }));
-                    }
+                    const linha = [d.endereco, [d.bairro, `${d.cidade}/${d.uf}`].filter(Boolean).join(" - ")].filter(Boolean).join(", ");
+                    setCliente((atual) => ({ ...atual, endereco: atual.endereco || linha }));
                   })
                   .catch(() => {});
               }

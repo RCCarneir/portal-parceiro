@@ -67,7 +67,7 @@ export default function Simular() {
             <div>
               <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · empréstimo novo</p>
               <h1 className="text-xl font-bold text-titulo md:text-2xl">
-                {sim.nome ? `${sim.nome} · ` : ""}CPF {mascaraCpf(sim.cpf)}
+                {sim.cadastro?.nome || sim.nome ? `${sim.cadastro?.nome || sim.nome} · ` : ""}CPF {mascaraCpf(sim.cpf)}
               </h1>
             </div>
             <Button variante="fantasma" className="h-10 px-3 text-sm" onClick={() => setSim(undefined)}>Nova simulação</Button>

@@ -37,6 +37,19 @@ function Formulario() {
       const x: Simulacao = JSON.parse(s);
       setSim(x);
       if (x.celular) setCelular(mascaraCelular(x.celular));
+      const k = x.cadastro ?? {};
+      const resto = [k.bairro, [k.cidade, k.uf].filter(Boolean).join("/")].filter(Boolean).join(" - ");
+      setCliente((a) => ({
+        ...a,
+        nome: a.nome || k.nome || "",
+        nascimento: a.nascimento || k.nascimento || "",
+        cep: a.cep || k.cep || "",
+        endereco: a.endereco || (k.endereco ? [k.endereco, resto].filter(Boolean).join(", ") : ""),
+        numero: a.numero || k.numero || "",
+        complemento: a.complemento || k.complemento || undefined,
+      }));
+      const meio = x.recebimento?.meio;
+      if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
     }
   }, []);
 
@@ -136,14 +149,19 @@ function Formulario() {
               value={celular} onChange={(e) => setCelular(mascaraCelular(e.target.value))}
               ajuda="Para onde vai o link de assinatura." />
           </div>
-          <Campo rotulo="Nome completo" name="nome" autoComplete="off" value={cliente.nome} onChange={c("nome")} />
+          {Object.keys(sim.cadastro ?? {}).length > 0 && (
+            <p className="rounded-xl bg-bloco p-3 text-sm">Já preenchemos o que a consulta trouxe do INSS. Confira com o cliente e complete o que faltar.</p>
+          )}
+          <Campo rotulo="Nome completo" name="nome" autoComplete="off" value={cliente.nome} onChange={c("nome")}
+            ajuda={sim.cadastro?.nome ? "Nome do INSS." : undefined} />
           <Campo rotulo="Data de nascimento" name="nascimento" type="date" value={cliente.nascimento} onChange={c("nascimento")} />
           <Campo rotulo="E-mail (opcional)" name="email" type="email" value={cliente.email ?? ""} onChange={c("email")} />
           <Campo rotulo="CEP" name="cep" inputMode="numeric" value={cliente.cep}
             onChange={(e) => {
               const cep = soDigitos(e.target.value).slice(0, 8);
-              setCliente((atual) => ({ ...atual, cep }));
-              if (cep.length === 8 && !cliente.endereco) {
+              const trocou = cep.length === 8 && cep !== cliente.cep && !!sim.cadastro?.cep && cliente.cep === sim.cadastro.cep;
+              setCliente((atual) => ({ ...atual, cep, ...(trocou ? { endereco: "", numero: "" } : {}) }));
+              if (cep.length === 8 && (!cliente.endereco || trocou)) {
                 fetch(`https://viacep.com.br/ws/${cep}/json/`)
                   .then((r) => r.json())
                   .then((d) => {
@@ -154,7 +172,7 @@ function Formulario() {
                   .catch(() => {});
               }
             }}
-            ajuda="O endereço é preenchido pelo CEP." />
+            ajuda={sim.cadastro?.cep ? "Do cadastro. Se mudar, o endereço é buscado pelo CEP." : "O endereço é preenchido pelo CEP."} />
           <Campo rotulo="Endereço" name="endereco" value={cliente.endereco} onChange={c("endereco")} />
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Número" name="numero" inputMode="numeric" value={cliente.numero} onChange={c("numero")} />
@@ -177,6 +195,12 @@ function Formulario() {
               ))}
             </div>
           </fieldset>
+          {sim.recebimento?.meio && (
+            <p className="text-sm">
+              Pelo INSS, o benefício é pago {sim.recebimento.meio === "CARTAO" ? "por cartão magnético" : "em conta"}
+              {sim.recebimento.banco ? ` (banco ${sim.recebimento.banco})` : ""}. Já deixamos marcado.
+            </p>
+          )}
           {banco.recebimento === "CONTA" && (
             <p className="rounded-xl bg-bloco p-3 text-sm">
               O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício. Conferimos pelo extrato do INSS,

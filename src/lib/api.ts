@@ -117,6 +117,8 @@ const exemplo = {
       margemDisponivel: margem,
       ofertas: ofertasPara(margem),
       criadaEm: new Date().toISOString(),
+      cadastro: { nome: "Maria das Graças Souza", nascimento: "1962-03-10", cep: "29100200", endereco: "Rua das Flores", numero: "45", bairro: "Centro", cidade: "Vila Velha", uf: "ES" },
+      recebimento: { meio: "CARTAO", banco: "341" },
     };
   },
 

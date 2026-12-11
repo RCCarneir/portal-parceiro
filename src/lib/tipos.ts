@@ -25,6 +25,11 @@ export interface Simulacao {
   margemDisponivel: number;
   ofertas: Oferta[];
   semOferta?: boolean;    // o motor não tem empréstimo novo para este cliente hoje
+  /** O que o motor já sabe do cliente (INSS/cadastro). Só vem o que existir. */
+  cadastro?: { nome?: string; nascimento?: string; cep?: string; endereco?: string; numero?: string;
+    complemento?: string; bairro?: string; cidade?: string; uf?: string };
+  /** Como o benefício é pago no INSS. */
+  recebimento?: { meio?: "CARTAO" | "CONTA" | null; banco?: string | null };
   criadaEm: string;
 }
 

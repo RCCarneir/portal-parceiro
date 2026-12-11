@@ -1,4 +1,4 @@
-import { ArrowRightLeft, FileText } from "lucide-react";
+import { ArrowRightLeft, FileText, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { moeda } from "@/lib/formato";
@@ -133,22 +133,28 @@ export function PortabilidadeERefin({ analise, marcados, alternar }: {
           </Card>
         );
       })}
-      {(p || analise?.precisaExtrato) && (
+      {mc && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-sucesso/40 bg-sucesso-suave">
+          <div>
+            <p className="flex items-center gap-2 font-bold text-titulo"><TrendingUp className="h-5 w-5 text-sucesso" /> Oportunidade de aumento</p>
+            <p className="text-sm">
+              Com o reajuste de {mc.ano ?? "janeiro"} a margem cresce. Vale a partir do reajuste.
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-xl font-bold text-titulo">+ {moeda(mc.valor)}</p>
+            <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>
+          </div>
+        </Card>
+      )}
+      {analise?.refin?.reducaoParcela ? (
         <Card className="space-y-1">
           <p className="font-bold text-titulo">Refinanciamento</p>
           <p className="text-sm">
-            {analise?.refin?.reducaoParcela
-              ? `O motor vê redução de parcela de ${moeda(analise.refin.reducaoParcela)}${analise.refin.banco ? ` (${analise.refin.banco})` : ""}.`
-              : p ? "A proposta de portabilidade já vem com refin (troco). Redução de parcela ou refin no mesmo banco, a mesa avalia com o extrato."
-                : "Com o extrato, a mesa avalia refin e redução de parcela dos contratos ativos."}
+            O motor vê redução de parcela de {moeda(analise.refin.reducaoParcela)}{analise.refin.banco ? ` (${analise.refin.banco})` : ""}. A mesa confirma com o extrato.
           </p>
         </Card>
-      )}
-      {mc && (
-        <p className="rounded-xl bg-bloco p-3 text-sm">
-          Com o reajuste de {mc.ano ?? "janeiro"}, a margem cresce: mais {moeda(mc.valor)} em {mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` (${mc.banco})` : ""}. Fica para depois do reajuste.
-        </p>
-      )}
+      ) : null}
     </>
   );
 }

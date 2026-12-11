@@ -354,7 +354,12 @@ function ConfirmacaoDaOferta({ conf, previa, oferta }: { conf: ConfirmacaoOferta
     return <Card className="flex items-center gap-3 text-sm"><Loader2 className="h-5 w-5 animate-spin text-marca" /> Refazendo a oferta com o extrato...</Card>;
   }
   if (conf.estado === "SEM_EMPRESTIMO_NOVO") {
-    return <p role="alert" className="rounded-xl bg-erro-suave p-3 text-sm text-erro">{conf.mensagem}</p>;
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="rounded-xl bg-erro-suave p-3 text-sm text-erro">{conf.mensagem}</p>
+        <Link href="/parceiro/pedido/analise" className={cn(estilosBotao("secundario"), "w-full")}>Pedir análise de portabilidade e refin</Link>
+      </div>
+    );
   }
   if (conf.estado === "CONFERENCIA") {
     return <p className="rounded-xl border border-destaque/40 bg-destaque-suave p-3 text-sm text-alerta-texto">{conf.mensagem}</p>;

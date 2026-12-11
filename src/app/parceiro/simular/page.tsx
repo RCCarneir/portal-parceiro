@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
+import { BeneficiosAnalisados, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
@@ -65,7 +66,7 @@ export default function Simular() {
         <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-6xl md:px-8 md:py-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · empréstimo novo</p>
+              <p className="text-xs font-medium uppercase tracking-wide">Consignado INSS · {sim.ofertas.length ? "empréstimo novo" : "análise do cliente"}</p>
               <h1 className="text-xl font-bold text-titulo md:text-2xl">
                 {sim.cadastro?.nome || sim.nome ? `${sim.cadastro?.nome || sim.nome} · ` : ""}CPF {mascaraCpf(sim.cpf)}
               </h1>
@@ -74,16 +75,14 @@ export default function Simular() {
           </div>
 
           {sim.ofertas.length === 0 ? (
-            <Card className="space-y-2">
-              <p className="font-bold text-titulo">Sem empréstimo novo para este cliente hoje</p>
-              <p className="text-sm">
-                A consulta não encontrou margem para um contrato novo agora. Nossa equipe pode avaliar outras opções,
-                como a portabilidade. Fale com a Carrera Carneiro informando o CPF do cliente.
-              </p>
-            </Card>
+            <SemEmprestimoNovo analise={sim.analise} onAnalise={() => {
+              sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
+              router.push("/parceiro/pedido/analise");
+            }} />
           ) : (
           <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
             <div className="space-y-4">
+              <BeneficiosAnalisados analise={sim.analise} />
               <div className="grid gap-3 sm:grid-cols-3">
                 <Card className="bg-gelo">
                   <p className="text-xs font-medium">Margem livre</p>

@@ -62,11 +62,18 @@ function Detalhe() {
             </div>
             <SeloStatus status={p.status} />
           </div>
+          {p.tipo === "ANALISE" ? (
+            <div className="rounded-lg bg-bloco p-3 text-sm">
+              <p className="font-semibold text-titulo">Análise de portabilidade e refinanciamento</p>
+              <p>{p.oferta.valorLiberado > 0 ? `Troco estimado na consulta: até ${moeda(p.oferta.valorLiberado)}. ` : ""}A mesa confirma os valores com o extrato.</p>
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-2 rounded-lg bg-bloco p-3 text-center">
             <div><p className="text-xs">Valor</p><p className="font-bold text-titulo">{moeda(p.oferta.valorLiberado)}</p></div>
             <div><p className="text-xs">Parcela</p><p className="font-bold text-titulo">{moeda(p.oferta.parcela)}</p></div>
             <div><p className="text-xs">Prazo</p><p className="font-bold text-titulo">{p.oferta.prazo}x</p></div>
           </div>
+          )}
         </Card>
 
         {(falta || naoAprovado) && (

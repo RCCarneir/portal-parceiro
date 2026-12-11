@@ -30,6 +30,8 @@ export interface Simulacao {
     complemento?: string; bairro?: string; cidade?: string; uf?: string };
   /** Como o benefício é pago no INSS. */
   recebimento?: { meio?: "CARTAO" | "CONTA" | null; banco?: string | null };
+  /** O que o motor concluiu: caminho quando não há empréstimo novo e os benefícios que ele usou. */
+  analise?: AnaliseMotor;
   criadaEm: string;
 }
 
@@ -46,8 +48,20 @@ export interface EventoPedido {
   quando: string;
 }
 
+export interface AnaliseMotor {
+  caminho: "OFERTA_NOVO" | "PORTABILIDADE" | "EXTRATO" | "SEM_OPCAO";
+  cenario?: string | null;
+  perfil?: string | null;
+  trocoPortabilidade?: number | null;
+  bancoPortabilidade?: string | null;
+  beneficios: { papel: "REF" | "SEC"; especie: string; margem: number }[];
+  motivo?: string | null;
+}
+
 export interface Pedido {
   protocolo: string;
+  /** EMPRESTIMO (novo, com valor) ou ANALISE (portabilidade/refin pelo extrato; valor = troco estimado). */
+  tipo?: "EMPRESTIMO" | "ANALISE";
   cliente: { nome: string; cpf: string; celular: string };
   oferta: Oferta;
   status: StatusPedido;
@@ -117,6 +131,8 @@ export interface ConfirmacaoOferta {
   oferta?: Oferta;
   margemExtrato?: number | null;
   margemPrevia?: number | null;
+  /** Sem empréstimo novo, mas o motor vê portabilidade pelo extrato. */
+  portabilidade?: boolean;
 }
 export interface StatusDocumentos { docs: Partial<Record<GrupoDocumento, SituacaoDocumento>>; cadastro: CadastroMotor; confirmacao?: ConfirmacaoOferta }
 /** Onde o documento entra: na simulação (pedido em montagem) ou num pedido já emitido. */

@@ -33,6 +33,7 @@ const MENSAGENS: Record<string, string> = {
   dados_bancarios_incompletos: "Preencha banco, agência e conta do cliente.",
   recebimento_invalido: "Informe como o cliente recebe o benefício.",
   valor_acima_do_limite: "Esse valor passa do limite neste prazo. Simule de novo.",
+  extrato_obrigatorio: "Envie o extrato do INSS antes de pedir a análise.",
   extrato_sem_emprestimo_novo: "Com o extrato, o motor não encontrou empréstimo novo para este cliente. Fale com a mesa.",
   pedido_nao_encontrado: "Pedido não encontrado.",
 };
@@ -84,6 +85,8 @@ const real = {
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
       corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao },
     }),
+  pedirAnalise: (p: Parameters<typeof exemplo.pedirAnalise>[0]) =>
+    chamar<{ protocolo: string; status: string }>("/pedidos/analise", { corpo: p }),
   pedidos: () => chamar<Pedido[]>("/pedidos"),
   pedido: (protocolo: string) => chamar<Pedido>(`/pedidos/${encodeURIComponent(protocolo)}`).catch((e) => {
     if (e instanceof ErroPortal && e.status === 404) return undefined;
@@ -129,7 +132,10 @@ const exemplo = {
     await espera(200);
     const d = docsExemplo[JSON.stringify(alvo)] ?? {};
     const lido = d.EXTRATO?.estado === "LIDO";
+    const endividado = "simulacaoId" in alvo && alvo.simulacaoId.endsWith("00");
     const confirmacao: StatusDocumentos["confirmacao"] = !d.EXTRATO ? { estado: "SEM_EXTRATO" } : !lido ? { estado: "PROCESSANDO" }
+      : endividado ? { estado: "SEM_EMPRESTIMO_NOVO", portabilidade: true, margemExtrato: 12.4, margemPrevia: 439.75,
+          mensagem: "Com o extrato, o motor não vê margem para empréstimo novo. O caminho para este cliente é portabilidade; fale com a mesa." }
       : { estado: "CONFIRMADA", margemExtrato: 240, margemPrevia: 262,
           oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, banco: "BRB" } };
     return { docs: { ...d }, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
@@ -166,6 +172,13 @@ const exemplo = {
       criadaEm: new Date().toISOString(),
       cadastro: { nome: "Maria das Graças Souza", nascimento: "1962-03-10", cep: "29100200", endereco: "Rua das Flores", numero: "45", bairro: "Centro", cidade: "Vila Velha", uf: "ES" },
       recebimento: { meio: "CARTAO", banco: "341" },
+      analise: { caminho: "OFERTA_NOVO", beneficios: [] },
+      // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
+      ...(d.endsWith("00") ? {
+        ofertas: [], margemDisponivel: 0, semOferta: true,
+        analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
+          beneficios: [{ papel: "REF" as const, especie: "Pensão por morte", margem: 334.4 }, { papel: "SEC" as const, especie: "Aposentadoria por idade", margem: 105.35 }] },
+      } : {}),
     };
   },
 
@@ -183,6 +196,12 @@ const exemplo = {
     await espera(1000);
     const faltam = (["DOCUMENTO_PESSOAL", "EXTRATO_INSS"] as TipoDocumento[]).filter((t) => !_.documentos.includes(t));
     return { protocolo: `CC-${Math.random().toString(36).slice(2, 7).toUpperCase()}`, faltamDocumentos: faltam };
+  },
+
+  /** POST /api/portal/pedidos/analise (sem empréstimo novo: mesa analisa portabilidade/refin pelo extrato) */
+  async pedirAnalise(_: { simulacaoId: string; celular: string; nome?: string; observacao?: string }) {
+    await espera(900);
+    return { protocolo: `CC-${Math.random().toString(36).slice(2, 7).toUpperCase()}`, status: "RECEBIDO" };
   },
 
   /** GET /api/portal/pedidos */

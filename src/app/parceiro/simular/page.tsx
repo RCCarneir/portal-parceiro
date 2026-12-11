@@ -65,7 +65,9 @@ export default function Simular() {
     const cabem = linhas.filter((o) => o.cabe);
     const sel = cabem.find((o) => o.prazo === escolhido) ?? cabem[0];
     const MODOS: [ModoSimulacao, string][] = [["limite", "Limite total"], ["credito", "Valor do crédito"], ["parcela", "Valor da parcela"]];
-    const taxa = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}% a.m.` : "");
+    const pct = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}%` : "-");
+    // juros da tabela do banco; o CET (custo efetivo, com IOF) vai separado
+    const taxa = (t?: number | null) => (t != null ? `juros ${pct(t)} a.m.` : "");
     return (
       <>
         <Cabecalho titulo="Resultado da simulação" />
@@ -144,7 +146,8 @@ export default function Simular() {
                       <th className="px-4 py-2">Prazo</th>
                       <th className="px-4 py-2">Parcela</th>
                       <th className="px-4 py-2">Valor liberado</th>
-                      <th className="px-4 py-2">Taxa</th>
+                      <th className="px-4 py-2">Juros a.m.</th>
+                      <th className="px-4 py-2">CET a.m.</th>
                       <th className="px-4 py-2">Banco</th>
                     </tr>
                   </thead>
@@ -166,7 +169,8 @@ export default function Simular() {
                           <td className={cn("px-4 py-3 text-base font-bold", o.cabe && "text-titulo")}>
                             {o.cabe ? moeda(o.valorLiberado) : <span className="text-sm font-medium">Passa do limite</span>}
                           </td>
-                          <td className="px-4 py-3">{taxa(o.taxaMensal)}</td>
+                          <td className="px-4 py-3">{pct(o.taxaMensal)}</td>
+                          <td className="px-4 py-3">{pct(o.cetMensal)}</td>
                           <td className="px-4 py-3">{o.banco ?? ""}</td>
                         </tr>
                       );
@@ -206,7 +210,8 @@ export default function Simular() {
                 {sel ? (
                   <>
                     <p className="text-2xl font-bold text-titulo">{moeda(sel.valorLiberado)}</p>
-                    <p className="text-sm">{sel.prazo}x de {moeda(sel.parcela)} · {taxa(sel.taxaMensal)}</p>
+                    <p className="text-sm">{sel.prazo}x de {moeda(sel.parcela)}</p>
+                    <p className="text-sm">Juros {pct(sel.taxaMensal)} a.m. · CET {pct(sel.cetMensal)} a.m.</p>
                     {sel.banco && <p className="text-sm">Banco: <span className="font-semibold text-titulo">{sel.banco}</span></p>}
                     <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
                   </>

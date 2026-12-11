@@ -137,7 +137,7 @@ const exemplo = {
       : endividado ? { estado: "SEM_EMPRESTIMO_NOVO", portabilidade: true, margemExtrato: 12.4, margemPrevia: 439.75,
           mensagem: "Com o extrato, o motor não vê margem para empréstimo novo. O caminho para este cliente é portabilidade; fale com a mesa." }
       : { estado: "CONFIRMADA", margemExtrato: 240, margemPrevia: 262,
-          oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, banco: "BRB" } };
+          oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, cetMensal: 1.91, banco: "BRB" } };
     return { docs: { ...d }, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
   },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
@@ -175,7 +175,7 @@ const exemplo = {
       analise: { caminho: "OFERTA_NOVO", beneficios: [] },
       // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
       ...(d.endsWith("00") ? {
-        ofertas: [{ prazo: 96, parcela: 334.4, valorLiberado: 18616.91, taxaMensal: 1.42, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
+        ofertas: [{ prazo: 96, parcela: 334.4, valorLiberado: 18616.91, taxaMensal: 1.66, cetMensal: 1.79, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
         analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
           precisaExtrato: true, refin: null,
           portabilidade: { banco: "BRB", troco: 7186.87, saldo: 9623.21, contratos: [

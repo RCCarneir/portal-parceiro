@@ -13,7 +13,9 @@ export interface Oferta {
   prazo: number;          // meses
   parcela: number;
   valorLiberado: number;
-  taxaMensal: number | null; // % a.m. (null quando o motor não informa)
+  taxaMensal: number | null; // juros % a.m. da tabela do banco (null quando não há fonte)
+  /** Custo efetivo % a.m.: taxa implícita em parcela / valor liberado (inclui IOF e custos). */
+  cetMensal?: number | null;
   banco?: string | null;  // banco da melhor oferta do motor neste prazo
   /** POTENCIAL_MOTOR: cliente endividado, valor do potencial do motor; o extrato confirma. */
   previa?: string;

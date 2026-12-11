@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, Circle, FileCheck2, FileWarning, MessageCircle } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
+import { LinkCliente } from "@/components/link-cliente";
 import { SeloStatus } from "@/components/selo-status";
 import { Card, CardTitle } from "@/components/ui/card";
 import { estilosBotao } from "@/components/ui/button";
@@ -96,6 +97,8 @@ function Detalhe() {
             </div>
           ))}
         </Card>
+
+        {p.status !== "NAO_APROVADO" && <LinkCliente protocolo={p.protocolo} />}
 
         <p className="text-center text-xs">Emitido por {p.agente} em {dataHora(p.criadoEm)}</p>
         <a href="#" className={estilosBotao("secundario", "w-full")}><MessageCircle className="h-5 w-5" /> Falar com o suporte</a>

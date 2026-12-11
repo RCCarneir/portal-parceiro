@@ -85,6 +85,8 @@ const real = {
     throw e;
   }),
   organizacoes: () => chamar<Organizacao[]>("/admin/organizacoes"),
+  linkCliente: (protocolo: string) =>
+    chamar<{ url: string }>(`/pedidos/${encodeURIComponent(protocolo)}/link-cliente`, { metodo: "POST", corpo: {} }),
 };
 
 const exemplo = {
@@ -144,6 +146,11 @@ const exemplo = {
 
   async sair() {
     return { ok: true };
+  },
+
+  async linkCliente(_protocolo: string) {
+    await espera();
+    return { url: `${window.location.origin}/cliente/?t=exemplo` };
   },
 
   /** Painel calculado a partir da lista de pedidos (nos dois modos). */

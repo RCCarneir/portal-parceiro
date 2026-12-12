@@ -124,18 +124,21 @@ export function EnvioDocumento({
               ))}
             </div>
           )}
+          {identidade && (
+            <div className="flex rounded-xl border border-borda p-1 text-sm" role="tablist" aria-label="Como enviar">
+              {([[false, "Frente e verso separados"], [true, "Arquivo único"]] as const).map(([v, t]) => (
+                <button key={t} type="button" role="tab" aria-selected={modoPdf === v} onClick={() => setModoPdf(v)}
+                  className={cn("flex-1 rounded-lg px-3 py-2 font-semibold", modoPdf === v ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>{t}</button>
+              ))}
+            </div>
+          )}
           {doisLados ? (
             <div className="grid gap-3 md:grid-cols-2">
               <Seletor rotulo="Frente" arquivo={frente} onEscolher={setFrente} />
               <Seletor rotulo="Verso" arquivo={verso} onEscolher={setVerso} />
             </div>
           ) : (
-            <Seletor rotulo={identidade ? "PDF com frente e verso" : "Arquivo"} arquivo={unico} onEscolher={setUnico} />
-          )}
-          {identidade && (
-            <button type="button" className="text-sm font-semibold text-marca hover:underline" onClick={() => setModoPdf(!modoPdf)}>
-              {modoPdf ? "Mandar frente e verso em fotos separadas" : "Tenho um PDF com frente e verso"}
-            </button>
+            <Seletor rotulo={identidade ? "PDF ou foto com os dois lados" : "Arquivo"} arquivo={unico} onEscolher={setUnico} />
           )}
           {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
           <Button type="button" className="w-full" disabled={!pronto} carregando={enviando} onClick={enviar}>{rotuloBotao ?? "Enviar"}</Button>

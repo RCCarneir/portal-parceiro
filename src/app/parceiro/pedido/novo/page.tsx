@@ -83,8 +83,6 @@ function Formulario() {
             .catch(() => setCepBusca({ cep: k.cep!, estado: "erro" }));
         }
       }
-      const meio = x.recebimento?.meio;
-      if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
     }
   }, [modoLinhas]);
 
@@ -103,7 +101,12 @@ function Formulario() {
     return { chave, especie: b?.especie ?? "", nbFinal: b?.nbFinal ?? null,
       rotulo: b ? `Benefício ${b.especie.toLowerCase()}${b.nbFinal ? ` · final ${b.nbFinal}` : ""}` : "Benefício" };
   });
-  const contaDe = (chave: string): DadosBancarios => bancos[chave] ?? { ...banco, banco: "", agencia: "", conta: "", contaDoCliente: false };
+  const meioDoExtrato = (chave: string) => {
+    const nb = bensPedido.find((x) => x.chave === chave)?.nbFinal;
+    return bensPedido.length > 1 && nb ? status?.extratosPorNb?.[nb]?.conta?.meio : undefined;
+  };
+  const contaDe = (chave: string): DadosBancarios => bancos[chave]
+    ?? { ...banco, recebimento: meioDoExtrato(chave) ?? (bensPedido.length > 1 ? "" : banco.recebimento), banco: "", agencia: "", conta: "", contaDoCliente: false };
 
   if (!sim || (modoLinhas ? !selecao?.linhas.length : !oferta || !previa)) {
     return (
@@ -185,7 +188,11 @@ function Formulario() {
       .catch(() => { if (ultimoCep.current === cep) setCepBusca({ cep, estado: "erro" }); });
   }
 
-  const formConta = (k: DadosBancarios, setK: (d: DadosBancarios) => void, id: string, contaBeneficio = true) => (
+  // forma de recebimento e conta só pelo extrato lido (nunca birô nem consulta)
+  type FonteConta = { meio: "CONTA" | "CARTAO"; banco?: string | null; agencia?: string | null; conta?: string | null } | null | undefined;
+  const fonteUnica: FonteConta = cadMotor && (cadMotor.recebeCartao || cadMotor.contaBeneficio)
+    ? { meio: cadMotor.recebeCartao ? "CARTAO" : "CONTA", ...(cadMotor.contaBeneficio ?? {}) } : null;
+  const formConta = (k: DadosBancarios, setK: (d: DadosBancarios) => void, id: string, fonte: FonteConta) => (
     <>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-titulo">Como o cliente recebe o benefício?</legend>
@@ -198,20 +205,18 @@ function Formulario() {
               ))}
             </div>
           </fieldset>
-          {contaBeneficio && sim.recebimento?.meio && (
-            <p className="text-sm">
-              Pelo INSS, o benefício é pago {sim.recebimento.meio === "CARTAO" ? "por cartão magnético" : "em conta"}
-              {sim.recebimento.banco ? ` (banco ${sim.recebimento.banco})` : ""}. Já deixamos marcado.
-            </p>
-          )}
+          <p className="text-sm">
+            {fonte ? <>Pelo extrato, o benefício é pago {fonte.meio === "CARTAO" ? "por cartão magnético" : "em conta"}. Já deixamos marcado.</>
+              : "Marque como o cliente recebe. O extrato do benefício confirma."}
+          </p>
           {k.recebimento === "CONTA" && (
             <div className="space-y-1 rounded-xl bg-bloco p-3 text-sm">
               <p>O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício, conferida pelo extrato. Não precisa preencher dados bancários.</p>
-              {contaBeneficio && cadMotor?.contaBeneficio && (
+              {fonte?.meio === "CONTA" && (fonte.banco || fonte.conta) && (
                 <p className="font-semibold text-titulo">
-                  Conta do benefício: banco {cadMotor.contaBeneficio.banco}
-                  {cadMotor.contaBeneficio.agencia ? ` · agência ${cadMotor.contaBeneficio.agencia}` : ""}
-                  {cadMotor.contaBeneficio.conta ? ` · conta ${cadMotor.contaBeneficio.conta}` : ""}
+                  Conta do benefício, pelo extrato: banco {fonte.banco ?? "-"}
+                  {fonte.agencia ? ` · agência ${fonte.agencia}` : ""}
+                  {fonte.conta ? ` · conta ${fonte.conta}` : ""}
                 </p>
               )}
             </div>
@@ -388,9 +393,9 @@ function Formulario() {
           {modoLinhas ? bensPedido.map((bp) => (
             <div key={bp.chave} className="space-y-3 rounded-xl border border-borda p-3">
               <p className="text-sm font-bold uppercase tracking-wide text-titulo">{bp.rotulo}</p>
-              {formConta(contaDe(bp.chave), (d) => setBancos((x) => ({ ...x, [bp.chave]: d })), bp.chave, bensPedido.length === 1)}
+              {formConta(contaDe(bp.chave), (d) => setBancos((x) => ({ ...x, [bp.chave]: d })), bp.chave, bensPedido.length === 1 ? fonteUnica : (bp.nbFinal ? status?.extratosPorNb?.[bp.nbFinal]?.conta : null))}
             </div>
-          )) : formConta(banco, setBanco, "unico")}
+          )) : formConta(banco, setBanco, "unico", fonteUnica)}
           {algumCartao && (<>
           {alvo && (
             <EnvioDocumento alvo={alvo} tipo="CARTAO_BENEFICIO" titulo="Foto do cartão do benefício" rotuloBotao="Enviar foto do cartão" situacao={docs.CARTAO_BENEFICIO}

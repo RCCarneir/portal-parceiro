@@ -148,7 +148,8 @@ const exemplo = {
           oferta: { prazo: 96, parcela: 240, valorLiberado: 9870.45, taxaMensal: 1.79, cetMensal: 1.91, banco: "BRB" } };
     // exemplo: o 1º extrato enviado é do benefício final 1200, o 2º do final 2290
     const env = extratosExemplo[JSON.stringify(alvo)] ?? [];
-    const extratosPorNb = endividado ? Object.fromEntries(env.map((x, i) => [i === 0 ? "1200" : "2290", x])) : undefined;
+    const extratosPorNb = endividado ? Object.fromEntries(env.map((x, i) => [i === 0 ? "1200" : "2290",
+      { ...x, conta: i === 0 ? { meio: "CONTA" as const, banco: "001", agencia: "••63", conta: "••17" } : { meio: "CARTAO" as const, banco: "237" } }])) : undefined;
     return { docs: { ...d }, extratosPorNb, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
   },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */

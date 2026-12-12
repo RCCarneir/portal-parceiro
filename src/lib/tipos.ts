@@ -153,7 +153,9 @@ export interface Organizacao {
 /** Documentos enviados pelo portal (mesmo caminho do painel: Worker, cofre e OCR do motor). */
 export type GrupoDocumento = "EXTRATO" | "HOLERITE" | "RG" | "CNH" | "CARTAO_BENEFICIO";
 export type EstadoDocumento = "LENDO" | "LIDO" | "RECEBIDO" | "RECUSADO";
-export interface SituacaoDocumento { estado: EstadoDocumento; mensagem: string | null; enviadoEm: string }
+export interface SituacaoDocumento { estado: EstadoDocumento; mensagem: string | null; enviadoEm: string;
+  /** Forma de recebimento e conta lidas neste extrato (a única fonte aceita). */
+  conta?: { meio: "CONTA" | "CARTAO"; banco?: string | null; agencia?: string | null; conta?: string | null } }
 export interface CadastroMotor {
   nome?: string | null;
   nascimento?: string | null;

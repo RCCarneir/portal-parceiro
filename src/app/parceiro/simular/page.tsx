@@ -45,7 +45,7 @@ export default function Simular() {
       const bs = r.analise?.beneficios ?? [];
       setNovosMarcados(new Set(r.ofertas.length ? (bs.length ? bs.filter((b) => b.novo || bs.length === 1).map((b) => b.chave) : ["REF"]) : []));
       setContratosMarcados(new Set((r.analise?.portabilidade?.contratos ?? []).map((c) => c.id)));
-      setComAumento(false);
+      setComAumento(!!r.analise?.margemComplementar);   // entra marcado: o parceiro vê o total possível e desmarca no resumo
     } catch (err) {
       setFalha(err instanceof Error ? err.message : "Não foi possível simular agora.");
     } finally {
@@ -403,15 +403,23 @@ export default function Simular() {
                       ))}
                     </ul>
                     <div className="flex items-end justify-between border-t border-borda pt-2">
-                      <span className="text-sm font-medium">Total para o cliente</span>
+                      <span className="text-sm font-medium">{mc ? "Total hoje" : "Total para o cliente"}</span>
                       <span className="text-2xl font-bold text-titulo">{moeda(totalPedido)}</span>
                     </div>
-                    {resumo.filter((r) => r.tipo === "AUMENTO").map((r) => (
-                      <p key="aumento" className="flex justify-between gap-3 rounded-lg bg-sucesso-suave px-3 py-2 text-sm text-sucesso-texto">
-                        <span><span className="block font-semibold">+ Aumento no reajuste</span><span className="text-xs">{r.detalhe}</span></span>
-                        <span className="font-semibold tabular-nums">{moeda(r.valor)}</span>
-                      </p>
-                    ))}
+                    {mc && (
+                      <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-sucesso-suave px-3 py-2 text-sm text-sucesso-texto">
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-marca" checked={comAumento} onChange={() => setComAumento((x) => !x)} />
+                        <span className="flex-1"><span className="block font-semibold">+ Aumento no reajuste</span>
+                          <span className="text-xs">Pré-digitação · {mc.prazo}x de {moeda(mc.parcela)}</span></span>
+                        <span className={cn("font-semibold tabular-nums", !comAumento && "line-through opacity-60")}>{moeda(mc.valor)}</span>
+                      </label>
+                    )}
+                    {mc && comAumento && (
+                      <div className="flex items-end justify-between">
+                        <span className="text-sm font-medium">Total com o aumento</span>
+                        <span className="text-lg font-bold text-titulo">{moeda(totalPedido + mc.valor)}</span>
+                      </div>
+                    )}
                     {!multi && sel && novosMarcados.has(chaveUnica) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                     <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
                     {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}

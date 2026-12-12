@@ -118,6 +118,17 @@ export interface DadosCliente {
   endereco: string;
   numero: string;
   complemento?: string;
+  // para a digitação (modelo da LP)
+  sexo?: string;
+  estadoCivil?: string;
+  nomeMae?: string;
+  nomePai?: string;
+  naturalidadeCidade?: string;
+  naturalidadeUf?: string;
+  rg?: string;
+  orgaoEmissor?: string;
+  ufRg?: string;
+  dataExpedicao?: string;
 }
 
 export interface DadosBancarios {
@@ -162,6 +173,9 @@ export interface CadastroMotor {
   recebeCartao?: boolean;
   contaBeneficio?: { banco: string; agencia: string; conta: string } | null;
   bloqueioAssinatura?: string | null;
+  /** cadastro-dados do motor (OCR dos documentos + cadastro): o que já temos e o que falta para a digitação */
+  jaTemos?: Partial<Record<"sexo" | "estadoCivil" | "nomeMae" | "nomePai" | "naturalidadeCidade" | "naturalidadeUf" | "rg" | "orgaoEmissor" | "ufRg" | "dataExpedicao", string>>;
+  faltando?: string[];
 }
 /** Oferta refeita pelo motor com o extrato (a simulação é só a prévia). */
 export interface ConfirmacaoOferta {

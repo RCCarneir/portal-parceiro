@@ -15,7 +15,7 @@ import { celularValido, mascaraCelular, mascaraCpf, moeda, soDigitos } from "@/l
 import type { ConfirmacaoOferta, DadosBancarios, DadosCliente, LinhaSelecionada, Oferta, Simulacao, SituacaoDocumento, TipoDocumento } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
-const PASSOS = ["Extrato", "Dados do cliente", "Conta para o crédito", "Documento com foto"];
+const PASSOS = ["Extrato", "Documento com foto", "Dados e conta"];   // Carrera 12/12: documentos primeiro, o OCR preenche
 const titulo = (t: string) => t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E) /g, (m) => m.toLowerCase());
 const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi"];
 
@@ -47,6 +47,12 @@ function Formulario() {
     if (!cadMotor) return;
     const nome = cadMotor.nome ? (cadMotor.nome === cadMotor.nome.toUpperCase() ? titulo(cadMotor.nome) : cadMotor.nome) : "";
     setCliente((a) => ({ ...a, nome: a.nome || nome, nascimento: a.nascimento || cadMotor.nascimento || "" }));
+    const ja = cadMotor.jaTemos ?? {};
+    setCliente((a) => {
+      const n = { ...a };
+      for (const [k, v] of Object.entries(ja)) if (v && !n[k as keyof DadosCliente]) (n as Record<string, string>)[k] = k === "naturalidadeUf" || k === "ufRg" ? String(v).toUpperCase().slice(0, 2) : String(v);
+      return n;
+    });
     const meio = cadMotor.recebeCartao ? "CARTAO" : cadMotor.contaBeneficio ? "CONTA" : "";
     if (meio) setBanco((b) => ({ ...b, recebimento: b.recebimento || meio }));
   }, [cadMotor]);
@@ -162,12 +168,12 @@ function Formulario() {
   const algumCartao = modoLinhas ? bensPedido.some((b) => contaDe(b.chave).recebimento === "CARTAO") : banco.recebimento === "CARTAO";
   const cartaoOk = !!docs.CARTAO_BENEFICIO && docs.CARTAO_BENEFICIO.estado !== "RECUSADO";
   const identidadeOk = [docs.RG, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
-  const passoOk = [
-    extratoOk,
-    cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && cliente.nascimento && soDigitos(cliente.cep).length === 8 && cliente.endereco && cliente.numero,
-    (modoLinhas ? bensPedido.every((b) => contaOk(contaDe(b.chave))) : contaOk(banco)) && (!algumCartao || cartaoOk),
-    true,
-  ][passo];
+  const dadosOk = cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && !!cliente.nascimento && soDigitos(cliente.cep).length === 8 && !!cliente.endereco && !!cliente.numero;
+  const digitacaoOk = !!cliente.sexo && !!cliente.estadoCivil && (cliente.nomeMae ?? "").trim().split(" ").length >= 2
+    && !!cliente.naturalidadeCidade?.trim() && (cliente.naturalidadeUf ?? "").length === 2
+    && !!cliente.rg?.trim() && !!cliente.orgaoEmissor?.trim() && (cliente.ufRg ?? "").length === 2 && !!cliente.dataExpedicao;
+  const contasOk = (modoLinhas ? bensPedido.every((b) => contaOk(contaDe(b.chave))) : contaOk(banco)) && (!algumCartao || cartaoOk);
+  const passoOk = [extratoOk, true, dadosOk && digitacaoOk && contasOk][passo];
 
   function buscarCep(cep: string) {
     if (cep.length !== 8) return;
@@ -352,7 +358,16 @@ function Formulario() {
         </div>
       )}
 
-      {passo === 1 && (
+      {passo === 1 && alvo && (
+        <div className="space-y-3">
+          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
+            situacao={docs.RG ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
+            ajuda="RG ou CNH do cliente. A leitura preenche os dados da próxima etapa." />
+          {!identidadeOk && <p className="text-xs text-texto/80">Pode seguir sem o documento com foto e mandar depois pelo detalhe do pedido, mas aí os dados do documento são digitados à mão.</p>}
+        </div>
+      )}
+
+      {passo === 2 && (
         <Card className="space-y-4">
           <CardTitle>Dados do cliente</CardTitle>
           <div className="grid grid-cols-2 gap-3">
@@ -389,6 +404,30 @@ function Formulario() {
 
       {passo === 2 && (
         <Card className="space-y-4">
+          <CardTitle>Para a digitação</CardTitle>
+          <p className="text-sm">{Object.keys(cadMotor?.jaTemos ?? {}).length ? "Já preenchemos o que a leitura dos documentos trouxe. Confira e complete." : "Complete com o documento do cliente em mãos."}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Selecao rotulo="Sexo" valor={cliente.sexo} onMudar={(v) => setCliente({ ...cliente, sexo: v })} opcoes={[["F", "Feminino"], ["M", "Masculino"]]} />
+            <Selecao rotulo="Estado civil" valor={cliente.estadoCivil} onMudar={(v) => setCliente({ ...cliente, estadoCivil: v })}
+              opcoes={[["SOLTEIRO", "Solteiro(a)"], ["CASADO", "Casado(a)"], ["DIVORCIADO", "Divorciado(a)"], ["VIUVO", "Viúvo(a)"], ["UNIAO_ESTAVEL", "União estável"]]} />
+          </div>
+          <Campo rotulo="Nome da mãe" name="nomeMae" autoComplete="off" value={cliente.nomeMae ?? ""} onChange={c("nomeMae")} />
+          <Campo rotulo="Nome do pai (opcional)" name="nomePai" autoComplete="off" value={cliente.nomePai ?? ""} onChange={c("nomePai")} />
+          <div className="grid grid-cols-[1fr_96px] gap-3">
+            <Campo rotulo="Naturalidade (cidade)" name="natCidade" value={cliente.naturalidadeCidade ?? ""} onChange={c("naturalidadeCidade")} />
+            <Campo rotulo="UF" name="natUf" maxLength={2} value={cliente.naturalidadeUf ?? ""} onChange={(e) => setCliente({ ...cliente, naturalidadeUf: e.target.value.toUpperCase() })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="RG (número)" name="rg" value={cliente.rg ?? ""} onChange={c("rg")} />
+            <Campo rotulo="Órgão emissor" name="orgao" value={cliente.orgaoEmissor ?? ""} onChange={(e) => setCliente({ ...cliente, orgaoEmissor: e.target.value.toUpperCase() })} />
+            <Campo rotulo="UF do RG" name="ufRg" maxLength={2} value={cliente.ufRg ?? ""} onChange={(e) => setCliente({ ...cliente, ufRg: e.target.value.toUpperCase() })} />
+            <Campo rotulo="Data de expedição" name="dataExpedicao" type="date" value={cliente.dataExpedicao ?? ""} onChange={c("dataExpedicao")} />
+          </div>
+        </Card>
+      )}
+
+      {passo === 2 && (
+        <Card className="space-y-4">
           <CardTitle>Conta para o crédito</CardTitle>
           {modoLinhas ? bensPedido.map((bp) => (
             <div key={bp.chave} className="space-y-3 rounded-xl border border-borda p-3">
@@ -406,30 +445,42 @@ function Formulario() {
         </Card>
       )}
 
-      {passo === 3 && alvo && (
-        <div className="space-y-3">
-          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
-            situacao={docs.RG ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
-            ajuda="RG ou CNH do cliente, frente e verso." />
-          <Card className="space-y-1.5">
-            <label htmlFor="obs" className="block text-sm font-medium text-titulo">Observação (opcional)</label>
-            <textarea id="obs" rows={3} value={obs} onChange={(e) => setObs(e.target.value)}
-              className="w-full rounded-xl border border-borda p-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20" />
-          </Card>
-          {!identidadeOk && <p className="text-xs text-texto/80">Pode emitir o pedido sem o documento com foto e mandar depois pelo detalhe do pedido.</p>}
-        </div>
+      {passo === 2 && (
+        <Card className="space-y-1.5">
+          <label htmlFor="obs" className="block text-sm font-medium text-titulo">Observação (opcional)</label>
+          <textarea id="obs" rows={3} value={obs} onChange={(e) => setObs(e.target.value)}
+            className="w-full rounded-xl border border-borda p-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20" />
+        </Card>
       )}
 
       {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
       <div className="flex gap-3 pt-1">
         {passo > 0 && <Button variante="secundario" className="flex-1" onClick={() => setPasso(passo - 1)}>Voltar</Button>}
-        {passo < 3 ? (
+        {passo < 2 ? (
           <Button className="flex-[2]" disabled={!passoOk} onClick={() => setPasso(passo + 1)}>Continuar</Button>
         ) : (
-          <Button className="flex-[2]" carregando={enviando} onClick={enviar}>Enviar pedido</Button>
+          <Button className="flex-[2]" disabled={!passoOk} carregando={enviando} onClick={enviar}>Enviar pedido</Button>
         )}
       </div>
+      {passo === 2 && !passoOk && (
+        <p className="text-center text-xs text-texto/80">
+          Falta completar: {[!dadosOk && "dados do cliente", !digitacaoOk && "dados para a digitação", !contasOk && "conta para o crédito"].filter(Boolean).join(", ")}.
+        </p>
+      )}
     </main>
+  );
+}
+
+function Selecao({ rotulo, valor, onMudar, opcoes }: { rotulo: string; valor?: string; onMudar: (v: string) => void; opcoes: [string, string][] }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="block text-sm font-medium text-titulo">{rotulo}</label>
+      <select value={valor ?? ""} onChange={(e) => onMudar(e.target.value)}
+        className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20">
+        <option value="">Selecione</option>
+        {opcoes.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+    </div>
   );
 }
 

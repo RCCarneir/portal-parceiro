@@ -150,7 +150,9 @@ const exemplo = {
     const env = extratosExemplo[JSON.stringify(alvo)] ?? [];
     const extratosPorNb = endividado ? Object.fromEntries(env.map((x, i) => [i === 0 ? "1200" : "2290",
       { ...x, conta: i === 0 ? { meio: "CONTA" as const, banco: "001", agencia: "••63", conta: "••17" } : { meio: "CARTAO" as const, banco: "237" } }])) : undefined;
-    return { docs: { ...d }, extratosPorNb, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" } } : {} };
+    return { docs: { ...d }, extratosPorNb, confirmacao, cadastro: lido ? { nome: "MARIA DAS GRACAS SOUZA", nascimento: "1962-03-10", recebeCartao: true, contaBeneficio: { banco: "341", agencia: "••54", conta: "" },
+      jaTemos: d.RG?.estado === "LIDO" || d.CNH?.estado === "LIDO" ? { sexo: "F", nomeMae: "Ana Maria de Souza", naturalidadeCidade: "Vitória", naturalidadeUf: "ES",
+        rg: "1234567", orgaoEmissor: "SSP", ufRg: "ES", dataExpedicao: "2010-05-02" } : {}, faltando: ["estadoCivil"] } : {} };
   },
   /** GET /api/portal/cep/{cep} (o motor busca; o navegador não sai do domínio) */
   async cep(cep: string): Promise<Endereco> {

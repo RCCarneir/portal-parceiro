@@ -10,7 +10,7 @@ import { SeloStatus } from "@/components/selo-status";
 import { Card, CardTitle } from "@/components/ui/card";
 import { estilosBotao } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { dataHora, mascaraCpf, moeda } from "@/lib/formato";
+import { dataHora, mascaraCpf, moeda, totaisDasLinhas } from "@/lib/formato";
 import { ESTEIRA, STATUS } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,33 @@ function Detalhe() {
           {p.tipo === "AUMENTO" && (
             <p className="rounded-lg bg-sucesso-suave p-3 text-sm text-sucesso-texto">Pré-digitação do aumento do reajuste. O pedido sai quando o reajuste entrar na margem do cliente.</p>
           )}
-          {p.tipo === "ANALISE" ? (
+          {p.linhas && p.linhas.length > 0 ? (
+            <div className="rounded-lg bg-bloco p-3 text-sm">
+              <ul className="divide-y divide-borda">
+                {p.linhas.map((l, i) => (
+                  <li key={i} className="flex justify-between gap-3 py-1.5">
+                    <span>
+                      <span className="block font-semibold text-titulo">
+                        {l.tipo === "NOVO" ? "Novo" : l.tipo === "PORTABILIDADE" ? "Portabilidade" : "Aumento (pré-digitação)"}
+                        {l.especie ? ` · ${l.especie}` : ""}{l.nbFinal ? ` · final ${l.nbFinal}` : ""}
+                      </span>
+                      <span className="text-xs">
+                        {l.tipo === "PORTABILIDADE" ? `${(l.contratos ?? []).length} contrato(s) · troco${l.banco ? ` · ${l.banco}` : ""}`
+                          : `${l.prazo}x de ${moeda(l.parcela ?? 0)}${l.banco ? ` · ${l.banco}` : ""}${l.tipo === "AUMENTO" ? " · sai no reajuste" : ""}`}
+                      </span>
+                    </span>
+                    <span className="font-semibold tabular-nums text-titulo">{moeda((l.tipo === "PORTABILIDADE" ? l.troco : l.valor) ?? 0)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="flex justify-between border-t border-borda pt-1.5 font-bold text-titulo">
+                <span>Total hoje</span><span>{moeda(totaisDasLinhas(p.linhas).hoje)}</span>
+              </p>
+              {totaisDasLinhas(p.linhas).aumento > 0 && (
+                <p className="flex justify-between text-sucesso-texto"><span>+ Aumento no reajuste</span><span>{moeda(totaisDasLinhas(p.linhas).aumento)}</span></p>
+              )}
+            </div>
+          ) : p.tipo === "ANALISE" ? (
             <div className="rounded-lg bg-bloco p-3 text-sm">
               <p className="font-semibold text-titulo">Análise de portabilidade e refinanciamento</p>
               <p>{p.oferta.valorLiberado > 0 ? `Troco estimado na consulta: até ${moeda(p.oferta.valorLiberado)}. ` : ""}A mesa confirma os valores com o extrato.</p>

@@ -43,3 +43,11 @@ export const dataCurta = (iso: string) =>
 
 export const dataHora = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Pedido com linhas: total de hoje (novo + troco) e o aumento à parte. */
+export function totaisDasLinhas(linhas?: { tipo: string; valor?: number; troco?: number }[] | null) {
+  const ls = linhas ?? [];
+  const hoje = ls.reduce((t, l) => t + (l.tipo === "NOVO" ? l.valor ?? 0 : l.tipo === "PORTABILIDADE" ? l.troco ?? 0 : 0), 0);
+  const aumento = ls.reduce((t, l) => t + (l.tipo === "AUMENTO" ? l.valor ?? 0 : 0), 0);
+  return { hoje: Math.round(hoje * 100) / 100, aumento: Math.round(aumento * 100) / 100, qtd: ls.length };
+}

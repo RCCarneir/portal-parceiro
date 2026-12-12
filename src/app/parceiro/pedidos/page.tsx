@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { CartaoPedido } from "@/components/cartao-pedido";
 import { SeloStatus } from "@/components/selo-status";
-import { dataCurta, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
+import { dataCurta, mascaraCpf, moeda, soDigitos, totaisDasLinhas } from "@/lib/formato";
 import { api } from "@/lib/api";
 import { EM_ANDAMENTO, PEDE_ACAO } from "@/lib/status";
 import type { Pedido } from "@/lib/tipos";
@@ -79,8 +79,8 @@ export default function Pedidos() {
                         <Link href={`/parceiro/pedidos/detalhe?p=${p.protocolo}`} className="hover:underline">{p.cliente.nome}</Link>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 tabular-nums">{mascaraCpf(p.cliente.cpf)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{p.tipo === "ANALISE" && !p.oferta.valorLiberado ? "—" : moeda(p.oferta.valorLiberado)}</td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{p.tipo === "ANALISE" ? "Análise porta/refin" : p.tipo === "AUMENTO" ? `Aumento (pré) ${p.oferta.prazo}x` : `${p.oferta.prazo}x ${moeda(p.oferta.parcela)}`}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{p.linhas?.length ? moeda(totaisDasLinhas(p.linhas).hoje || totaisDasLinhas(p.linhas).aumento) : p.tipo === "ANALISE" && !p.oferta.valorLiberado ? "—" : moeda(p.oferta.valorLiberado)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{p.linhas && p.linhas.length > 1 ? `${p.linhas.length} linhas: ${[...new Set(p.linhas.map((l) => ({ NOVO: "novo", PORTABILIDADE: "portabilidade", AUMENTO: "aumento" })[l.tipo]))].join(" + ")}` : p.tipo === "ANALISE" ? "Análise porta/refin" : p.tipo === "AUMENTO" ? `Aumento (pré) ${p.oferta.prazo}x` : `${p.oferta.prazo}x ${moeda(p.oferta.parcela)}`}</td>
                       <td className="px-4 py-3"><SeloStatus status={p.status} /></td>
                       <td className="whitespace-nowrap px-4 py-3">{dataCurta(p.atualizadoEm)}</td>
                       <td className="whitespace-nowrap px-4 py-3">

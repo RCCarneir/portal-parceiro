@@ -1,4 +1,5 @@
-import { ArrowRightLeft, FileText, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { ArrowRightLeft, ChevronDown, FileText, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { moeda } from "@/lib/formato";
@@ -94,8 +95,10 @@ export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?:
 }
 
 /** Portabilidade por benefício: os contratos de cada benefício, com escolha por contrato. Refin e reajuste embaixo. */
-export function PortabilidadeERefin({ analise, marcados, alternar, aumento }: {
+export function PortabilidadeERefin({ analise, marcados, alternar, marcarVarios, aumento }: {
   analise?: AnaliseMotor; marcados: Set<string>; alternar: (id: string) => void;
+  /** marca ou desmarca todos os contratos de um benefício de uma vez */
+  marcarVarios?: (ids: string[], on: boolean) => void;
   /** pré-digitação do aumento junto com o pedido de hoje (opcional, desmarcada) */
   aumento?: { marcado: boolean; alternar: () => void };
 }) {
@@ -105,61 +108,93 @@ export function PortabilidadeERefin({ analise, marcados, alternar, aumento }: {
   const grupos = p ? [...new Set(p.contratos.map((c) => c.beneficio ?? ""))].map((chave) => ({
     chave, beneficio: bens.find((b) => b.chave === chave), contratos: p.contratos.filter((c) => (c.beneficio ?? "") === chave),
   })) : [];
+  // PORTA-RECOLHIDA (12/12, Carrera): um card só; cada benefício mostra o troco e abre os contratos na seta.
+  // Com um benefício só, os contratos já vêm abertos.
+  const [abertos, setAbertos] = useState<Set<string>>(() => new Set(grupos.length === 1 ? [grupos[0].chave] : []));
+  const abrir = (k: string) => setAbertos((m) => { const n = new Set(m); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const trocoTotal = p ? p.contratos.filter((c) => marcados.has(c.id)).reduce((t, c) => t + c.troco, 0) : 0;
   return (
     <>
-      {p && grupos.map((g) => {
-        const troco = g.contratos.filter((c) => marcados.has(c.id)).reduce((t, c) => t + c.troco, 0);
-        return (
-          <Card key={g.chave || "x"} className="space-y-3 p-0">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3">
-              <div>
-                <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade{g.beneficio ? ` · ${g.beneficio.especie}` : ""}</p>
-                <p className="text-sm">
-                  {g.beneficio?.nbFinal ? `Benefício final ${g.beneficio.nbFinal}. ` : ""}Marque os contratos que o cliente quer trazer para {p.banco ?? "o banco da proposta"}.
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs">Troco dos marcados</p>
-                <p className="text-xl font-bold text-titulo">{moeda(troco)}</p>
-              </div>
+      {p && grupos.length > 0 && (
+        <Card className="p-0">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3 md:flex-nowrap">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade</p>
+              <p className="text-sm">
+                {grupos.length > 1 ? "Troco por benefício. Na seta, os contratos de cada um." : "Marque os contratos que o cliente quer trazer."}
+                {` Banco da proposta: ${p.banco ?? "a definir"}.`}
+              </p>
             </div>
-            <div className="overflow-x-auto px-1">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs uppercase tracking-wide">
-                  <tr className="border-b border-borda">
-                    <th className="w-10 px-3 py-2" />
-                    <th className="px-3 py-2">Banco atual</th>
-                    <th className="px-3 py-2">Parcela hoje</th>
-                    <th className="px-3 py-2">Pagas / abertas</th>
-                    <th className="px-3 py-2">Saldo</th>
-                    <th className="px-3 py-2">Novo prazo</th>
-                    <th className="px-3 py-2 text-right">Troco</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.contratos.map((c) => {
-                    const on = marcados.has(c.id);
-                    return (
-                      <tr key={c.id} onClick={() => alternar(c.id)} className={cn("cursor-pointer border-b border-borda last:border-0", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
-                        <td className="px-3 py-2">
-                          <input type="checkbox" aria-label="Incluir contrato" className="h-5 w-5 accent-marca" checked={on} onChange={() => alternar(c.id)} onClick={(e) => e.stopPropagation()} />
-                        </td>
-                        <td className="px-3 py-2">{c.bancoAtual ?? "-"}</td>
-                        <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
-                        <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
-                        <td className="px-3 py-2">{moeda(c.saldo)}</td>
-                        <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="shrink-0 text-right">
+              <p className="text-xs">Troco dos marcados</p>
+              <p className="text-xl font-bold text-titulo">{moeda(trocoTotal)}</p>
             </div>
-            <p className="border-t border-borda px-4 py-3 text-xs text-texto/80">Valores da consulta; o extrato deste benefício confirma saldo e parcela.</p>
-          </Card>
-        );
-      })}
+          </div>
+          {grupos.map((g) => {
+            const marc = g.contratos.filter((c) => marcados.has(c.id));
+            const troco = marc.reduce((t, c) => t + c.troco, 0);
+            const todos = marc.length === g.contratos.length;
+            const aberto = abertos.has(g.chave);
+            const ids = g.contratos.map((c) => c.id);
+            const marcarTodos = () => (marcarVarios ? marcarVarios(ids, !todos) : ids.forEach((i) => (marcados.has(i) === todos) && alternar(i)));
+            return (
+              <div key={g.chave || "x"} className="border-b border-borda last:border-0">
+                <div onClick={() => abrir(g.chave)} className={cn("flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-gelo", marc.length ? "bg-marca/5" : "text-texto/60")}>
+                  <input type="checkbox" aria-label="Incluir todos os contratos deste benefício" className="h-5 w-5 shrink-0 accent-marca"
+                    checked={marc.length > 0} ref={(el) => { if (el) el.indeterminate = marc.length > 0 && !todos; }}
+                    onChange={marcarTodos} onClick={(e) => e.stopPropagation()} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-titulo">{g.beneficio ? `${g.beneficio.especie}${g.beneficio.nbFinal ? ` · final ${g.beneficio.nbFinal}` : ""}` : "Contratos"}</p>
+                    <p className="text-xs">{marc.length} de {g.contratos.length} contrato{g.contratos.length > 1 ? "s" : ""} marcado{g.contratos.length > 1 ? "s" : ""}</p>
+                  </div>
+                  <span className="text-base font-bold tabular-nums text-titulo">{moeda(troco)}</span>
+                  <button type="button" aria-expanded={aberto} aria-label={aberto ? "Fechar contratos" : "Ver contratos"}
+                    onClick={(e) => { e.stopPropagation(); abrir(g.chave); }}
+                    className="rounded-lg p-1 text-marca hover:bg-white">
+                    <ChevronDown className={cn("h-5 w-5 transition-transform", aberto && "rotate-180")} />
+                  </button>
+                </div>
+                {aberto && (
+                  <div className="overflow-x-auto border-t border-borda px-1">
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-xs uppercase tracking-wide">
+                        <tr className="border-b border-borda">
+                          <th className="w-10 px-3 py-2" />
+                          <th className="px-3 py-2">Banco atual</th>
+                          <th className="px-3 py-2">Parcela hoje</th>
+                          <th className="px-3 py-2">Pagas / abertas</th>
+                          <th className="px-3 py-2">Saldo</th>
+                          <th className="px-3 py-2">Novo prazo</th>
+                          <th className="px-3 py-2 text-right">Troco</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.contratos.map((c) => {
+                          const on = marcados.has(c.id);
+                          return (
+                            <tr key={c.id} onClick={() => alternar(c.id)} className={cn("cursor-pointer border-b border-borda last:border-0", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
+                              <td className="px-3 py-2">
+                                <input type="checkbox" aria-label="Incluir contrato" className="h-5 w-5 accent-marca" checked={on} onChange={() => alternar(c.id)} onClick={(e) => e.stopPropagation()} />
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2">{c.bancoAtual ?? "-"}</td>
+                              <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
+                              <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
+                              <td className="px-3 py-2">{moeda(c.saldo)}</td>
+                              <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
+                              <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <p className="border-t border-borda px-4 py-3 text-xs text-texto/80">Valores da consulta; o extrato de cada benefício confirma saldo e parcela.</p>
+        </Card>
+      )}
       {mc && (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-sucesso/40 bg-sucesso-suave">
           <div className="space-y-2">

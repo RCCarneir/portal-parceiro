@@ -189,21 +189,22 @@ const exemplo = {
       analise: { caminho: "OFERTA_NOVO", beneficios: [{ chave: "REF", papel: "REF", especie: "Aposentadoria por idade", nbFinal: "4410", margem, novo: null }] },
       // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
       ...(d.endsWith("00") ? {
-        ofertas: [{ prazo: 96, parcela: 439.75, valorLiberado: 18616.91, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" },
-          { prazo: 84, parcela: 439.75, valorLiberado: 17402.1, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" },
-          { prazo: 72, parcela: 439.75, valorLiberado: 15930.4, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
-        analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
+        ofertas: [[96, 18627.95], [84, 17402.1], [72, 15930.4], [60, 14098.33]].map(([prazo, v]) =>
+          ({ prazo, parcela: 439.75, valorLiberado: v, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" })), margemDisponivel: 439.75,
+        analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 25872.64, bancoPortabilidade: "BRB",
           precisaExtrato: true, refin: null,
-          portabilidade: { banco: "BRB", troco: 7186.87, saldo: 9623.21, contratos: [
-            { id: "c1", beneficio: "REF", bancoAtual: "Paraná Banco", parcelaAtual: 238, parcelasPagas: 46, parcelasEmAberto: 38, saldo: 5617.27, troco: 4863.16, novoPrazo: 108, valorCredito: 10480.43 },
-            { id: "c2", beneficio: "SEC", bancoAtual: "Itaú Consignado", parcelaAtual: 101, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2323.71, novoPrazo: 108, valorCredito: 6329.65 }] },
-          margemComplementar: { ano: 2027, valor: 4480.34, parcela: 105.83, prazo: 96, banco: "FACTA" },
+          portabilidade: { banco: "BRB", troco: 25872.64, saldo: 57754.75, contratos: [
+            ...([[393.16, 42, 42, 12349.61, 4974.79], [363.41, 42, 42, 11415.13, 4598.35], [257.92, 42, 42, 8101.56, 3263.56],
+              [249.23, 42, 42, 7828.6, 3153.6], [238, 46, 38, 5617.27, 4870.08], [179.02, 42, 42, 5623.22, 2265.21]] as const).map(([pc, pg, ab, sd, tr], i) =>
+              ({ id: `r${i}`, beneficio: "REF", bancoAtual: "Banco Parana", parcelaAtual: pc, parcelasPagas: pg, parcelasEmAberto: ab, saldo: sd, troco: tr, novoPrazo: 108, valorCredito: sd + tr })),
+            { id: "s0", beneficio: "SEC", bancoAtual: "Banco Parana", parcelaAtual: 217.1, parcelasPagas: 42, parcelasEmAberto: 42, saldo: 6819.36, troco: 2747.05, novoPrazo: 108, valorCredito: 9566.41 }] },
+          margemComplementar: { ano: 2027, valor: 6262.12, parcela: 147.83, prazo: 96, banco: "FACTA" },
           margem: 439.75,
           beneficios: [
-            { chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "1200", margem: 334.4,
-              novo: { prazo: 96, parcela: 334.4, valorLiberado: 14156.89, taxaMensal: 1.85, banco: "FACTA" } },
-            { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "2290", margem: 105.35,
-              novo: { prazo: 96, parcela: 105.35, valorLiberado: 4460.02, taxaMensal: 1.85, banco: "FACTA" } }] },
+            { chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "4800", margem: 0,
+              novo: { prazo: 96, parcela: 334.4, valorLiberado: 14165.29, taxaMensal: 1.85, banco: "FACTA" } },
+            { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "3190", margem: 0,
+              novo: { prazo: 96, parcela: 105.35, valorLiberado: 4462.66, taxaMensal: 1.85, banco: "FACTA" } }] },
       } : {}),
       // CPF terminado em 01: endividado sem nenhuma oferta hoje, só o aumento do reajuste
       ...(d.endsWith("01") ? {

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
+import { Check, ChevronDown, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
 import { PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,8 @@ export default function Simular() {
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(new Set());
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(new Set());
   const [comAumento, setComAumento] = useState(false);
+  const [prazoBen, setPrazoBen] = useState<Record<string, number>>({});   // prazo escolhido por benefício (padrão: a melhor opção)
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());         // benefícios com os outros prazos à mostra
   const alvo = lerValor(alvoTxt);
   const linhas = (sim?.ofertas ?? []).map((o) => ajustarOferta(o, modo, alvo));
 
@@ -46,7 +48,9 @@ export default function Simular() {
       const ativos = bs.filter((b) => b.novo || b.margem > 0);
       setNovosMarcados(new Set(r.ofertas.length || bs.some((b) => b.novo) ? (bs.length ? (ativos.length ? ativos : bs.slice(0, 1)).map((b) => b.chave) : ["REF"]) : []));
       setContratosMarcados(new Set((r.analise?.portabilidade?.contratos ?? []).map((c) => c.id)));
-      setComAumento(!!r.analise?.margemComplementar);   // entra marcado: o parceiro vê o total possível e desmarca no resumo
+      setComAumento(!!r.analise?.margemComplementar);
+      setPrazoBen({});
+      setAbertos(new Set());   // entra marcado: o parceiro vê o total possível e desmarca no resumo
     } catch (err) {
       setFalha(err instanceof Error ? err.message : "Não foi possível simular agora.");
     } finally {
@@ -69,15 +73,30 @@ export default function Simular() {
   if (sim) {
     const an = sim.analise;
     const bens = an?.beneficios ?? [];
-    // PADRAO-MULTI (12/12): com 2 benefícios, a oferta do prazo escolhido é dividida pela margem de cada um (o motor faz igual)
+    // PADRAO-MULTI (12/12): com 2 benefícios, cada prazo da tabela é dividido entre os benefícios (o motor faz igual).
+    // Peso: a margem de cada benefício; sem margem por benefício (endividado), a parcela do novo que o motor calculou.
+    // PRAZOS-POR-BENEFICIO (12/12, Carrera): cada linha mostra a melhor opção e abre os outros prazos na seta.
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const comMargem = bens.filter((b) => b.margem > 0);
     const somaMargem = comMargem.reduce((t, b) => t + b.margem, 0);
-    const ofPrazo = sim.ofertas.find((o) => o.prazo === escolhido) ?? sim.ofertas[0];
-    const porMargem = comMargem.length >= 2 && !!ofPrazo && somaMargem > 0;
-    const comNovo = porMargem
-      ? comMargem.map((b) => ({ ...b, novo: { ...ofPrazo!, valorLiberado: r2(ofPrazo!.valorLiberado * b.margem / somaMargem), parcela: r2(ofPrazo!.parcela * b.margem / somaMargem) } }))
-      : bens.filter((b) => b.novo);
+    const pesoPorMargem = comMargem.length >= 2 && somaMargem > 0;
+    const candidatos = pesoPorMargem ? comMargem : bens.filter((b) => b.novo);
+    const somaPeso = candidatos.reduce((t, b) => t + (pesoPorMargem ? b.margem : b.novo!.parcela), 0);
+    const opcoesDe = (b: (typeof bens)[number]): Oferta[] => {
+      const peso = somaPeso > 0 ? (pesoPorMargem ? b.margem : b.novo!.parcela) / somaPeso : 0;
+      const ops = sim.ofertas.map((o) => (b.novo && o.prazo === b.novo.prazo ? { ...o, ...b.novo }
+        : { ...o, valorLiberado: r2(o.valorLiberado * peso), parcela: r2(o.parcela * peso) }));
+      if (b.novo && !ops.some((o) => o.prazo === b.novo!.prazo)) ops.push(b.novo);
+      return ops.filter((o) => o.valorLiberado > 0).sort((x, y) => y.prazo - x.prazo);
+    };
+    const comNovo = candidatos.length >= 2
+      ? candidatos.map((b) => {
+          const opcoes = opcoesDe(b);
+          const melhorB = opcoes.reduce<Oferta | undefined>((m, o) => (!m || o.valorLiberado > m.valorLiberado ? o : m), undefined);
+          const novo = opcoes.find((o) => o.prazo === prazoBen[b.chave]) ?? melhorB;
+          return { ...b, opcoes, melhorB, novo };
+        }).filter((b) => b.novo)
+      : bens.filter((b) => b.novo).map((b) => ({ ...b, opcoes: [b.novo!], melhorB: b.novo!, novo: b.novo }));
     const multi = comNovo.length >= 2;
     const chaveUnica = (bens.find((b) => b.margem > 0) ?? bens[0])?.chave ?? "REF";
     const melhor = sim.ofertas[0];
@@ -92,7 +111,7 @@ export default function Simular() {
       return b ? `Benefício ${b.especie.toLowerCase()}${b.nbFinal ? ` · final ${b.nbFinal}` : ""}` : "Benefício";
     };
     const margemTotal = an?.margem ?? sim.margemDisponivel;
-    const melhorTotal = multi && !porMargem ? comNovo.reduce((t, b) => t + (b.novo?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
+    const melhorTotal = multi ? comNovo.reduce((t, b) => t + (b.melhorB?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
     const contratos = an?.portabilidade?.contratos ?? [];
     // Simulador por valor/parcela com 2 benefícios: o valor digitado é o total; enche primeiro o benefício de maior margem
     const ajust: Record<string, Oferta & { cabe: boolean }> = {};
@@ -185,8 +204,8 @@ export default function Simular() {
               router.push("/parceiro/pedido/novo?linhas=1");
             } : undefined} />
           ) : (
-          <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
-            <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_320px] md:gap-6">
+            <div className="min-w-0 space-y-4">
               {bens.length >= 2 && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{bens.length} benefícios:</span>
@@ -216,8 +235,7 @@ export default function Simular() {
                   <p className="text-xs font-medium">Melhor oferta</p>
                   <p className="text-xl font-bold text-titulo">{moeda(melhorTotal)}</p>
                   <p className="text-xs">{multi
-                    ? porMargem ? `${melhor.prazo}x de ${moeda(melhor.parcela)} · ${taxa(melhor.taxaMensal)} · soma dos ${comNovo.length} benefícios`
-                      : comNovo.map((b) => `${b.especie}: ${moeda(b.novo!.valorLiberado)}`).join(" + ")
+                    ? comNovo.map((b) => `${b.especie}: ${moeda(b.melhorB!.valorLiberado)}`).join(" + ")
                     : `${melhor.prazo}x de ${moeda(melhor.parcela)} · ${taxa(melhor.taxaMensal)}${melhor.banco ? ` · ${melhor.banco}` : ""}`}</p>
                 </Card>
               </div>
@@ -244,23 +262,12 @@ export default function Simular() {
                     </label>
                   )}
                 </div>
-                {porMargem && sim.ofertas.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-2 border-b border-borda px-4 py-3 text-sm">
-                    <span className="font-medium">Prazo:</span>
-                    {sim.ofertas.map((o) => (
-                      <button key={o.prazo} type="button" onClick={() => setEscolhido(o.prazo)}
-                        className={cn("rounded-full border px-3 py-1 font-semibold", o.prazo === ofPrazo?.prazo ? "border-marca bg-marca text-white" : "border-borda text-titulo hover:bg-gelo")}>
-                        {o.prazo}x
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <p className="border-b border-borda px-4 py-3 text-sm">
-                  {modo === "limite" ? "Uma linha por benefício. Marque em qual (ou quais) o cliente quer o novo."
+                  {modo === "limite" ? "Uma linha por benefício, já na melhor opção. Na seta, o cliente vê os outros prazos."
                     : alvo > 0 ? (sobra > 0 ? `Passa do limite dos benefícios marcados em ${moeda(sobra)}. Mostramos o máximo.` : "O valor é dividido entre os benefícios marcados, primeiro o de maior margem.")
                     : `Digite o ${modo === "credito" ? "crédito" : "valor da parcela"} total que o cliente quer.`}
                 </p>
-                <div className="overflow-x-auto">
+                <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs uppercase tracking-wide">
                     <tr className="border-b border-borda">
@@ -270,28 +277,65 @@ export default function Simular() {
                       <th className="px-4 py-2">Valor liberado</th>
                       <th className="px-4 py-2">Juros a.m.</th>
                       <th className="px-4 py-2">Banco</th>
+                      <th className="w-24 px-2 py-2" />
                     </tr>
                   </thead>
                   {comNovo.map((b) => {
                     const o = novoDe(b.chave);
                     const on = novosMarcados.has(b.chave);
                     const alt = alternar(novosMarcados, setNovosMarcados);
+                    const aberto = abertos.has(b.chave);
+                    const temOutros = b.opcoes.length > 1;
+                    const abrir = () => alternar(abertos, setAbertos)(b.chave);
                     return (
                       <tbody key={b.chave}>
                         <tr className="bg-gelo">
-                          <td colSpan={6} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-titulo">{rotuloBen(b.chave)}</td>
+                          <td colSpan={7} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-titulo">{rotuloBen(b.chave)}</td>
                         </tr>
                         <tr onClick={() => alt(b.chave)} className={cn("cursor-pointer border-b border-borda", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
                           <td className="px-4 py-3">
                             <input type="checkbox" aria-label={`Novo no ${rotuloBen(b.chave)}`} className="h-5 w-5 accent-marca" checked={on}
                               onChange={() => alt(b.chave)} onClick={(e) => e.stopPropagation()} />
                           </td>
-                          <td className="px-4 py-3 font-semibold text-titulo">{o.prazo} meses</td>
+                          <td className="whitespace-nowrap px-4 py-3 font-semibold text-titulo">
+                            {o.prazo} meses
+                            {b.melhorB && o.prazo === b.melhorB.prazo && temOutros && <span className="ml-2 rounded-full bg-sucesso-suave px-2 py-0.5 text-[11px] font-semibold text-sucesso-texto">melhor</span>}
+                          </td>
                           <td className="px-4 py-3">{moeda(o.parcela)}</td>
                           <td className="px-4 py-3 text-base font-bold text-titulo">{o.cabe ? moeda(o.valorLiberado) : <span className="text-sm font-medium">Não precisa</span>}</td>
                           <td className="px-4 py-3">{pct(o.taxaMensal)}</td>
                           <td className="px-4 py-3">{o.banco ?? ""}</td>
+                          <td className="px-2 py-3 text-right">
+                            {temOutros && (
+                              <button type="button" aria-expanded={aberto} onClick={(e) => { e.stopPropagation(); abrir(); }}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo">
+                                {aberto ? "Fechar" : `${b.opcoes.length} prazos`}
+                                <ChevronDown className={cn("h-4 w-4 transition-transform", aberto && "rotate-180")} />
+                              </button>
+                            )}
+                          </td>
                         </tr>
+                        {aberto && b.opcoes.map((x) => {
+                          const ativo = x.prazo === o.prazo;
+                          const escolher = () => { setPrazoBen((m) => ({ ...m, [b.chave]: x.prazo })); if (!on) alt(b.chave); };
+                          return (
+                            <tr key={x.prazo} role="radio" aria-checked={ativo} tabIndex={0} onClick={escolher}
+                              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && escolher()}
+                              className={cn("cursor-pointer border-b border-borda bg-white text-[13px]", ativo ? "bg-marca/5" : "hover:bg-gelo")}>
+                              <td className="px-4 py-2 pl-6">
+                                <span className={cn("flex h-4 w-4 items-center justify-center rounded-full border-2", ativo ? "border-marca bg-marca text-white" : "border-borda")}>
+                                  {ativo && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                                </span>
+                              </td>
+                              <td className="px-4 py-2 font-medium text-titulo">{x.prazo} meses</td>
+                              <td className="px-4 py-2">{moeda(x.parcela)}</td>
+                              <td className="px-4 py-2 font-semibold text-titulo">{moeda(x.valorLiberado)}</td>
+                              <td className="px-4 py-2">{pct(x.taxaMensal)}</td>
+                              <td className="px-4 py-2">{x.banco ?? ""}</td>
+                              <td />
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     );
                   })}
@@ -301,11 +345,60 @@ export default function Simular() {
                       <td className="px-4 py-3">Total marcado</td>
                       <td className="px-4 py-3">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + novoDe(b.chave).parcela, 0))}</td>
                       <td className="px-4 py-3 text-base">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + novoDe(b.chave).valorLiberado, 0))}</td>
-                      <td colSpan={2} />
+                      <td colSpan={3} />
                     </tr>
                   </tbody>
                 </table>
                 </div>
+                <ul className="space-y-2 p-3 md:hidden">
+                  {comNovo.map((b) => {
+                    const o = novoDe(b.chave);
+                    const on = novosMarcados.has(b.chave);
+                    const alt = alternar(novosMarcados, setNovosMarcados);
+                    const aberto = abertos.has(b.chave);
+                    return (
+                      <li key={b.chave} className={cn("rounded-xl border bg-white", on ? "border-marca" : "border-borda")}>
+                        <div className="flex items-start gap-3 p-3">
+                          <input type="checkbox" aria-label={`Novo no ${rotuloBen(b.chave)}`} className="mt-1 h-5 w-5 shrink-0 accent-marca" checked={on} onChange={() => alt(b.chave)} />
+                          <div className={cn("min-w-0 flex-1", !on && "opacity-60")}>
+                            <p className="text-xs font-bold uppercase tracking-wide text-titulo">{rotuloBen(b.chave)}</p>
+                            <p className="text-2xl font-bold text-titulo">{o.cabe ? moeda(o.valorLiberado) : "Não precisa"}</p>
+                            <p className="text-sm">{o.prazo}x de {moeda(o.parcela)} · {taxa(o.taxaMensal)}{o.banco ? ` · ${o.banco}` : ""}</p>
+                          </div>
+                        </div>
+                        {b.opcoes.length > 1 && (
+                          <button type="button" aria-expanded={aberto} onClick={() => alternar(abertos, setAbertos)(b.chave)}
+                            className="flex w-full items-center justify-between border-t border-borda px-3 py-2 text-sm font-semibold text-marca">
+                            {aberto ? "Fechar os prazos" : `Ver os ${b.opcoes.length} prazos`}
+                            <ChevronDown className={cn("h-4 w-4 transition-transform", aberto && "rotate-180")} />
+                          </button>
+                        )}
+                        {aberto && (
+                          <div className="space-y-1 border-t border-borda p-2" role="radiogroup" aria-label="Prazos">
+                            {b.opcoes.map((x) => {
+                              const ativo = x.prazo === o.prazo;
+                              return (
+                                <button key={x.prazo} type="button" role="radio" aria-checked={ativo}
+                                  onClick={() => { setPrazoBen((m) => ({ ...m, [b.chave]: x.prazo })); if (!on) alt(b.chave); }}
+                                  className={cn("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm", ativo ? "bg-marca/5" : "hover:bg-gelo")}>
+                                  <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2", ativo ? "border-marca bg-marca text-white" : "border-borda")}>
+                                    {ativo && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                                  </span>
+                                  <span className="flex-1">{x.prazo}x de {moeda(x.parcela)}</span>
+                                  <span className="font-semibold text-titulo">{moeda(x.valorLiberado)}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                  <li className="flex items-end justify-between px-1 pt-1 font-bold text-titulo">
+                    <span className="text-sm">Total marcado</span>
+                    <span className="text-lg">{moeda(comNovo.filter((b) => novosMarcados.has(b.chave)).reduce((t, b) => t + novoDe(b.chave).valorLiberado, 0))}</span>
+                  </li>
+                </ul>
               </Card>
               ) : (
               <Card className="p-0">
@@ -403,6 +496,7 @@ export default function Simular() {
               )}
               </>)}
               <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)}
+                marcarVarios={(ids, on) => setContratosMarcados((m) => { const n = new Set(m); ids.forEach((i) => (on ? n.add(i) : n.delete(i))); return n; })}
                 aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x) }} />
               <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
             </div>

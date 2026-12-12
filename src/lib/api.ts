@@ -189,7 +189,9 @@ const exemplo = {
       analise: { caminho: "OFERTA_NOVO", beneficios: [{ chave: "REF", papel: "REF", especie: "Aposentadoria por idade", nbFinal: "4410", margem, novo: null }] },
       // CPF terminado em 00: cliente endividado com dois benefícios (para ver a tela sem empréstimo novo)
       ...(d.endsWith("00") ? {
-        ofertas: [{ prazo: 96, parcela: 334.4, valorLiberado: 18616.91, taxaMensal: 1.66, cetMensal: 1.79, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
+        ofertas: [{ prazo: 96, parcela: 439.75, valorLiberado: 18616.91, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" },
+          { prazo: 84, parcela: 439.75, valorLiberado: 17402.1, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" },
+          { prazo: 72, parcela: 439.75, valorLiberado: 15930.4, taxaMensal: 1.85, cetMensal: 2.0, banco: "FACTA", previa: "POTENCIAL_MOTOR" }], margemDisponivel: 439.75,
         analise: { caminho: "PORTABILIDADE" as const, cenario: "SOLICITAR_EXTRATO", perfil: "ENDIVIDADO", trocoPortabilidade: 7186.87, bancoPortabilidade: "BRB",
           precisaExtrato: true, refin: null,
           portabilidade: { banco: "BRB", troco: 7186.87, saldo: 9623.21, contratos: [

@@ -43,7 +43,8 @@ export default function Simular() {
       setSim(r);
       setEscolhido(r.ofertas[0]?.prazo);
       const bs = r.analise?.beneficios ?? [];
-      setNovosMarcados(new Set(r.ofertas.length ? (bs.length ? bs.filter((b) => b.novo || bs.length === 1).map((b) => b.chave) : ["REF"]) : []));
+      const ativos = bs.filter((b) => b.novo || b.margem > 0);
+      setNovosMarcados(new Set(r.ofertas.length || bs.some((b) => b.novo) ? (bs.length ? (ativos.length ? ativos : bs.slice(0, 1)).map((b) => b.chave) : ["REF"]) : []));
       setContratosMarcados(new Set((r.analise?.portabilidade?.contratos ?? []).map((c) => c.id)));
       setComAumento(!!r.analise?.margemComplementar);   // entra marcado: o parceiro vê o total possível e desmarca no resumo
     } catch (err) {
@@ -68,9 +69,17 @@ export default function Simular() {
   if (sim) {
     const an = sim.analise;
     const bens = an?.beneficios ?? [];
-    const comNovo = bens.filter((b) => b.novo);
+    // PADRAO-MULTI (12/12): com 2 benefícios, a oferta do prazo escolhido é dividida pela margem de cada um (o motor faz igual)
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const comMargem = bens.filter((b) => b.margem > 0);
+    const somaMargem = comMargem.reduce((t, b) => t + b.margem, 0);
+    const ofPrazo = sim.ofertas.find((o) => o.prazo === escolhido) ?? sim.ofertas[0];
+    const porMargem = comMargem.length >= 2 && !!ofPrazo && somaMargem > 0;
+    const comNovo = porMargem
+      ? comMargem.map((b) => ({ ...b, novo: { ...ofPrazo!, valorLiberado: r2(ofPrazo!.valorLiberado * b.margem / somaMargem), parcela: r2(ofPrazo!.parcela * b.margem / somaMargem) } }))
+      : bens.filter((b) => b.novo);
     const multi = comNovo.length >= 2;
-    const chaveUnica = bens[0]?.chave ?? "REF";
+    const chaveUnica = (bens.find((b) => b.margem > 0) ?? bens[0])?.chave ?? "REF";
     const melhor = sim.ofertas[0];
     const cabem = linhas.filter((o) => o.cabe);
     const sel = cabem.find((o) => o.prazo === escolhido) ?? cabem[0];
@@ -83,7 +92,7 @@ export default function Simular() {
       return b ? `Benefício ${b.especie.toLowerCase()}${b.nbFinal ? ` · final ${b.nbFinal}` : ""}` : "Benefício";
     };
     const margemTotal = an?.margem ?? sim.margemDisponivel;
-    const melhorTotal = multi ? comNovo.reduce((t, b) => t + (b.novo?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
+    const melhorTotal = multi && !porMargem ? comNovo.reduce((t, b) => t + (b.novo?.valorLiberado ?? 0), 0) : melhor?.valorLiberado ?? 0;
     const contratos = an?.portabilidade?.contratos ?? [];
     // Simulador por valor/parcela com 2 benefícios: o valor digitado é o total; enche primeiro o benefício de maior margem
     const ajust: Record<string, Oferta & { cabe: boolean }> = {};
@@ -207,7 +216,8 @@ export default function Simular() {
                   <p className="text-xs font-medium">Melhor oferta</p>
                   <p className="text-xl font-bold text-titulo">{moeda(melhorTotal)}</p>
                   <p className="text-xs">{multi
-                    ? comNovo.map((b) => `${b.especie}: ${moeda(b.novo!.valorLiberado)}`).join(" + ")
+                    ? porMargem ? `${melhor.prazo}x de ${moeda(melhor.parcela)} · ${taxa(melhor.taxaMensal)} · soma dos ${comNovo.length} benefícios`
+                      : comNovo.map((b) => `${b.especie}: ${moeda(b.novo!.valorLiberado)}`).join(" + ")
                     : `${melhor.prazo}x de ${moeda(melhor.parcela)} · ${taxa(melhor.taxaMensal)}${melhor.banco ? ` · ${melhor.banco}` : ""}`}</p>
                 </Card>
               </div>
@@ -234,6 +244,17 @@ export default function Simular() {
                     </label>
                   )}
                 </div>
+                {porMargem && sim.ofertas.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2 border-b border-borda px-4 py-3 text-sm">
+                    <span className="font-medium">Prazo:</span>
+                    {sim.ofertas.map((o) => (
+                      <button key={o.prazo} type="button" onClick={() => setEscolhido(o.prazo)}
+                        className={cn("rounded-full border px-3 py-1 font-semibold", o.prazo === ofPrazo?.prazo ? "border-marca bg-marca text-white" : "border-borda text-titulo hover:bg-gelo")}>
+                        {o.prazo}x
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p className="border-b border-borda px-4 py-3 text-sm">
                   {modo === "limite" ? "Uma linha por benefício. Marque em qual (ou quais) o cliente quer o novo."
                     : alvo > 0 ? (sobra > 0 ? `Passa do limite dos benefícios marcados em ${moeda(sobra)}. Mostramos o máximo.` : "O valor é dividido entre os benefícios marcados, primeiro o de maior margem.")

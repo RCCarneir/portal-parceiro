@@ -9,26 +9,30 @@ import { estilosBotao } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { moeda } from "@/lib/formato";
 import { STATUS } from "@/lib/status";
-import type { Painel } from "@/lib/tipos";
+import type { Painel, Usuario } from "@/lib/tipos";
 
 export default function Inicio() {
   const [painel, setPainel] = useState<Painel>();
-  useEffect(() => { api.painel().then(setPainel); }, []);
+  const [eu, setEu] = useState<Usuario>();
+  useEffect(() => {
+    api.painel().then(setPainel).catch(() => {});
+    api.eu().then(setEu).catch(() => {});
+  }, []);
 
   return (
     <>
       <Cabecalho />
-      <main className="mx-auto max-w-lg space-y-5 px-4 py-5">
+      <main className="mx-auto max-w-lg space-y-5 px-4 py-5 md:max-w-5xl md:px-8 md:py-8">
         <section>
-          <p className="text-sm">Olá, Juliana</p>
-          <h1 className="text-2xl font-bold text-titulo">Scopel Odonto</h1>
+          <p className="text-sm">Olá, {eu?.nome.split(" ")[0] ?? ""}</p>
+          <h1 className="text-2xl font-bold text-titulo">{eu?.organizacao ?? "\u00a0"}</h1>
         </section>
 
         <Link href="/parceiro/simular" className={estilosBotao("acao", "w-full")}>
           <Calculator className="h-5 w-5" /> Nova simulação
         </Link>
 
-        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-3">
+        <section aria-label="Resumo do mês" className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             ["Pedidos no mês", painel?.mes.pedidos],
             ["Em andamento", painel?.mes.emAndamento],

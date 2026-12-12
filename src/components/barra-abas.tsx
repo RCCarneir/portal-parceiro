@@ -13,7 +13,7 @@ const ABAS = [
 export function BarraAbas() {
   const caminho = usePathname();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-borda bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-20 md:hidden border-t border-borda bg-white pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto grid max-w-lg grid-cols-3">
         {ABAS.map(({ href, rotulo, Icone }) => {
           const ativa = href === "/parceiro" ? caminho.replace(/\/$/, "") === "/parceiro" : caminho.startsWith(href) || (href === "/parceiro/simular" && caminho.startsWith("/parceiro/pedido/novo"));

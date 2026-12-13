@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { ComoFazer } from "@/components/como-fazer";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -336,6 +337,7 @@ function Formulario() {
               rotuloBotao="Enviar extrato" situacao={extratoDe(bp.nbFinal)} onEnviado={recarregar}
               ajuda={<>Histórico de Empréstimo Consignado <strong>deste benefício</strong>{bp.nbFinal ? <> (NB final <strong>{bp.nbFinal}</strong>)</> : null}, emitido <strong>hoje</strong> no Meu INSS (PDF).</>} />
           ))}
+          <ComoFazer tema="extrato" />
           {bensPedido.length > 1 && <p className="text-xs text-texto/80">O motor lê o número do benefício em cada extrato e liga ao benefício certo.</p>}
           {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
             <p className="rounded-xl bg-bloco p-3 text-sm">Pelo cadastro, este CPF é de <strong>{titulo(cadMotor.nome)}</strong>. Confira se é o seu cliente antes de continuar.</p>
@@ -349,6 +351,7 @@ function Formulario() {
           <EnvioDocumento alvo={alvo} tipo="EXTRATO" titulo="Extrato do INSS" rotuloBotao="Enviar extrato" situacao={docs.EXTRATO} onEnviado={recarregar}
             ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
               A leitura do extrato preenche o cadastro e a conta do benefício. Extrato de pagamento ou de outro dia é recusado.</>} />
+          <ComoFazer tema="extrato" />
           {docs.EXTRATO?.estado === "LIDO" && cadMotor?.nome && (
             <p className="rounded-xl bg-bloco p-3 text-sm">Pelo cadastro, este CPF é de <strong>{titulo(cadMotor.nome)}</strong>. Confira se é o seu cliente antes de continuar.</p>
           )}

@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
+import { ComoFazer } from "@/components/como-fazer";
 import { useSearchParams } from "next/navigation";
 import { Check, Circle, FileCheck2, FileWarning, MessageCircle } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
@@ -155,6 +156,13 @@ function Detalhe() {
         )}
 
         {p.status !== "NAO_APROVADO" && <LinkCliente protocolo={p.protocolo} />}
+        {p.status !== "NAO_APROVADO" && p.status !== "PAGA" && (
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-titulo">Ajude o cliente no Meu INSS</p>
+            <ComoFazer tema="desbloqueio" />
+            <ComoFazer tema="anuencia" aberto={p.status === "ANUENCIA"} />
+          </div>
+        )}
 
         <p className="text-center text-xs">Emitido por {p.agente} em {dataHora(p.criadoEm)}</p>
         <a href="#" className={estilosBotao("secundario", "w-full")}><MessageCircle className="h-5 w-5" /> Falar com o suporte</a>

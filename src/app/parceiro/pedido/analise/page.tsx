@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ComoFazer } from "@/components/como-fazer";
 import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
@@ -102,6 +103,7 @@ export default function PedirAnalise() {
             ajuda={<>Envie o <strong>Histórico de Empréstimo Consignado</strong> emitido <strong>hoje</strong> no Meu INSS (PDF).
               É com ele que a mesa vê os contratos, saldos e taxas para a portabilidade e o refin.</>} />
         )}
+        <ComoFazer tema="extrato" />
 
         {extrato && extrato !== "RECUSADO" && extrato !== "LENDO" && conf && (
           conf.estado === "PROCESSANDO" ? (

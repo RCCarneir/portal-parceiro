@@ -99,7 +99,8 @@ function CartaoContrato({ c }: { c: Contrato }) {
       {s.faca && <p className="rounded-lg bg-bloco px-3 py-2 text-sm">{s.faca}</p>}
       {c.status === "AGUARDANDO_DOCUMENTOS" && <ComoFazer tema="extrato" />}
       {c.status === "ANUENCIA" && <ComoFazer tema="anuencia" aberto />}
-      {(c.status === "ANUENCIA" || c.status === "AGUARDANDO_ASSINATURA") && <ComoFazer tema="desbloqueio" />}
+      {(c.linkAssinatura || c.status === "ANUENCIA" || c.status === "AGUARDANDO_ASSINATURA") && <ComoFazer tema="desbloqueio" />}
+      {c.linkAssinatura && c.status !== "ANUENCIA" && <ComoFazer tema="anuencia" />}
       {c.linkAssinatura && (
         <a href={c.linkAssinatura} target="_blank" rel="noopener noreferrer" className={estilosBotao("acao", "w-full")}>
           <FileSignature className="h-5 w-5" /> Assinar contrato

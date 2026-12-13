@@ -156,9 +156,9 @@ function Detalhe() {
         )}
 
         {p.status !== "NAO_APROVADO" && <LinkCliente protocolo={p.protocolo} />}
-        {p.status !== "NAO_APROVADO" && p.status !== "PAGA" && (
+        {(p.status === "AGUARDANDO_ASSINATURA" || p.status === "ANUENCIA") && (   // junto com o link de assinatura
           <div className="space-y-2">
-            <p className="text-sm font-semibold text-titulo">Ajude o cliente no Meu INSS</p>
+            <p className="text-sm font-semibold text-titulo">Ajude o cliente: desbloqueio e aceite no Meu INSS</p>
             <ComoFazer tema="desbloqueio" />
             <ComoFazer tema="anuencia" aberto={p.status === "ANUENCIA"} />
           </div>

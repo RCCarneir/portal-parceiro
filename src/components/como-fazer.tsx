@@ -36,7 +36,7 @@ export function ComoFazer({ tema, aberto = false, className }: { tema: TemaAjuda
       {abrir && (
         <div className="space-y-3 border-t border-borda px-3 py-3 text-sm">
           {emb ? (
-            <div className="aspect-video overflow-hidden rounded-lg bg-black">
+            <div className={cn("overflow-hidden rounded-lg bg-black", /\/shorts\//.test(m.video ?? "") ? "mx-auto aspect-[9/16] max-w-[280px]" : "aspect-video")}>
               <iframe src={emb} title={m.titulo} className="h-full w-full" allow="encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
             </div>
           ) : m.video ? (

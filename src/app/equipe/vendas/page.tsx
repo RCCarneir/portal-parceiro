@@ -220,6 +220,13 @@ export default function Vendas() {
   const [busca, setBusca] = useState("");
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
+  // visão do back office: só Pedido e Contrato em andamento, contrato atrasado primeiro. Fica lembrada no navegador.
+  const [back, setBackEstado] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("visao");
+    setBackEstado(q ? q === "back" : localStorage.getItem("vendas:visao") === "back");
+  }, []);
+  const setBack = (v: boolean) => { setBackEstado(v); try { localStorage.setItem("vendas:visao", v ? "back" : "vendas"); } catch { /* sem armazenamento */ } };
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
   const carregar = useCallback(() => apiVendas.kanban(dias).then((r) => { setK(r); setFalha(""); }).catch((e) => setFalha(e.message)), [dias]);
   useEffect(() => { carregar(); const t = setInterval(carregar, 60_000); return () => clearInterval(t); }, [carregar]);
@@ -236,16 +243,25 @@ export default function Vendas() {
   }, [k, posse, semResp, canal, busca, eu]);
   const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
   const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
-  const colunas = porNumero ? [...new Set(filtrados.map((c) => c.canal || "Sem número"))].sort().map((n) => ({ id: n, nome: n }))
+  const COLS_BACK = ["PEDIDO", "ANDAMENTO"];
+  const colunas = back && !porNumero ? (k?.colunas ?? []).filter((c) => COLS_BACK.includes(c.id)) : porNumero ? [...new Set(filtrados.map((c) => c.canal || "Sem número"))].sort().map((n) => ({ id: n, nome: n }))
     : (k?.colunas ?? []);
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
-  const doGrupo = (id: string) => filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
+  const urgencia = (c: CardKanban) => (c.contrato ? (c.contrato.atrasado ? 2e6 : 1e6) + c.contrato.horas : 0) + (c.semRespostaMin ?? 0) / 60;
+  const doGrupo = (id: string) => {
+    const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
+    return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l;
+  };
   const it = k?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
     <div className="min-h-dvh">
       <AbasEquipe area="Vendas" />
       <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
+        <div className="mr-1 inline-flex rounded-full border border-borda p-0.5" role="group" aria-label="Visão">
+          <button type="button" onClick={() => setBack(false)} className={chip(!back)}>Vendas</button>
+          <button type="button" onClick={() => setBack(true)} className={chip(back)}>Back office</button>
+        </div>
         <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {k?.itens.length ?? 0}</button>
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
           <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}

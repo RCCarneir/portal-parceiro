@@ -37,10 +37,15 @@ function Formulario() {
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
   const ultimoCep = useRef("");
+  // Reversão aberta pela Mesa (16/12): motivo e anotação vêm da Mesa; vale só para o mesmo CPF e por 2 horas
+  const [reversao, setReversao] = useState<{ contrato: string; motivo: string; nota: string; rotulo: string }>();
   useEffect(() => {
-    const r = sessionStorage.getItem("pedido_reversao");
-    if (r) setObs((o) => o || `[Reversão do contrato ${r}] `);
-  }, []);
+    if (!sim) return;
+    try {
+      const r = JSON.parse(localStorage.getItem("mesa:reversao") || "null");
+      if (r && r.cpf === sim.cpf && Date.now() - r.em < 2 * 3600e3) setReversao(r); else setReversao(undefined);
+    } catch { setReversao(undefined); }
+  }, [sim]);
   const [cepBusca, setCepBusca] = useState<{ cep: string; estado: "" | "buscando" | "ok" | "erro" }>({ cep: "", estado: "" });
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");
@@ -288,6 +293,7 @@ function Formulario() {
       bancos: bancosLinhas,
       documentos: [...(extratoOk ? ["EXTRATO_INSS" as const] : []), ...(identidadeOk ? ["DOCUMENTO_PESSOAL" as const] : [])],
       observacao: obs || undefined,
+      reversao: reversao ? { contrato: reversao.contrato, motivo: reversao.motivo, nota: reversao.nota } : undefined,
       });
     } catch (err) {
       setFalha(err instanceof Error ? err.message : "Não foi possível emitir o pedido agora.");
@@ -296,11 +302,19 @@ function Formulario() {
     }
     if (!sim?.analise?.portabilidade || modoLinhas) sessionStorage.removeItem("portal:simulacao");
     sessionStorage.removeItem("portal:linhas");   // com portabilidade, o parceiro ainda pode pedir
+    if (reversao) localStorage.removeItem("mesa:reversao");
     setResultado(r);
   }
 
   return (
     <main className="mx-auto max-w-lg space-y-4 px-4 py-4 md:max-w-2xl md:px-8 md:py-6">
+      {reversao && (
+        <Card className="space-y-1 border-alerta-texto/40 bg-destaque-suave py-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-alerta-texto">Pedido de reversão</p>
+          <p className="text-sm">Contrato <b>{reversao.contrato}</b> · {reversao.rotulo}. Sai com o mesmo assessor e estabelecimento do contrato original.</p>
+          <p className="text-sm text-texto/80">Anotação: {reversao.nota}</p>
+        </Card>
+      )}
       {modoLinhas && selecao ? (
       <Card className="space-y-2 bg-gelo py-3">
         <div className="flex items-center justify-between">

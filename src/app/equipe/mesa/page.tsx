@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, 
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Gestao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
@@ -160,6 +160,51 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}</p>
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Reversão (16/12): mesmo assessor e estabelecimento do contrato original; motivo e anotação obrigatórios. */
+function ReversaoDialog({ f, it, fechar, recarregar }: { f: Ficha; it: ItemEsteira; fechar: () => void; recarregar: () => void }) {
+  const contrato = it.contrato || it.chave;
+  const [o, setO] = useState<OrigemReversao>();
+  const [motivo, setMotivo] = useState("");
+  const [texto, setTexto] = useState("");
+  useEffect(() => { apiMesa.origemReversao(f.cpf, contrato).then(setO).catch(() => setO({ motivos: {} })); }, [f.cpf, contrato]);
+  const pronto = !!motivo && texto.trim().length >= 10;
+  async function seguir() {
+    const rotulo = o?.motivos[motivo] ?? motivo;
+    localStorage.setItem("mesa:reversao", JSON.stringify({ cpf: f.cpf, contrato, motivo, nota: texto.trim(), rotulo, em: Date.now() }));
+    await apiMesa.registrar(f.cpf, "NOTA", `Reversão do contrato ${contrato} (${rotulo}): ${texto.trim()}`).catch(() => undefined);
+    window.open(`/parceiro/simular/?cpf=${f.cpf}`, "_blank", "noopener");
+    recarregar(); fechar();
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-label="Pedido de reversão">
+      <div className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-5">
+        <div className="flex items-center justify-between"><CardTitle>Pedido de reversão</CardTitle>
+          <button type="button" aria-label="Fechar" onClick={fechar} className="rounded-lg p-1.5 hover:bg-gelo"><X className="h-5 w-5" /></button></div>
+        <p className="text-sm">Contrato <b className="text-titulo">{contrato}</b>{it.banco ? ` · ${it.banco}` : ""}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
+        <p className="rounded-lg bg-bloco p-2.5 text-sm">
+          {!o ? "Buscando quem emitiu o contrato…" : o.assessor || o.estabelecimento
+            ? <>Sai com o mesmo assessor e estabelecimento: <b className="text-titulo">{o.assessor || "-"}</b> · <b className="text-titulo">{o.estabelecimento || "-"}</b></>
+            : "Não achei o assessor do contrato no Panorama. O pedido sai marcado como reversão; confira o assessor na digitação."}
+        </p>
+        <label className="block space-y-1 text-sm font-medium text-titulo">Motivo da reversão
+          <select value={motivo} onChange={(e) => setMotivo(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-borda bg-white px-2 text-sm font-normal">
+            <option value="">Escolha</option>
+            {Object.entries(o?.motivos ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className="block space-y-1 text-sm font-medium text-titulo">Anotação (obrigatória)
+          <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} placeholder="O que travou e o que muda neste pedido"
+            className="mt-1 w-full rounded-xl border border-borda p-2.5 text-sm font-normal" />
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" className="h-10 text-sm" onClick={fechar}>Cancelar</Button>
+          <Button className="h-10 text-sm" disabled={!pronto} onClick={seguir}>Continuar para a simulação</Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -362,6 +407,7 @@ function Marca3({ rotulo, valor, perigo, onMudar }: { rotulo: string; valor: boo
 function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () => void; aoAgendar: () => void }) {
   const [marcas, setMarcas] = useState(f.marcas);
   const [nota, setNota] = useState("");
+  const [revertendo, setRevertendo] = useState<ItemEsteira>();
   const [novo, setNovo] = useState<{ quando: string; tipo: TipoTarefa; titulo: string }>({ quando: "", tipo: "RETORNO", titulo: "" });
   useEffect(() => setMarcas(f.marcas), [f]);
   const mudarMarca = (k: keyof Ficha["marcas"], v: boolean) => { const m = { ...marcas, [k]: v }; setMarcas(m); apiMesa.marcar(f.cpf, m); };
@@ -388,8 +434,8 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
                 <span className="text-texto/70">{it.status}</span>
                 <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>
                 {it.etapa === "REVERSAO" && (
-                  <a href={`/parceiro/simular/?cpf=${f.cpf}&reversao=${encodeURIComponent(it.contrato || it.chave)}`} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</a>
+                  <button type="button" onClick={() => setRevertendo(it)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</button>
                 )}
               </div>
             ))}
@@ -428,6 +474,7 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
         </Button>
       </Card>
 
+      {revertendo && <ReversaoDialog f={f} it={revertendo} fechar={() => setRevertendo(undefined)} recarregar={recarregar} />}
       <DocumentosFicha f={f} recarregar={recarregar} />
 
       <div className="grid gap-4 lg:grid-cols-2">

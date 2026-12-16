@@ -38,8 +38,6 @@ export default function Simular() {
     const q = new URLSearchParams(window.location.search);
     const c = q.get("cpf");
     if (c && !cliente) setCpf(mascaraCpf(c));
-    const r = q.get("reversao");
-    if (r) sessionStorage.setItem("pedido_reversao", r.slice(0, 60)); else sessionStorage.removeItem("pedido_reversao");
   }, [cliente]);
   const alvo = lerValor(alvoTxt);
   const linhas = (sim?.ofertas ?? []).map((o) => ajustarOferta(o, modo, alvo));

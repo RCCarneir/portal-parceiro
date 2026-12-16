@@ -147,6 +147,8 @@ export interface Usuario {
   email: string;
   papel: "GESTOR" | "AGENTE" | "ADMIN";
   organizacao: string;
+  /** usuário do time (Mesa), mesmo quando vinculado à venda própria */
+  equipe?: boolean;
 }
 
 export interface Painel {

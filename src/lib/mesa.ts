@@ -96,6 +96,8 @@ export interface Gestao {
   importadoEm?: string | null;
 }
 
+export interface OrigemReversao { motivos: Record<string, string>; assessor?: string; estabelecimento?: string; banco?: string; contratoOrigem?: string }
+
 export interface DocumentoFicha { tipo: string; status: string; leitura: string; em: string }
 
 export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
@@ -160,7 +162,7 @@ function fichaExemplo(cpf: string): Ficha {
       { banco: "Paraná Banco", parcela: 271.27, saldo: 9120.4, pagas: 38, prazo: 84 },
       { banco: "Itaú Consignado", parcela: 101, saldo: 4005.94, pagas: 30, prazo: 84 },
     ],
-    esteira: itensExemplo.filter((x) => x.cpf === c.cpf).slice(0, 3).map((x) => ({ ...x, etapaNome: ETAPAS_NOMES.find(([k]) => k === x.etapa)?.[1] })),
+    esteira: [...itensExemplo.filter((x) => x.cpf === c.cpf && x.etapa === "REVERSAO").slice(0, 1), ...itensExemplo.filter((x) => x.cpf === c.cpf && x.etapa !== "REVERSAO").slice(0, 2)].map((x) => ({ ...x, etapaNome: ETAPAS_NOMES.find(([k]) => k === x.etapa)?.[1] })),
     documentos: [
       { tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
       { tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
@@ -263,6 +265,11 @@ const exemplo = {
   },
   async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
   async esteira(etapa?: Etapa): Promise<Esteira> { await espera(); return esteiraExemplo(etapa); },
+  async origemReversao(_cpf: string, _contrato: string): Promise<OrigemReversao> {
+    await espera(200);
+    return { motivos: { POLITICA_CREDITO: "política de crédito", NAO_ME_PERTURBE: "Não Me Perturbe", SRCC: "SRCC", OUTRA_TRAVA: "outra trava cadastral" },
+      assessor: "ELLEN", estabelecimento: "LOJA CENTRO", banco: "BRB" };
+  },
   async gestao(): Promise<Gestao> { await espera(); return gestaoExemplo(); },
   async anexar(_cpf: string, _tipo: string, _arquivos: ArquivoEnvio[]): Promise<{ ok: boolean; mensagem?: string }> { await espera(600); return { ok: true }; },
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
@@ -289,6 +296,7 @@ const real: typeof exemplo = {
   busca: (q) => chamar(`/busca?q=${encodeURIComponent(q)}`),
   esteira: (etapa) => chamar(`/esteira${etapa ? `?etapa=${etapa}` : ""}`),
   gestao: () => chamar("/gestao"),
+  origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),
   anexar: async (cpf, tipo, arquivos) => chamar(`/ficha/${cpf}/documentos`, { tipo, arquivos: await Promise.all(arquivos.map(paraBase64)) }),
 };
 

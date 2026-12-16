@@ -32,6 +32,8 @@ const MENSAGENS: Record<string, string> = {
   prazo_fora_da_simulacao: "Este prazo não está mais disponível. Simule de novo.",
   conta_precisa_ser_do_cliente: "A conta precisa estar no nome do cliente.",
   dados_bancarios_incompletos: "Preencha banco, agência, conta com dígito e tipo de conta do cliente.",
+  reversao_sem_anotacao: "Reversão precisa do motivo e de uma anotação (mínimo 10 letras).",
+  reversao_so_equipe: "Só o time pode emitir pedido de reversão.",
   email_obrigatorio: "Informe um e-mail válido do cliente.",
   nome_pai_obrigatorio: "Informe o nome do pai ou marque que não consta no documento.",
   recebimento_invalido: "Informe como o cliente recebe o benefício.",
@@ -91,7 +93,7 @@ const real = {
   emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
       corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao,
-        linhas: p.linhas ?? [], bancos: p.bancos ?? {} },
+        linhas: p.linhas ?? [], bancos: p.bancos ?? {}, ...(p.reversao ? { reversao: p.reversao } : {}) },
     }),
   pedirAnalise: (p: Parameters<typeof exemplo.pedirAnalise>[0]) =>
     chamar<{ protocolo: string; status: string }>("/pedidos/analise", { corpo: p }),
@@ -231,6 +233,7 @@ const exemplo = {
     banco: DadosBancarios;
     documentos: TipoDocumento[];
     observacao?: string;
+    reversao?: { contrato: string; motivo: string; nota: string };
   }) {
     await espera(1000);
     const faltam = (["DOCUMENTO_PESSOAL", "EXTRATO_INSS"] as TipoDocumento[]).filter((t) => !_.documentos.includes(t));

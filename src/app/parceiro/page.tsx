@@ -1,4 +1,5 @@
 "use client";
+import { PassosDepoisDoPedido } from "@/components/passos-depois";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Calculator } from "lucide-react";
@@ -24,7 +25,7 @@ export default function Inicio() {
       <Cabecalho />
       <main className="mx-auto max-w-lg space-y-5 px-4 py-5 md:max-w-5xl md:px-8 md:py-8">
         <section>
-          <p className="text-sm">Olá, {eu?.nome.split(" ")[0] ?? ""}</p>
+          <p className="text-sm">Olá,</p>
           <h1 className="text-2xl font-bold text-titulo">{eu?.organizacao ?? "\u00a0"}</h1>
         </section>
 
@@ -64,6 +65,8 @@ export default function Inicio() {
             </ul>
           </section>
         )}
+
+        <Card><PassosDepoisDoPedido /></Card>
 
         <section className="space-y-2">
           <div className="flex items-baseline justify-between">

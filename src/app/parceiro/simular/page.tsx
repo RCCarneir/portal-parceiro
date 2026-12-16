@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { PassosDepoisDoPedido } from "@/components/passos-depois";
+import { ComoFazer } from "@/components/como-fazer";
 import { useRouter } from "next/navigation";
 import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
@@ -201,6 +203,9 @@ export default function Simular() {
                 <p className="rounded-xl border border-destaque/40 bg-destaque-suave p-3 text-sm text-alerta-texto">
                   Cliente com contratos ativos: os valores abaixo são <strong>prévia</strong>. O extrato do INSS, enviado no pedido, confirma ou ajusta.
                 </p>
+              )}
+              {(sim.ofertas.length > 0 || !!sim.analise?.portabilidade?.contratos?.length || !!sim.analise?.margemComplementar) && (
+                <p className="text-xs font-bold text-titulo">Desmarque as opções que não deseja incluir no pedido.</p>
               )}
               <p className="text-sm font-bold uppercase tracking-wide text-titulo">Empréstimo novo</p>
               {sim.ofertas.length === 0 ? (
@@ -461,10 +466,11 @@ export default function Simular() {
                 <p className="font-bold text-titulo">Para emitir, tenha em mãos</p>
                 <ul className="space-y-3 text-sm">
                   {[
-                    [IdCard, "Documento com foto", "RG ou CNH, frente e verso"],
-                    [FileText, "Extrato do benefício", "Extrato INSS atualizado"],
-                    [Landmark, "Conta para o crédito", "Recebe em conta: o crédito vai nela, conferida pelo extrato. Cartão magnético: banco, agência e conta do titular"],
-                    [Smartphone, "Celular do cliente", "Recebe o link de assinatura"],
+                    [IdCard, "Documento com foto", "RG, CIN ou CNH, frente e verso"],
+                    [FileText, "Extrato do benefício", "Extrato INSS de hoje, um por benefício"],
+                    [Landmark, "Conta para o crédito", "Banco, agência, conta com dígito e tipo, no nome do cliente. Recebe em conta: a mesma do benefício"],
+                    [Smartphone, "Celular e e-mail do cliente", "O link de assinatura vai pelo celular; o e-mail é exigido pelos bancos"],
+                    [IdCard, "Nome da mãe e do pai", "Como estão no documento"],
                   ].map(([Icone, t, d]) => {
                     const I = Icone as typeof IdCard;
                     return (
@@ -475,15 +481,10 @@ export default function Simular() {
                     );
                   })}
                 </ul>
+                <ComoFazer tema="extrato" />
               </Card>
-              <Card className="space-y-2 text-sm">
-                <p className="font-bold text-titulo">Depois do pedido</p>
-                <ol className="list-decimal space-y-1 pl-5">
-                  <li>Nossa equipe valida os documentos</li>
-                  <li>O banco envia a proposta</li>
-                  <li>O cliente assina pelo celular</li>
-                  <li>Valor cai na conta do cliente</li>
-                </ol>
+              <Card>
+                <PassosDepoisDoPedido />
               </Card>
             </aside>
           </div>

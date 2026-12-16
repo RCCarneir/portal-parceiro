@@ -123,6 +123,8 @@ export interface DadosCliente {
   estadoCivil?: string;
   nomeMae?: string;
   nomePai?: string;
+  /** "não consta no documento" no lugar do nome do pai */
+  paiNaoConsta?: boolean;
   naturalidadeCidade?: string;
   naturalidadeUf?: string;
   rg?: string;
@@ -162,7 +164,7 @@ export interface Organizacao {
 }
 
 /** Documentos enviados pelo portal (mesmo caminho do painel: Worker, cofre e OCR do motor). */
-export type GrupoDocumento = "EXTRATO" | "HOLERITE" | "RG" | "CNH" | "CARTAO_BENEFICIO";
+export type GrupoDocumento = "EXTRATO" | "HOLERITE" | "RG" | "CNH" | "CIN" | "CARTAO_BENEFICIO";
 export type EstadoDocumento = "LENDO" | "LIDO" | "RECEBIDO" | "RECUSADO";
 export interface SituacaoDocumento { estado: EstadoDocumento; mensagem: string | null; enviadoEm: string;
   /** Forma de recebimento e conta lidas neste extrato (a única fonte aceita). */

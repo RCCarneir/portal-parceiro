@@ -18,7 +18,9 @@ import { cn } from "@/lib/utils";
 
 const PASSOS = ["Extrato", "Documento com foto", "Dados e conta"];   // Carrera 12/12: documentos primeiro, o OCR preenche
 const titulo = (t: string) => t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E) /g, (m) => m.toLowerCase());
-const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi"];
+const BANCOS = ["001 Banco do Brasil", "033 Santander", "104 Caixa", "237 Bradesco", "341 Itaú", "260 Nubank", "077 Inter", "756 Sicoob", "748 Sicredi",
+  "041 Banrisul", "070 BRB", "389 Mercantil", "623 Pan", "336 C6", "290 PagBank", "323 Mercado Pago", "380 PicPay", "212 Original", "422 Safra", "655 Neon"];
+const emailValido = (e?: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((e ?? "").trim());
 
 function Formulario() {
   const busca = useSearchParams();
@@ -51,7 +53,7 @@ function Formulario() {
     const ja = cadMotor.jaTemos ?? {};
     setCliente((a) => {
       const n = { ...a };
-      for (const [k, v] of Object.entries(ja)) if (v && !n[k as keyof DadosCliente]) (n as Record<string, string>)[k] = k === "naturalidadeUf" || k === "ufRg" ? String(v).toUpperCase().slice(0, 2) : String(v);
+      for (const [k, v] of Object.entries(ja)) if (v && !n[k as keyof DadosCliente]) (n as unknown as Record<string, string>)[k] = k === "naturalidadeUf" || k === "ufRg" ? String(v).toUpperCase().slice(0, 2) : String(v);
       return n;
     });
     const meio = cadMotor.recebeCartao ? "CARTAO" : cadMotor.contaBeneficio ? "CONTA" : "";
@@ -165,16 +167,19 @@ function Formulario() {
   const extratoOk = modoLinhas
     ? bensPedido.every((b) => lido(extratoDe(b.nbFinal)))
     : lido(docs.EXTRATO) && (!conf || conf.estado === "CONFIRMADA" || conf.estado === "CONFERENCIA");
-  const contaOk = (k: DadosBancarios) => k.recebimento === "CONTA" || (k.recebimento === "CARTAO" && !!k.banco && !!k.agencia && !!k.conta && k.contaDoCliente);
+  // DIGITACAO-100 (16/12): conta de crédito completa sempre, recebendo em conta ou por cartão
+  const contaOk = (k: DadosBancarios) => (k.recebimento === "CONTA" || k.recebimento === "CARTAO")
+    && !!k.banco.trim() && soDigitos(k.agencia).length > 0 && soDigitos(k.conta).length >= 2 && !!k.tipoConta && k.contaDoCliente;
   const algumCartao = modoLinhas ? bensPedido.some((b) => contaDe(b.chave).recebimento === "CARTAO") : banco.recebimento === "CARTAO";
   const cartaoOk = !!docs.CARTAO_BENEFICIO && docs.CARTAO_BENEFICIO.estado !== "RECUSADO";
-  const identidadeOk = [docs.RG, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
-  const dadosOk = cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && !!cliente.nascimento && soDigitos(cliente.cep).length === 8 && !!cliente.endereco && !!cliente.numero;
-  const digitacaoOk = !!cliente.sexo && !!cliente.estadoCivil && (cliente.nomeMae ?? "").trim().split(" ").length >= 2
+  const identidadeOk = [docs.RG, docs.CIN, docs.CNH].some((d) => d && d.estado !== "RECUSADO");
+  const dadosOk = cliente.nome.trim().split(" ").length >= 2 && celularValido(celular) && !!cliente.nascimento && soDigitos(cliente.cep).length === 8 && !!cliente.endereco && !!cliente.numero && emailValido(cliente.email);
+  const paiOk = !!cliente.paiNaoConsta || (cliente.nomePai ?? "").trim().split(" ").length >= 2;
+  const digitacaoOk = !!cliente.sexo && !!cliente.estadoCivil && (cliente.nomeMae ?? "").trim().split(" ").length >= 2 && paiOk
     && !!cliente.naturalidadeCidade?.trim() && (cliente.naturalidadeUf ?? "").length === 2
     && !!cliente.rg?.trim() && !!cliente.orgaoEmissor?.trim() && (cliente.ufRg ?? "").length === 2 && !!cliente.dataExpedicao;
   const contasOk = (modoLinhas ? bensPedido.every((b) => contaOk(contaDe(b.chave))) : contaOk(banco)) && (!algumCartao || cartaoOk);
-  const passoOk = [extratoOk, true, dadosOk && digitacaoOk && contasOk][passo];
+  const passoOk = [extratoOk, identidadeOk, dadosOk && digitacaoOk && contasOk][passo];
 
   function buscarCep(cep: string) {
     if (cep.length !== 8) return;
@@ -218,29 +223,29 @@ function Formulario() {
           </p>
           {k.recebimento === "CONTA" && (
             <div className="space-y-1 rounded-xl bg-bloco p-3 text-sm">
-              <p>O crédito vai obrigatoriamente na conta onde o cliente recebe o benefício, conferida pelo extrato. Não precisa preencher dados bancários.</p>
+              <p>O crédito vai na conta onde o cliente recebe o benefício. Preencha os dados completos dessa conta, conferindo com o extrato.</p>
               {fonte?.meio === "CONTA" && (fonte.banco || fonte.conta) && (
                 <p className="font-semibold text-titulo">
-                  Conta do benefício, pelo extrato: banco {fonte.banco ?? "-"}
+                  Pelo extrato: banco {fonte.banco ?? "-"}
                   {fonte.agencia ? ` · agência ${fonte.agencia}` : ""}
                   {fonte.conta ? ` · conta ${fonte.conta}` : ""}
                 </p>
               )}
             </div>
           )}
-          {k.recebimento === "CARTAO" && (<>
-          <p className="text-sm">Informe a conta para o crédito, no nome e no CPF do titular do benefício.</p>
+          {k.recebimento === "CARTAO" && (
+          <p className="text-sm">Recebendo por cartão, o crédito precisa de uma conta no nome e no CPF do titular do benefício. Informe a conta completa.</p>
+          )}
+          {!!k.recebimento && (<>
           <div className="space-y-1.5">
             <label htmlFor={`banco-${id}`} className="block text-sm font-medium text-titulo">Banco</label>
-            <select id={`banco-${id}`} value={k.banco} onChange={(e) => setK({ ...k, banco: e.target.value })}
-              className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20">
-              <option value="">Selecione</option>
-              {BANCOS.map((x) => <option key={x}>{x}</option>)}
-            </select>
+            <input id={`banco-${id}`} list="lista-bancos" autoComplete="off" placeholder="Digite o código ou o nome" value={k.banco}
+              onChange={(e) => setK({ ...k, banco: e.target.value })}
+              className="h-12 w-full rounded-xl border border-borda bg-white px-3 text-base text-titulo focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/20" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Agência" name={`agencia-${id}`} inputMode="numeric" value={k.agencia} onChange={(e) => setK({ ...k, agencia: e.target.value })} />
-            <Campo rotulo="Conta com dígito" name={`conta-${id}`} value={k.conta} onChange={(e) => setK({ ...k, conta: e.target.value })} />
+            <Campo rotulo="Conta com dígito" name={`conta-${id}`} placeholder="12345-6" value={k.conta} onChange={(e) => setK({ ...k, conta: e.target.value })} />
           </div>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-titulo">Tipo de conta</legend>
@@ -363,10 +368,10 @@ function Formulario() {
 
       {passo === 1 && alvo && (
         <div className="space-y-3">
-          <EnvioDocumento alvo={alvo} tipo={docs.CNH && !docs.RG ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
-            situacao={docs.RG ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
-            ajuda="RG ou CNH do cliente. A leitura preenche os dados da próxima etapa." />
-          {!identidadeOk && <p className="text-xs text-texto/80">Pode seguir sem o documento com foto e mandar depois pelo detalhe do pedido, mas aí os dados do documento são digitados à mão.</p>}
+          <EnvioDocumento alvo={alvo} tipo={docs.RG ? "RG" : docs.CIN ? "CIN" : docs.CNH ? "CNH" : "RG"} escolherIdentidade rotuloBotao="Enviar documento" titulo="Documento com foto"
+            situacao={docs.RG ?? docs.CIN ?? docs.CNH} onEnviado={recarregar} extra={{ celular: soDigitos(celular), nome: cliente.nome }}
+            ajuda="RG, CIN ou CNH do cliente, frente e verso. Obrigatório: a leitura confere com o cadastro e preenche a próxima etapa." />
+          {!identidadeOk && <p className="text-xs text-texto/80">Envie o documento com foto para continuar.</p>}
         </div>
       )}
 
@@ -385,7 +390,8 @@ function Formulario() {
           <Campo rotulo="Nome completo" name="nome" autoComplete="off" value={cliente.nome} onChange={c("nome")}
             ajuda={sim.cadastro?.nome ? "Nome do INSS." : undefined} />
           <Campo rotulo="Data de nascimento" name="nascimento" type="date" value={cliente.nascimento} onChange={c("nascimento")} />
-          <Campo rotulo="E-mail (opcional)" name="email" type="email" value={cliente.email ?? ""} onChange={c("email")} />
+          <Campo rotulo="E-mail do cliente" name="email" type="email" value={cliente.email ?? ""} onChange={c("email")}
+            ajuda={cliente.email && !emailValido(cliente.email) ? "Confira o e-mail." : "Obrigatório: os bancos pedem na digitação."} />
           <Campo rotulo="CEP" name="cep" inputMode="numeric" value={cliente.cep}
             onChange={(e) => {
               const cep = soDigitos(e.target.value).slice(0, 8);
@@ -415,7 +421,15 @@ function Formulario() {
               opcoes={[["SOLTEIRO", "Solteiro(a)"], ["CASADO", "Casado(a)"], ["DIVORCIADO", "Divorciado(a)"], ["VIUVO", "Viúvo(a)"], ["UNIAO_ESTAVEL", "União estável"]]} />
           </div>
           <Campo rotulo="Nome da mãe" name="nomeMae" autoComplete="off" value={cliente.nomeMae ?? ""} onChange={c("nomeMae")} />
-          <Campo rotulo="Nome do pai (opcional)" name="nomePai" autoComplete="off" value={cliente.nomePai ?? ""} onChange={c("nomePai")} />
+          <div className="space-y-2">
+            <Campo rotulo="Nome do pai" name="nomePai" autoComplete="off" disabled={!!cliente.paiNaoConsta}
+              value={cliente.paiNaoConsta ? "" : cliente.nomePai ?? ""} onChange={c("nomePai")} />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5 accent-marca" checked={!!cliente.paiNaoConsta}
+                onChange={(e) => setCliente({ ...cliente, paiNaoConsta: e.target.checked, ...(e.target.checked ? { nomePai: "" } : {}) })} />
+              Não consta no documento
+            </label>
+          </div>
           <div className="grid grid-cols-[1fr_96px] gap-3">
             <Campo rotulo="Naturalidade (cidade)" name="natCidade" value={cliente.naturalidadeCidade ?? ""} onChange={c("naturalidadeCidade")} />
             <Campo rotulo="UF" name="natUf" maxLength={2} value={cliente.naturalidadeUf ?? ""} onChange={(e) => setCliente({ ...cliente, naturalidadeUf: e.target.value.toUpperCase() })} />
@@ -467,9 +481,12 @@ function Formulario() {
       </div>
       {passo === 2 && !passoOk && (
         <p className="text-center text-xs text-texto/80">
-          Falta completar: {[!dadosOk && "dados do cliente", !digitacaoOk && "dados para a digitação", !contasOk && "conta para o crédito"].filter(Boolean).join(", ")}.
+          Falta completar: {[!emailValido(cliente.email) && "e-mail do cliente", !dadosOk && emailValido(cliente.email) && "dados do cliente",
+            !paiOk && "nome do pai (ou marque que não consta)", !digitacaoOk && paiOk && "dados para a digitação",
+            !contasOk && "conta para o crédito (banco, agência, conta com dígito e tipo)"].filter(Boolean).join(", ")}.
         </p>
       )}
+      <datalist id="lista-bancos">{BANCOS.map((x) => <option key={x} value={x} />)}</datalist>
     </main>
   );
 }

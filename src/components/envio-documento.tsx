@@ -56,7 +56,7 @@ export function EnvioDocumento({
   situacao?: SituacaoDocumento;
   extra?: { celular?: string; nome?: string };
   onEnviado?: () => void;
-  /** RG ou CNH: deixa o parceiro escolher qual vai mandar */
+  /** RG, CIN ou CNH: deixa o parceiro escolher qual vai mandar */
   escolherIdentidade?: boolean;
 }) {
   const [qual, setQual] = useState<GrupoDocumento>(tipo);
@@ -68,7 +68,7 @@ export function EnvioDocumento({
   const [falha, setFalha] = useState("");
   const [reenviar, setReenviar] = useState(false);
 
-  const identidade = qual === "RG" || qual === "CNH";
+  const identidade = qual === "RG" || qual === "CNH" || qual === "CIN";
   const doisLados = identidade && !modoPdf;
   const pronto = doisLados ? !!frente && !!verso : !!unico;
   const aberto = !situacao || situacao.estado === "RECUSADO" || reenviar;
@@ -117,8 +117,8 @@ export function EnvioDocumento({
       {aberto && (
         <div className="space-y-3">
           {escolherIdentidade && (
-            <div className="grid grid-cols-2 gap-2">
-              {(["RG", "CNH"] as const).map((t) => (
+            <div className="grid grid-cols-3 gap-2">
+              {(["RG", "CIN", "CNH"] as const).map((t) => (
                 <button key={t} type="button" onClick={() => setQual(t)}
                   className={cn("h-11 rounded-xl border text-sm font-semibold", qual === t ? "border-marca bg-gelo text-marca" : "border-borda bg-white")}>{t}</button>
               ))}

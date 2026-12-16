@@ -18,8 +18,8 @@ export default function Entrar() {
     setErro("");
     setCarregando(true);
     try {
-      await api.entrar(email, senha);
-      router.push("/parceiro");
+      const u = await api.entrar(email, senha);
+      router.push(u?.papel === "ADMIN" ? "/equipe/mesa" : "/parceiro");   // time da Carrera vai direto para a Mesa
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível entrar.");
       setCarregando(false);

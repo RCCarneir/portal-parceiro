@@ -1,19 +1,16 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { Clock, ExternalLink, MessageCircle, Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Clock, ExternalLink, Hash, MessageCircle, Plus, RefreshCw, Tag, UserPlus, X } from "lucide-react";
+import { api } from "@/lib/api";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiVendas, type FilaVendas, type ItemVenda } from "@/lib/vendas";
+import { apiVendas, type CardKanban, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
-import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
+import { cpfValido, mascaraCpf, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
-const espera = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : `${Math.floor(h / 24)} d ${Math.floor(h % 24)} h`);
 const hora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const COR: Record<number, string> = { 0: "bg-erro-suave text-erro", 1: "bg-destaque-suave text-alerta-texto", 2: "bg-destaque-suave text-alerta-texto",
-  3: "bg-sucesso-suave text-sucesso-texto", 4: "bg-gelo text-marca" };
-const POSSE: Record<string, string> = { HUMANO: "com pessoa", CHATFLOW: "no chatflow", ATLAS: "com a LLM" };
 
 /** Cliente que chegou fora do sistema (terceiro, indicação, ligação): registra e abre a simulação. */
 function NovoAtendimento({ fechar, inicial }: { fechar: () => void; inicial?: { cpf?: string; telefone?: string } }) {
@@ -58,37 +55,101 @@ function NovoAtendimento({ fechar, inicial }: { fechar: () => void; inicial?: { 
   );
 }
 
-function Detalhe({ it, novo }: { it: ItemVenda; novo: () => void }) {
-  const [conv, setConv] = useState<EventoFicha[]>();
-  useEffect(() => { setConv(undefined); apiVendas.conversa(it.chave).then(setConv).catch(() => setConv([])); }, [it.chave]);
+const tempo = (min: number) => (min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h`);
+const fone = (t: string) => {
+  const d = soDigitos(t).replace(/^55(?=\d{10,11}$)/, "");
+  // a chave da Lansip vem sem o nono dígito: celular (começa com 6 a 9) ganha o 9 de volta na tela
+  if (d.length === 10 && /[6-9]/.test(d[2])) return `(${d.slice(0, 2)}) 9${d.slice(2, 6)}-${d.slice(6)}`;
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
+};
+const POSSE: Record<PosseTipo, { rotulo: string; borda: string; selo: string }> = {
+  TIME: { rotulo: "Com o time", borda: "border-l-sucesso", selo: "bg-sucesso-suave text-sucesso-texto" },
+  LLM: { rotulo: "Com a LLM", borda: "border-l-marca", selo: "bg-gelo text-marca" },
+  CHATFLOW: { rotulo: "No chatflow", borda: "border-l-borda", selo: "bg-bloco text-titulo" },
+  SEM: { rotulo: "Sem responsável", borda: "border-l-alerta-texto", selo: "bg-destaque-suave text-alerta-texto" },
+};
+
+function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
+  const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   return (
-    <div className="space-y-4">
+    <button type="button" onClick={abrir}
+      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="line-clamp-1 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
+        {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
+      </div>
+      <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}</p>
+      {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
+      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+        <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
+        {c.semRespostaMin !== null && (
+          <span className={cn("inline-flex items-center gap-0.5 font-bold", atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3 w-3" />{tempo(c.semRespostaMin)}</span>)}
+        {[...c.etiquetas, ...c.manuais].map((t) => (
+          <span key={t} className={cn("rounded-full px-1.5 py-0.5", t === "Pediu humano" ? "bg-erro-suave font-semibold text-erro" : c.manuais.includes(t) ? "bg-destaque-suave text-alerta-texto" : "bg-bloco text-titulo")}>{t}</span>))}
+      </div>
+    </button>
+  );
+}
+
+function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string[]; eu: string; novo: () => void; salvo: () => void }) {
+  const [conv, setConv] = useState<EventoFicha[]>();
+  const [resp, setResp] = useState(c.responsavel && c.posseTipo === "TIME" ? c.responsavel : "");
+  const [tags, setTags] = useState<string[]>(c.manuais);
+  const [nova, setNova] = useState("");
+  const [falha, setFalha] = useState("");
+  useEffect(() => { setConv(undefined); if (!c.telefone) { setConv([]); return; } apiVendas.conversa(soDigitos(c.chave)).then(setConv).catch(() => setConv([])); }, [c.chave, c.telefone]);
+  useEffect(() => { setResp(c.responsavel && c.posseTipo === "TIME" ? c.responsavel : ""); setTags(c.manuais); }, [c]);
+  async function gravar(d: { responsavel?: string; etiquetas?: string[] }) {
+    setFalha("");
+    try { const r = await apiVendas.card({ chave: c.chave, ...d }); setTags(r.etiquetas); salvo(); } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); }
+  }
+  const opcoes = [...new Set([eu, ...equipe, resp].filter(Boolean))];
+  return (
+    <div className="space-y-3">
       <Card className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p className="text-xl font-bold text-titulo">{it.nome || "Sem nome"}</p>
-            <p className="text-sm">{it.cpf ? `CPF ${mascaraCpf(it.cpf)}` : "CPF ainda não informado"} · tel. final {it.chave.slice(-4)} · {it.canal}</p>
+        <div>
+          <p className="text-lg font-bold text-titulo">{c.nome || "Sem nome"}</p>
+          <p className="text-sm">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.ticket ? ` · ticket #${c.ticket}` : ""}{c.ticketStatus ? ` (${c.ticketStatus})` : ""}</p>
+          <p className="text-sm">{c.cpf ? `CPF ${mascaraCpf(c.cpf)}` : "CPF ainda não informado"}{c.oportunidadeId ? ` · oportunidade ${c.oportunidadeId}` : ""}</p>
+        </div>
+        <div className="flex flex-wrap gap-1 text-xs">
+          <span className={cn("rounded-full px-2 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{POSSE[c.posseTipo].rotulo}{c.atendenteId ? ` · atendente ${c.atendenteId} na Lansip` : ""}</span>
+          {c.etiquetas.map((t) => <span key={t} className="rounded-full bg-bloco px-2 py-0.5 text-titulo">{t}</span>)}
+        </div>
+        {c.naEsteira && <p className="rounded-lg bg-gelo p-2 text-sm"><b className="text-marca">Já tem contrato na esteira ({c.naEsteira}).</b> Combine com o back office antes de ofertar.</p>}
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-titulo">Responsável</p>
+          <div className="flex flex-wrap gap-2">
+            <select value={resp} onChange={(e) => setResp(e.target.value)} className="h-9 min-w-40 flex-1 rounded-xl border border-borda bg-white px-2 text-sm">
+              <option value="">(ninguém do time)</option>{opcoes.map((n) => <option key={n} value={n}>{n === eu ? `${n} (eu)` : n}</option>)}
+            </select>
+            {eu && resp !== eu && <Button variante="secundario" className="h-9 text-sm" onClick={() => { setResp(eu); gravar({ responsavel: eu }); }}>Assumir</Button>}
+            <Button className="h-9 text-sm" onClick={() => gravar({ responsavel: resp })}>Salvar</Button>
           </div>
-          <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", COR[it.prioridade] ?? "bg-bloco text-titulo")}>{it.capturaRotulo}</span>
+          <p className="text-xs text-texto/70">Fica registrado aqui. A transferência do ticket na Lansip entra depois, com ensaio.</p>
         </div>
-        <div className="grid gap-2 text-sm sm:grid-cols-2">
-          <p><span className="text-texto/70">Produto:</span> <b className="text-titulo">{it.produto || "-"}</b></p>
-          <p><span className="text-texto/70">Valor desejado:</span> <b className="text-titulo">{it.valorDesejado ? moeda(it.valorDesejado) : "-"}</b></p>
-          <p><span className="text-texto/70">Conversa:</span> <b className="text-titulo">{POSSE[it.posse] ?? (it.posse || "-")}</b></p>
-          <p><span className="text-texto/70">Esperando há:</span> <b className="text-erro">{espera(it.esperaH)}</b></p>
-          {it.ultimaPergunta && <p className="sm:col-span-2"><span className="text-texto/70">Última pergunta do atendimento:</span> {it.ultimaPergunta}</p>}
-          {it.naEsteira && <p className="sm:col-span-2 rounded-lg bg-gelo p-2"><b className="text-marca">Já tem contrato na esteira ({it.naEsteira}).</b> Combine com o back office antes de ofertar.</p>}
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-titulo">Etiquetas do time</p>
+          <div className="flex flex-wrap items-center gap-1">
+            {tags.map((t) => (
+              <span key={t} className="inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-xs text-alerta-texto">{t}
+                <button type="button" aria-label={`Tirar ${t}`} onClick={() => gravar({ etiquetas: tags.filter((x) => x !== t) })}><X className="h-3 w-3" /></button></span>))}
+            <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); if (nova.trim()) { gravar({ etiquetas: [...tags, nova.trim()] }); setNova(""); } }}>
+              <input value={nova} onChange={(e) => setNova(e.target.value)} maxLength={30} placeholder="Ex.: Quente, Ligar 14h" className="h-8 w-40 rounded-lg border border-borda px-2 text-xs" />
+              <button type="submit" className="inline-flex h-8 items-center gap-1 rounded-lg border border-borda px-2 text-xs font-semibold text-marca"><Tag className="h-3 w-3" /> Pôr</button>
+            </form>
+          </div>
         </div>
+        {falha && <p className="text-sm text-erro">{falha}</p>}
         <div className="flex flex-wrap gap-2">
-          {it.cpf && <a href={`/equipe/mesa/?cpf=${it.cpf}`} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><ExternalLink className="h-4 w-4" /> Abrir ficha</a>}
-          <button type="button" onClick={novo} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-marca px-3 text-sm font-semibold text-white hover:opacity-90"><Plus className="h-4 w-4" /> Simular para este cliente</button>
+          {c.cpf && <a href={`/equipe/mesa/?cpf=${c.cpf}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><ExternalLink className="h-4 w-4" /> Abrir ficha</a>}
+          <button type="button" onClick={novo} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-marca px-3 text-sm font-semibold text-white hover:opacity-90"><Plus className="h-4 w-4" /> Simular</button>
         </div>
-        <p className="text-xs text-texto/70">Fase 1: a resposta ao cliente continua na Lansip. Esta tela mostra quem atender primeiro.</p>
       </Card>
       <Card className="space-y-2">
         <CardTitle>Conversa</CardTitle>
-        {!conv ? <p className="text-sm">Carregando…</p> : conv.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens.</p> : (
-          <ol className="space-y-2">
+        {!conv ? <p className="text-sm">Carregando…</p> : conv.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp.</p> : (
+          <ol className="max-h-[50vh] space-y-2 overflow-y-auto">
             {conv.map((m, i) => {
               const cli = m.texto.startsWith("Cliente:");
               return (
@@ -105,69 +166,112 @@ function Detalhe({ it, novo }: { it: ItemVenda; novo: () => void }) {
   );
 }
 
+function NomearAtendentes({ ids, feito }: { ids: string[]; feito: () => void }) {
+  const [nomes, setNomes] = useState<Record<string, string>>({});
+  if (!ids.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-destaque-suave px-4 py-2 text-sm">
+      <span className="font-semibold text-alerta-texto">A Lansip manda só o número do atendente. Quem é?</span>
+      {ids.map((id) => (
+        <form key={id} className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); if (nomes[id]?.trim()) { await apiVendas.atendente({ id, nome: nomes[id].trim() }); feito(); } }}>
+          <label className="text-xs">nº {id}</label>
+          <input value={nomes[id] ?? ""} onChange={(e) => setNomes({ ...nomes, [id]: e.target.value })} placeholder="Nome ou LLM" className="h-8 w-28 rounded-lg border border-borda bg-white px-2 text-xs" />
+          <button type="submit" className="h-8 rounded-lg bg-marca px-2 text-xs font-semibold text-white">Ok</button>
+        </form>
+      ))}
+    </div>
+  );
+}
+
+type FiltroPosse = "" | PosseTipo | "MEUS";
+
 export default function Vendas() {
-  const [fila, setFila] = useState<FilaVendas>();
+  const [k, setK] = useState<Kanban>();
   const [falha, setFalha] = useState("");
   const [sel, setSel] = useState<string>();
-  const [filtro, setFiltro] = useState("");
+  const [posse, setPosse] = useState<FiltroPosse>("");
+  const [semResp, setSemResp] = useState(false);
   const [canal, setCanal] = useState("");
+  const [busca, setBusca] = useState("");
+  const [dias, setDias] = useState(3);
+  const [porNumero, setPorNumero] = useState(false);
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
-  const carregar = () => apiVendas.fila().then((f) => { setFila(f); setFalha(""); }).catch((e) => setFalha(e.message));
-  useEffect(() => { carregar(); const t = setInterval(carregar, 60_000); return () => clearInterval(t); }, []);
-  const grupos = useMemo(() => {
-    const m = new Map<string, { rotulo: string; prio: number; n: number }>();
-    for (const it of fila?.itens ?? []) {
-      const k = it.captura ?? "SEM";
-      const g = m.get(k) ?? { rotulo: it.capturaRotulo, prio: it.prioridade, n: 0 };
-      g.n++; m.set(k, g);
-    }
-    return [...m.entries()].sort((a, b) => a[1].prio - b[1].prio);
-  }, [fila]);
-  const canais = useMemo(() => [...new Set((fila?.itens ?? []).map((x) => x.canal))].sort(), [fila]);
-  const lista = (fila?.itens ?? []).filter((x) => (!filtro || (x.captura ?? "SEM") === filtro) && (!canal || x.canal === canal));
-  const it = fila?.itens.find((x) => x.chave === sel);
+  const carregar = useCallback(() => apiVendas.kanban(dias).then((r) => { setK(r); setFalha(""); }).catch((e) => setFalha(e.message)), [dias]);
+  useEffect(() => { carregar(); const t = setInterval(carregar, 60_000); return () => clearInterval(t); }, [carregar]);
+  const [eu, setEu] = useState("");
+  useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); }, []);
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase(); const qd = soDigitos(busca).replace(/^55(?=\d{10,11}$)/, "");
+    const qk = qd.length === 11 ? qd.slice(0, 2) + qd.slice(3) : qd;   // celular digitado com o nono dígito
+    return (k?.itens ?? []).filter((c) =>
+      (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
+      && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
+      && (!canal || c.canal === canal)
+      && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
+  }, [k, posse, semResp, canal, busca, eu]);
+  const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
+  const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
+  const colunas = porNumero ? [...new Set(filtrados.map((c) => c.canal || "Sem número"))].sort().map((n) => ({ id: n, nome: n }))
+    : (k?.colunas ?? []);
+  const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
+  const doGrupo = (id: string) => filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
+  const it = k?.itens.find((x) => x.chave === sel);
+  const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
     <div className="min-h-dvh">
       <AbasEquipe area="Vendas" />
       <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
-        <button type="button" onClick={() => setFiltro("")} className={cn("rounded-full px-3 py-1 text-xs font-semibold", !filtro ? "bg-marca text-white" : "bg-bloco text-titulo")}>
-          Todos · {fila?.itens.length ?? 0}</button>
-        {grupos.map(([k, g]) => (
-          <button key={k} type="button" onClick={() => setFiltro(k)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", filtro === k ? "bg-marca text-white" : COR[g.prio] ?? "bg-bloco text-titulo")}>
-            {g.rotulo} · {g.n}</button>
-        ))}
-        <select value={canal} onChange={(e) => setCanal(e.target.value)} className="ml-auto h-9 rounded-xl border border-borda bg-white px-2 text-sm">
-          <option value="">Todos os números</option>{canais.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <Button variante="secundario" className="h-9 text-sm" onClick={carregar}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
-        <Button className="h-9 text-sm" onClick={() => setNovo({})}><UserPlus className="h-4 w-4" /> Novo atendimento</Button>
+        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {k?.itens.length ?? 0}</button>
+        {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
+          <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
+        {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
+        <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
+          Sem resposta há +{k?.minutos ?? 30} min</button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, ticket ou CPF" className="h-9 w-52 rounded-xl border border-borda px-2 text-sm" />
+          <select value={canal} onChange={(e) => setCanal(e.target.value)} className="h-9 rounded-xl border border-borda bg-white px-2 text-sm">
+            <option value="">Todos os números</option>{canais.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="h-9 rounded-xl border border-borda bg-white px-2 text-sm" aria-label="Janela">
+            <option value={1}>Último dia</option><option value={3}>3 dias</option><option value={7}>7 dias</option></select>
+          <label className="inline-flex items-center gap-1.5 text-sm font-medium text-titulo">
+            <input type="checkbox" checked={porNumero} onChange={(e) => setPorNumero(e.target.checked)} className="h-4 w-4 accent-marca" /> Agrupar por número</label>
+          <Button variante="secundario" className="h-9 text-sm" onClick={carregar}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
+          <Button className="h-9 text-sm" onClick={() => setNovo({})}><UserPlus className="h-4 w-4" /> Novo atendimento</Button>
+        </div>
       </div>
-      <div className="grid gap-4 p-4 lg:grid-cols-[420px_minmax(0,1fr)]">
-        <aside className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wide text-titulo">Sem resposta há mais de {fila?.minutos ?? 30} min · {lista.length}</p>
-          {falha && <p className="text-sm text-erro">{falha}</p>}
-          {fila && lista.length === 0 && <p className="text-sm text-texto/70">Ninguém esperando resposta agora.</p>}
-          {lista.map((x) => (
-            <button key={x.chave} type="button" onClick={() => setSel(x.chave)}
-              className={cn("block w-full rounded-xl border bg-white p-3 text-left", sel === x.chave ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold leading-tight text-titulo">{x.nome || `Tel. final ${x.chave.slice(-4)}`}</p>
-                <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-bold", x.esperaH >= 2 ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {espera(x.esperaH)}</span>
-              </div>
-              <p className="mt-1 line-clamp-2 text-sm"><MessageCircle className="mr-1 inline h-3.5 w-3.5 text-marca" />{x.ultima}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className={cn("rounded-full px-2 py-0.5 font-semibold", COR[x.prioridade] ?? "bg-bloco text-titulo")}>{x.capturaRotulo}</span>
-                {x.valorDesejado ? <span className="font-semibold text-titulo">{moeda(x.valorDesejado)}</span> : null}
-                {x.naEsteira && <span className="rounded-full bg-gelo px-2 py-0.5 font-semibold text-marca">Esteira: {x.naEsteira}</span>}
-                <span className="text-texto/60">{x.canal}</span>
-              </div>
-            </button>
-          ))}
-        </aside>
-        <main className="min-w-0">
-          {it ? <Detalhe it={it} novo={() => setNovo({ cpf: it.cpf, telefone: it.chave })} />
-            : <Card><p className="text-sm">Escolha uma conversa na fila. Primeiro vêm quem pediu atendimento humano e quem está perto de fechar; dentro de cada grupo, quem espera há mais tempo.</p></Card>}
-        </main>
+      <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
+      {falha && <p className="px-4 pt-2 text-sm text-erro">{falha}</p>}
+      <div className="flex gap-4 p-4">
+        <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto pb-2">
+          {!k && !falha && <p className="text-sm">Carregando…</p>}
+          {colunas.map((col) => {
+            const ordem = (k?.colunas ?? []).map((x) => x.id as string);
+            const cs = porNumero ? doGrupo(col.id).sort((a, b) => ordem.indexOf(a.coluna) - ordem.indexOf(b.coluna)) : doGrupo(col.id);
+            return (
+              <section key={col.id} className="flex w-72 shrink-0 flex-col rounded-2xl bg-bloco/60 p-2">
+                <header className="mb-2 flex items-center justify-between px-1">
+                  <p className="text-sm font-bold text-titulo">{col.nome}</p>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-titulo">{cs.length}</span>
+                </header>
+                <div className="max-h-[calc(100dvh-210px)] space-y-2 overflow-y-auto pr-0.5">
+                  {cs.length === 0 && <p className="px-1 text-xs text-texto/60">Nada aqui.</p>}
+                  {cs.slice(0, 150).map((c, i) => (
+                    <div key={c.chave}>
+                      {porNumero && (i === 0 || cs[i - 1].coluna !== c.coluna) && <p className="px-1 text-[10px] font-semibold uppercase text-texto/60">{nomeEtapa[c.coluna]}</p>}
+                      <CardVenda c={c} minutos={k?.minutos ?? 30} ativo={sel === c.chave} abrir={() => setSel(c.chave)} />
+                    </div>))}
+                  {cs.length > 150 && <p className="px-1 text-xs text-texto/70">+{cs.length - 150}. Use a busca ou os filtros.</p>}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {it && (
+          <aside className="w-[400px] shrink-0">
+            <div className="mb-2 flex justify-end"><button type="button" aria-label="Fechar" onClick={() => setSel(undefined)} className="rounded-lg p-1.5 hover:bg-gelo"><X className="h-5 w-5" /></button></div>
+            <Detalhe c={it} eu={eu} equipe={k?.equipe ?? []} novo={() => setNovo({ cpf: it.cpf, telefone: it.telefone })} salvo={carregar} />
+          </aside>
+        )}
       </div>
       {novo && <NovoAtendimento inicial={novo} fechar={() => setNovo(undefined)} />}
     </div>

@@ -572,6 +572,8 @@ export default function Mesa() {
     return () => clearTimeout(t);
   }, [busca]);
   const carregar = () => apiMesa.tarefas().then(setTarefas);
+  // /equipe/mesa/?cpf=... (vindo do painel de vendas) abre a ficha direto
+  useEffect(() => { const c = soDigitos(new URLSearchParams(window.location.search).get("cpf") ?? ""); if (c.length === 11) setCpf(c); }, []);
   useEffect(() => { carregar(); }, []);
   useEffect(() => {
     const ler = () => apiMesa.esteira(etapa).then(setEsteira).catch(() => undefined);
@@ -615,6 +617,7 @@ export default function Mesa() {
               <button type="button" onClick={() => setVisao(visao === "gestao" ? "operacao" : "gestao")}
                 className={cn("whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "gestao" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>Gestão</button>
             )}
+            <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>
             <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
             {gestao && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
             {gestao && <Link href="/equipe/acessos" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Acessos</Link>}

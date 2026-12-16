@@ -115,7 +115,7 @@ const real = {
 export interface ArquivoEnvio { campo: "file_unico" | "file_frente" | "file_verso"; arquivo: File }
 export const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 
-function paraBase64({ campo, arquivo }: ArquivoEnvio) {
+export function paraBase64({ campo, arquivo }: ArquivoEnvio) {
   return new Promise<{ campo: string; nome: string; mime: string; base64: string }>((ok, falha) => {
     const r = new FileReader();
     r.onload = () => ok({ campo, nome: arquivo.name, mime: arquivo.type || "application/octet-stream", base64: String(r.result) });

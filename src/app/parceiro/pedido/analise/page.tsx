@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ComoFazer } from "@/components/como-fazer";
-import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
+import { LinkFluxo } from "@/lib/fluxo";
 import { EnvioDocumento } from "@/components/envio-documento";
 import { BeneficiosAnalisados } from "@/components/sem-emprestimo-novo";
 import { Button, estilosBotao } from "@/components/ui/button";
@@ -40,7 +40,7 @@ export default function PedirAnalise() {
         <Cabecalho titulo="Análise pelo extrato" voltar="/parceiro/simular" />
         <main className="mx-auto max-w-lg px-4 py-10 text-center">
           <p className="mb-4">Faça uma simulação antes de pedir a análise.</p>
-          <Link href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</Link>
+          <LinkFluxo href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</LinkFluxo>
         </main>
       </>
     );
@@ -59,8 +59,8 @@ export default function PedirAnalise() {
           </div>
           <p className="text-sm">A mesa analisa portabilidade e refinanciamento com o extrato e o pedido avança em Pedidos.</p>
           <div className="grid gap-3">
-            <Link href="/parceiro/pedidos" className={estilosBotao("acao")}>Acompanhar pedido</Link>
-            <Link href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
+            <LinkFluxo href="/parceiro/pedidos" className={estilosBotao("acao")}>Acompanhar pedido</LinkFluxo>
+            <LinkFluxo href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</LinkFluxo>
           </div>
         </main>
       </>

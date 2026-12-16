@@ -2,7 +2,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { ComoFazer } from "@/components/como-fazer";
 import { useSearchParams } from "next/navigation";
-import { Check, FileSignature, LogOut, MessageCircle, Share, Smartphone } from "lucide-react";
+import { Calculator, Check, FileSignature, LogOut, MessageCircle, Share, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { Card } from "@/components/ui/card";
 import { Button, estilosBotao } from "@/components/ui/button";
@@ -122,6 +123,7 @@ function AreaCliente() {
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [lista, setLista] = useState<Contrato[]>();
+  const [auto, setAuto] = useState(false);
 
   // ícone na tela inicial: o manifest leva o link do próprio cliente
   useEffect(() => {
@@ -140,6 +142,7 @@ function AreaCliente() {
 
   useEffect(() => {
     if (fase === "pronto") apiCliente.contratos().then(setLista).catch(() => setLista([]));
+    if (fase === "pronto") apiCliente.autoatendimento().then((r) => setAuto(r.disponivel)).catch(() => setAuto(false));
   }, [fase]);
 
   async function confirmar(e: React.FormEvent) {
@@ -204,6 +207,13 @@ function AreaCliente() {
               <Card><p className="text-sm">Ainda não há contrato em andamento no seu nome. Se você acabou de pedir, ele aparece aqui em instantes.</p></Card>
             )}
             {lista?.map((c) => <CartaoContrato key={c.id} c={c} />)}
+            {auto && (
+              <Card className="space-y-3">
+                <p className="font-bold text-titulo">Simule e peça o seu consignado</p>
+                <p className="text-sm">Veja as ofertas para o seu benefício e faça o pedido por aqui mesmo, com o extrato do INSS e um documento com foto.</p>
+                <Link href="/cliente/simular" className={estilosBotao("acao", "w-full")}><Calculator className="h-5 w-5" /> Simular agora</Link>
+              </Card>
+            )}
             {suporte}
             <button
               type="button"

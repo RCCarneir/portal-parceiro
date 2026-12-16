@@ -78,6 +78,10 @@ const exemplo = {
         linkAssinatura: null, parceiro: null, criadoEm: "2026-03-10T10:00:00", atualizadoEm: "2026-03-28T15:20:00" },
     ];
   },
+  async autoatendimento() {
+    await espera();
+    return { disponivel: true, atendidoPor: "Scopel Odonto" };
+  },
   async sair() {
     exemploEntrou = false;
     return { ok: true };
@@ -89,6 +93,7 @@ const real: typeof exemplo = {
   entrar: (t, nascimento) => chamar("/entrar", { t, nascimento }),
   contratos: () => chamar("/contratos"),
   sair: () => chamar("/sair", {}),
+  autoatendimento: () => chamar("/autoatendimento"),
 };
 
 export const apiCliente = MODO_REAL ? real : exemplo;

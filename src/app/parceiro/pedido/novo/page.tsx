@@ -1,12 +1,12 @@
 "use client";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ComoFazer } from "@/components/como-fazer";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { EnvioDocumento } from "@/components/envio-documento";
 import { useDocumentos } from "@/lib/use-documentos";
 import { Cabecalho } from "@/components/cabecalho";
+import { LinkFluxo } from "@/lib/fluxo";
 import { Button, estilosBotao } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
@@ -121,7 +121,7 @@ function Formulario() {
     return (
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
         <p className="mb-4">Faça uma simulação antes de emitir o pedido.</p>
-        <Link href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</Link>
+        <LinkFluxo href="/parceiro/simular" className={estilosBotao("acao")}>Ir para Simular</LinkFluxo>
       </main>
     );
   }
@@ -142,13 +142,13 @@ function Formulario() {
           </Card>
         )}
         <div className="grid gap-3">
-          <Link href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</Link>
+          <LinkFluxo href={`/parceiro/pedidos`} className={estilosBotao("acao")}>Acompanhar pedido</LinkFluxo>
           {sim.analise?.portabilidade && !modoLinhas && (
-            <Link href="/parceiro/pedido/analise" className={estilosBotao("secundario")}>
+            <LinkFluxo href="/parceiro/pedido/analise" className={estilosBotao("secundario")}>
               Pedir também a portabilidade ({moeda(sim.analise.portabilidade.troco)} de troco)
-            </Link>
+            </LinkFluxo>
           )}
-          <Link href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</Link>
+          <LinkFluxo href="/parceiro/simular" className={estilosBotao("secundario")}>Nova simulação</LinkFluxo>
         </div>
       </main>
     );
@@ -301,7 +301,7 @@ function Formulario() {
       <Card className="space-y-2 bg-gelo py-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">Linhas do pedido</p>
-          <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar seleção</Link>
+          <LinkFluxo href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar seleção</LinkFluxo>
         </div>
         <ul className="divide-y divide-borda text-sm">
           {selecao.resumo.map((r) => (
@@ -322,7 +322,7 @@ function Formulario() {
           <p className="font-bold text-titulo">{moeda(oferta.valorLiberado)}</p>
           <p>{oferta.prazo}x de {moeda(oferta.parcela)}{oferta.banco ? ` · ${oferta.banco}` : ""}</p>
         </div>
-        {!confirmada && <Link href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</Link>}
+        {!confirmada && <LinkFluxo href="/parceiro/simular" className="text-sm font-semibold text-marca hover:underline">Trocar prazo</LinkFluxo>}
       </Card>
       )}
 
@@ -513,7 +513,7 @@ function ConfirmacaoDaOferta({ conf, previa, oferta }: { conf: ConfirmacaoOferta
     return (
       <div className="space-y-2">
         <p role="alert" className="rounded-xl bg-erro-suave p-3 text-sm text-erro">{conf.mensagem}</p>
-        <Link href="/parceiro/pedido/analise" className={cn(estilosBotao("secundario"), "w-full")}>Pedir análise de portabilidade e refin</Link>
+        <LinkFluxo href="/parceiro/pedido/analise" className={cn(estilosBotao("secundario"), "w-full")}>Pedir análise de portabilidade e refin</LinkFluxo>
       </div>
     );
   }

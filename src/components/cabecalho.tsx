@@ -3,10 +3,14 @@ import Link from "next/link";
 import { ChevronLeft, LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { Marca } from "./marca";
+import { useModoCliente, useRota } from "@/lib/fluxo";
 
-export function Cabecalho({ titulo, voltar }: { titulo?: string; voltar?: string }) {
+export function Cabecalho({ titulo, voltar: voltarParceiro }: { titulo?: string; voltar?: string }) {
+  const cliente = useModoCliente();
+  const rota = useRota();
+  const voltar = voltarParceiro ? rota(voltarParceiro) : undefined;
   return (
-    <header className={`sticky top-0 z-20 border-b border-borda bg-white ${voltar ? "" : "md:hidden"}`}>
+    <header className={`sticky top-0 z-20 border-b border-borda bg-white ${voltar || cliente ? "" : "md:hidden"}`}>
       <div className="mx-auto flex h-14 max-w-lg items-center md:max-w-5xl md:px-8 gap-2 px-4">
         {voltar ? (
           <>
@@ -17,7 +21,10 @@ export function Cabecalho({ titulo, voltar }: { titulo?: string; voltar?: string
           </>
         ) : (
           <>
-            <Marca />
+            {cliente ? <Marca area="Meu contrato" /> : <Marca />}
+            {cliente ? (
+              <Link href="/cliente/" className="ml-auto rounded-lg px-2 py-2 text-sm font-medium text-marca hover:bg-gelo">Meus contratos</Link>
+            ) : (
             <button
               type="button"
               onClick={() => api.sair().finally(() => { window.location.href = "/entrar/"; })}
@@ -25,6 +32,7 @@ export function Cabecalho({ titulo, voltar }: { titulo?: string; voltar?: string
             >
               <LogOut className="h-4 w-4" /> Sair
             </button>
+            )}
           </>
         )}
       </div>

@@ -10,6 +10,7 @@ import { ofertasPara, organizacoesExemplo, pedidosExemplo, usuarioExemplo } from
 import type { LinhaSelecionada, SituacaoDocumento, AlvoDocumento, DadosBancarios, DadosCliente, GrupoDocumento, Organizacao, Painel, Pedido, Simulacao, StatusDocumentos, TipoDocumento, Usuario } from "./tipos";
 import { EM_ANDAMENTO, PEDE_ACAO } from "./status";
 import { soDigitos } from "./formato";
+import { naAreaDoCliente } from "./fluxo";
 
 const espera = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 
@@ -41,6 +42,7 @@ const MENSAGENS: Record<string, string> = {
   extrato_obrigatorio: "Envie o extrato do INSS antes de pedir a análise.",
   extrato_sem_emprestimo_novo: "Com o extrato, o motor não encontrou empréstimo novo para este cliente. Fale com a mesa.",
   pedido_nao_encontrado: "Pedido não encontrado.",
+  autoatendimento_indisponivel: "A simulação por aqui ainda não está liberada para você. Fale com quem te atendeu.",
 };
 
 export class ErroPortal extends Error {
@@ -57,7 +59,7 @@ export class ErroPortal extends Error {
 async function chamar<T>(caminho: string, init?: { metodo?: string; corpo?: unknown }): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(`/api/portal${caminho}`, {
+    r = await fetch(`${naAreaDoCliente() ? "/api/cliente" : "/api/portal"}${caminho}`, {
       method: init?.metodo ?? (init?.corpo !== undefined ? "POST" : "GET"),
       credentials: "same-origin",
       headers: init?.corpo !== undefined ? { "Content-Type": "application/json" } : undefined,
@@ -76,7 +78,7 @@ async function chamar<T>(caminho: string, init?: { metodo?: string; corpo?: unkn
   const erro = new ErroPortal(r.status, codigo);
   // sessão vencida em qualquer tela: volta para o login (menos no próprio login)
   if (r.status === 401 && caminho !== "/auth/login" && typeof window !== "undefined") {
-    window.location.href = "/entrar/";
+    window.location.href = naAreaDoCliente() ? "/cliente/" : "/entrar/";
   }
   throw erro;
 }
@@ -85,7 +87,7 @@ const real = {
   entrar: (email: string, senha: string) => chamar<Usuario>("/auth/login", { corpo: { email, senha } }),
   sair: () => chamar<{ ok: boolean }>("/auth/logout", { metodo: "POST", corpo: {} }),
   eu: () => chamar<Usuario>("/me"),
-  simular: (cpf: string) => chamar<Simulacao>("/simulacoes", { corpo: { cpf: soDigitos(cpf) } }),
+  simular: (cpf: string) => chamar<Simulacao>("/simulacoes", { corpo: naAreaDoCliente() ? { autorizacao: true } : { cpf: soDigitos(cpf) } }),
   emitirPedido: (p: Parameters<typeof exemplo.emitirPedido>[0]) =>
     chamar<{ protocolo: string; faltamDocumentos: TipoDocumento[] }>("/pedidos", {
       corpo: { simulacaoId: p.simulacaoId, celular: p.celular, prazo: p.prazo, valor: p.valor, cliente: p.cliente, banco: p.banco, observacao: p.observacao,
@@ -176,7 +178,7 @@ const exemplo = {
   /** POST /api/portal/simulacoes  (consulta da margem + ofertas-novo no motor) */
   async simular(cpf: string): Promise<Simulacao> {
     await espera(900);
-    const d = soDigitos(cpf);
+    const d = soDigitos(naAreaDoCliente() ? "12345678909" : cpf);
     const margem = 180 + (Number(d.slice(-3)) % 340); // varia por CPF, só para o exemplo
     return {
       id: `SIM-${d.slice(-4)}`,

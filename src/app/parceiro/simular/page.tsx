@@ -5,6 +5,7 @@ import { ComoFazer } from "@/components/como-fazer";
 import { useRouter } from "next/navigation";
 import { Check, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { Cabecalho } from "@/components/cabecalho";
+import { useModoCliente, useRota } from "@/lib/fluxo";
 import { PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,6 +18,9 @@ import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 
 export default function Simular() {
   const router = useRouter();
+  const cliente = useModoCliente();
+  const rota = useRota();
+  const [autorizou, setAutorizou] = useState(false);
   const [cpf, setCpf] = useState("");
   const [erros, setErros] = useState<{ cpf?: string }>({});
   const [carregando, setCarregando] = useState(false);
@@ -35,7 +39,7 @@ export default function Simular() {
   async function simular(e: React.FormEvent) {
     e.preventDefault();
     const novos: typeof erros = {};
-    if (!cpfValido(cpf)) novos.cpf = "Confira o CPF.";
+    if (!cliente && !cpfValido(cpf)) novos.cpf = "Confira o CPF.";
     setErros(novos);
     if (Object.keys(novos).length) return;
     setCarregando(true);
@@ -65,7 +69,7 @@ export default function Simular() {
   function pedirAnalise() {
     if (!sim) return;
     sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
-    router.push("/parceiro/pedido/analise");
+    router.push(rota("/parceiro/pedido/analise"));
   }
 
   if (sim) {
@@ -150,11 +154,11 @@ export default function Simular() {
       sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
       if (!usaLinhas && sel) {
         const valor = modo !== "limite" && alvo > 0 ? `&valor=${sel.valorLiberado}` : "";
-        router.push(`/parceiro/pedido/novo?prazo=${sel.prazo}${valor}`);
+        router.push(rota(`/parceiro/pedido/novo?prazo=${sel.prazo}${valor}`));
         return;
       }
       sessionStorage.setItem("portal:linhas", JSON.stringify({ linhas: pedido, resumo }));
-      router.push("/parceiro/pedido/novo?linhas=1");
+      router.push(rota("/parceiro/pedido/novo?linhas=1"));
     };
 
     return (
@@ -174,7 +178,7 @@ export default function Simular() {
           {sim.ofertas.length === 0 && !sim.analise?.portabilidade ? (
             <SemEmprestimoNovo analise={sim.analise} onAnalise={() => {
               sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
-              router.push("/parceiro/pedido/analise");
+              router.push(rota("/parceiro/pedido/analise"));
             }} onAumento={an?.margemComplementar ? () => {
               const mc = an.margemComplementar!;
               const chave = bens[0]?.chave ?? "REF";
@@ -184,7 +188,7 @@ export default function Simular() {
                 resumo: [{ tipo: "AUMENTO", beneficio: chave, rotulo: bens.length ? rotuloBen(chave) : "Aumento do reajuste", valor: mc.valor,
                   detalhe: `Aumento (pré-digitação) · ${mc.prazo}x de ${moeda(mc.parcela)}` }],
               }));
-              router.push("/parceiro/pedido/novo?linhas=1");
+              router.push(rota("/parceiro/pedido/novo?linhas=1"));
             } : undefined} />
           ) : (
           <div className="grid gap-4 md:grid-cols-[1fr_320px] md:gap-6">
@@ -499,16 +503,23 @@ export default function Simular() {
       <Cabecalho titulo="Simular" />
       <main className="mx-auto max-w-lg space-y-4 px-4 py-5 md:max-w-2xl md:px-8 md:py-8">
         <div>
-          <h1 className="text-xl font-bold text-titulo">Nova simulação</h1>
-          <p className="text-sm">Consignado INSS. Informe o CPF do cliente para ver todos os prazos.</p>
+          <h1 className="text-xl font-bold text-titulo">{cliente ? "Simule o seu consignado" : "Nova simulação"}</h1>
+          <p className="text-sm">{cliente ? "Consignado INSS. Veja as ofertas para o seu benefício, com todos os prazos." : "Consignado INSS. Informe o CPF do cliente para ver todos os prazos."}</p>
         </div>
         <form onSubmit={simular} className="space-y-4" noValidate>
           <Card className="space-y-4">
-            <Campo rotulo="CPF do cliente" name="cpf" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00"
-              value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} erro={erros.cpf} />
+            {cliente ? (
+              <label className="flex gap-3 text-sm">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marca" checked={autorizou} onChange={(e) => setAutorizou(e.target.checked)} />
+                <span>Autorizo a Carrera Carneiro a consultar os dados do meu benefício no INSS para fazer esta simulação.</span>
+              </label>
+            ) : (
+              <Campo rotulo="CPF do cliente" name="cpf" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00"
+                value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} erro={erros.cpf} />
+            )}
           </Card>
           {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
-          <Button type="submit" className="w-full" carregando={carregando}>Ver prazos</Button>
+          <Button type="submit" className="w-full" carregando={carregando} disabled={cliente && !autorizou}>{cliente ? "Ver minhas ofertas" : "Ver prazos"}</Button>
         </form>
       </main>
     </>

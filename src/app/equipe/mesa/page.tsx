@@ -1,16 +1,188 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, Check, ChevronLeft, ChevronRight, ListTodo, MessageCircle, Phone, Plus, Search, ShieldAlert, Video, XCircle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Clock, FileText, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Upload, Video, X, XCircle } from "lucide-react";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, salaVideo, SETORES, STATUS_CASO, TIPOS_TAREFA, type Ficha, type Setor, type StatusCaso, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { TAMANHO_MAXIMO } from "@/lib/api";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 const mesmoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+/** "parado há": 5 h, 2 d 3 h */
+const parado = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} d ${Math.floor(h % 24)} h`);
+
+/** Topo da Mesa: uma coluna por etapa da esteira, com total e parados acima do prazo. */
+function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escolher: (et: Etapa) => void }) {
+  if (!e) return <div className="px-4 pb-2 text-sm text-texto/70">Carregando a esteira…</div>;
+  return (
+    <div className="flex items-stretch gap-1.5 overflow-x-auto px-4 pb-3">
+      {e.etapas.map((x, i) => {
+        const fim = FINAIS.includes(x.id);
+        return (
+          <div key={x.id} className="flex items-stretch gap-1.5">
+            {fim && !FINAIS.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
+            <button type="button" onClick={() => escolher(x.id)} title={x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : "Últimos 30 dias"}
+              className={cn("min-w-[96px] rounded-xl border px-2 py-1.5 text-left",
+                ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
+              <span className="block whitespace-nowrap text-[11px] font-semibold leading-tight">{x.nome}</span>
+              <span className="flex items-baseline gap-1.5">
+                <b className="text-xl leading-tight">{x.total}</b>
+                {x.atrasados > 0 && <span className={cn("whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold", ativa === x.id ? "bg-white text-erro" : "bg-erro-suave text-erro")}>{x.atrasados} {x.atrasados === 1 ? "parado" : "parados"}</span>}
+                {fim && <span className={cn("text-[10px]", ativa === x.id ? "text-white/80" : "text-texto/60")}>30 dias</span>}
+              </span>
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Fila da etapa: o mais parado primeiro (nas finais, o mais recente). */
+function FilaEtapa({ e, aberta, abrir }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void }) {
+  const [resp, setResp] = useState("");
+  const [soParados, setSoParados] = useState(false);
+  useEffect(() => { setResp(""); setSoParados(false); }, [e.etapa]);
+  const nomes = useMemo(() => [...new Set(e.fila.map((x) => x.responsavel).filter(Boolean))].sort(), [e]);
+  const lista = e.fila.filter((x) => (!resp || x.responsavel === resp) && (!soParados || x.atrasado));
+  const et = e.etapas.find((x) => x.id === e.etapa);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-titulo">{et?.nome} · {lista.length}</p>
+        {et?.prazoH ? <p className="text-[11px] text-texto/70">prazo {et.prazoH} h</p> : null}
+      </div>
+      <div className="flex gap-2">
+        <select value={resp} onChange={(ev) => setResp(ev.target.value)} className="h-9 min-w-0 flex-1 rounded-xl border border-borda bg-white px-2 text-sm">
+          <option value="">Todos os responsáveis</option>
+          {nomes.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        {!FINAIS.includes(e.etapa) && (
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-titulo">
+            <input type="checkbox" className="h-4 w-4 accent-marca" checked={soParados} onChange={(ev) => setSoParados(ev.target.checked)} /> Só parados
+          </label>
+        )}
+      </div>
+      {lista.length === 0 && <p className="text-sm text-texto/70">Nada nesta etapa.</p>}
+      {lista.slice(0, 300).map((it) => (
+        <button key={it.chave} type="button" onClick={() => abrir(it)}
+          className={cn("block w-full rounded-xl border bg-white p-3 text-left", aberta === it.cpf ? "border-marca ring-2 ring-marca/20" : it.atrasado ? "border-erro/50" : "border-borda")}>
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold leading-tight text-titulo">{it.nome || mascaraCpf(it.cpf)}</p>
+            <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}>
+              <Clock className="h-3.5 w-3.5" /> {parado(it.horas)}
+            </span>
+          </div>
+          <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
+          <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}</p>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const TIPOS_DOC: [string, string][] = [["EXTRATO", "Extrato do benefício"], ["RG", "RG"], ["CIN", "CIN"], ["CNH", "CNH"],
+  ["CARTAO_BENEFICIO", "Cartão do benefício"], ["SELFIE", "Selfie com documento"]];
+
+/** Webcam do computador (no celular o "Capturar" abre a câmera do aparelho). */
+function Webcam({ aoCapturar, fechar }: { aoCapturar: (f: File) => void; fechar: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    let fluxo: MediaStream | undefined;
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } } })
+      .then((s) => { fluxo = s; if (video.current) { video.current.srcObject = s; video.current.play(); } })
+      .catch(() => setErro("Não consegui abrir a câmera. Libere a câmera no navegador ou use Anexar arquivo."));
+    return () => fluxo?.getTracks().forEach((t) => t.stop());
+  }, []);
+  function fotografar() {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext("2d")?.drawImage(v, 0, 0);
+    c.toBlob((b) => { if (b) aoCapturar(new File([b], `captura-${Date.now()}.jpg`, { type: "image/jpeg" })); }, "image/jpeg", 0.9);
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-label="Capturar documento">
+      <div className="w-full max-w-2xl space-y-3 rounded-2xl bg-white p-4">
+        <div className="flex items-center justify-between"><CardTitle>Capturar documento</CardTitle>
+          <button type="button" aria-label="Fechar" onClick={fechar} className="rounded-lg p-1.5 hover:bg-gelo"><X className="h-5 w-5" /></button></div>
+        {erro ? <p className="text-sm text-erro">{erro}</p> : <video ref={video} playsInline muted className="aspect-video w-full rounded-xl bg-black object-contain" />}
+        <p className="text-xs text-texto/70">Documento inteiro no quadro, sem reflexo, com os dados legíveis.</p>
+        <div className="flex justify-end gap-2">
+          <Button variante="secundario" className="h-10 text-sm" onClick={fechar}>Cancelar</Button>
+          <Button className="h-10 text-sm" disabled={!!erro} onClick={fotografar}><Camera className="h-4 w-4" /> Fotografar</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Documentos do cliente: o que já está no cofre + anexar arquivo ou capturar pela câmera. */
+function DocumentosFicha({ f, recarregar }: { f: Ficha; recarregar: () => void }) {
+  const [tipo, setTipo] = useState("RG");
+  const [arquivo, setArquivo] = useState<File>();
+  const [camera, setCamera] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string }>();
+  const toque = useRef<HTMLInputElement>(null);
+  function capturar() {
+    if (window.matchMedia("(pointer: coarse)").matches) toque.current?.click();
+    else setCamera(true);
+  }
+  async function enviar() {
+    if (!arquivo) return;
+    if (arquivo.size > TAMANHO_MAXIMO) { setMsg({ ok: false, texto: "Arquivo maior que 10 MB." }); return; }
+    setEnviando(true); setMsg(undefined);
+    try {
+      const r = await apiMesa.anexar(f.cpf, tipo, [{ campo: "file_unico", arquivo }]);
+      setMsg(r.ok ? { ok: true, texto: "Documento anexado. A leitura automática roda em seguida." } : { ok: false, texto: r.mensagem || "O documento não foi aceito." });
+      if (r.ok) { setArquivo(undefined); recarregar(); }
+    } catch (e) {
+      setMsg({ ok: false, texto: e instanceof Error ? e.message : "Não foi possível anexar agora." });
+    } finally { setEnviando(false); }
+  }
+  return (
+    <Card className="space-y-3">
+      <CardTitle>Documentos</CardTitle>
+      {f.documentos.length === 0 ? <p className="text-sm text-texto/70">Nenhum documento no cofre para este CPF.</p> : (
+        <ul className="space-y-1">
+          {f.documentos.map((d, i) => (
+            <li key={i} className="flex items-center gap-2 text-sm"><FileText className="h-4 w-4 shrink-0 text-marca" />
+              <b className="text-titulo">{d.tipo}</b> · {d.status.toLowerCase()}{d.leitura ? ` · leitura ${d.leitura.toLowerCase()}` : ""}
+              <span className="ml-auto text-xs text-texto/70">{dia(d.em)} {hora(d.em)}</span></li>
+          ))}
+        </ul>
+      )}
+      <div className="grid gap-2 sm:grid-cols-[180px_1fr_1fr]">
+        <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="h-10 rounded-xl border border-borda bg-white px-2 text-sm">
+          {TIPOS_DOC.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-borda bg-white text-sm font-semibold text-marca hover:border-marca/40">
+          <Upload className="h-4 w-4" /> Anexar arquivo
+          <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) setArquivo(x); e.target.value = ""; }} />
+        </label>
+        <button type="button" onClick={capturar} className="flex h-10 items-center justify-center gap-2 rounded-xl border border-borda bg-white text-sm font-semibold text-marca hover:border-marca/40">
+          <Camera className="h-4 w-4" /> Capturar
+        </button>
+        <input ref={toque} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) setArquivo(x); e.target.value = ""; }} />
+      </div>
+      {arquivo && (
+        <div className="flex items-center gap-2 rounded-lg bg-bloco p-2.5 text-sm">
+          <FileText className="h-4 w-4 shrink-0 text-marca" /> <span className="truncate">{arquivo.name}</span>
+          <Button className="ml-auto h-9 text-sm" disabled={enviando} onClick={enviar}>{enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Enviar</Button>
+        </div>
+      )}
+      {msg && <p className={cn("text-sm", msg.ok ? "text-sucesso-texto" : "text-erro")}>{msg.texto}</p>}
+      {camera && <Webcam fechar={() => setCamera(false)} aoCapturar={(x) => { setArquivo(x); setCamera(false); }} />}
+    </Card>
+  );
+}
 
 function SeloTipo({ tipo }: { tipo: TipoTarefa }) {
   const t = TIPOS_TAREFA[tipo];
@@ -42,7 +214,7 @@ function MeuDia({ tarefas, aberta, abrir, concluir }: { tarefas: Tarefa[]; abert
                 </div>
                 <p className="mt-1 font-semibold text-titulo">{t.cliente.nome}</p>
                 <p className="text-sm">{t.titulo}</p>
-                <p className="mt-1 text-[11px] text-texto/70">{STATUS_CASO[t.statusCaso]} · {t.responsavel} · {t.origem === "MOTOR" ? "criada pelo motor" : t.origem === "PANORAMA" ? "Panorama" : "manual"}</p>
+                <p className="mt-1 text-[11px] text-texto/70">{t.responsavel} · {t.origem === "MOTOR" ? "criada pelo motor" : t.origem === "PANORAMA" ? "Panorama" : "manual"}</p>
               </button>
               {t.origem === "PANORAMA" ? (
                 <p className="mt-2 text-[11px] text-texto/70">Do Panorama: concluir lá durante a transição.</p>
@@ -125,11 +297,21 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             <p className="text-sm">CPF {mascaraCpf(f.cpf)} · nasc. {new Date(f.nascimento + "T12:00").toLocaleDateString("pt-BR")} · {f.email ?? "sem e-mail"}</p>
             <p className="text-sm">{SETORES[f.setor]} · {f.responsavel}</p>
           </div>
-          <select value={f.statusCaso} onChange={(e) => apiMesa.mudarStatus(f.cpf, e.target.value as StatusCaso).then(recarregar)}
-            className="h-10 rounded-xl border border-borda bg-white px-2 text-sm font-semibold text-titulo">
-            {Object.entries(STATUS_CASO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
         </div>
+        {f.esteira.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold uppercase tracking-wide text-titulo">Na esteira</p>
+            {f.esteira.map((it) => (
+              <div key={it.chave} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2.5 py-1.5 text-sm", it.atrasado ? "border-erro/50 bg-erro-suave/40" : "border-borda bg-white")}>
+                <span className="rounded-full bg-marca px-2 py-0.5 text-[11px] font-semibold text-white">{it.etapaNome ?? it.etapa}</span>
+                <b className="text-titulo">{[it.banco, it.tabela].filter(Boolean).join(" · ") || it.contrato}</b>
+                {it.valor ? <span>{moeda(it.valor)}</span> : null}
+                <span className="text-texto/70">{it.status}</span>
+                <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <Marca3 rotulo="Blacklist" perigo valor={marcas.blacklist} onMudar={(v) => mudarMarca("blacklist", v)} />
           <Marca3 rotulo="Biometria TSE" valor={marcas.biometriaTse} onMudar={(v) => mudarMarca("biometriaTse", v)} />
@@ -162,6 +344,8 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
           <Plus className="h-4 w-4" /> Agendar
         </Button>
       </Card>
+
+      <DocumentosFicha f={f} recarregar={recarregar} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-2">
@@ -238,7 +422,9 @@ function CaixaPreta({ f }: { f: Ficha }) {
 
 export default function Mesa() {
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
-  const [aba, setAba] = useState<"dia" | "agenda">("dia");
+  const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
+  const [esteira, setEsteira] = useState<Esteira>();
+  const [etapa, setEtapa] = useState<Etapa>();
   const [setor, setSetor] = useState<Setor | "">("");
   const [busca, setBusca] = useState("");
   const [cpf, setCpf] = useState<string>();
@@ -251,16 +437,17 @@ export default function Mesa() {
   }, [busca]);
   const carregar = () => apiMesa.tarefas().then(setTarefas);
   useEffect(() => { carregar(); }, []);
+  useEffect(() => {
+    const ler = () => apiMesa.esteira(etapa).then(setEsteira).catch(() => undefined);
+    ler();
+    const t = setInterval(ler, 120_000);
+    return () => clearInterval(t);
+  }, [etapa]);
   useEffect(() => { if (cpf) apiMesa.ficha(cpf).then(setFicha); }, [cpf]);
   const recarregarFicha = () => { if (cpf) apiMesa.ficha(cpf).then(setFicha); carregar(); };
 
   const visiveis = useMemo(() => tarefas.filter((t) => (!setor || t.setor === setor)
     && (!busca || t.cliente.nome.toLowerCase().includes(busca.toLowerCase()) || t.cliente.cpf.includes(soDigitos(busca) || "§"))), [tarefas, setor, busca]);
-  const porStatus = useMemo(() => {
-    const m = new Map<StatusCaso, number>();
-    new Map(tarefas.filter((t) => !t.feita).map((t) => [t.cliente.cpf, t.statusCaso])).forEach((s) => m.set(s, (m.get(s) ?? 0) + 1));
-    return [...m.entries()];
-  }, [tarefas]);
   const abrir = (t: Tarefa) => { setCpf(t.cliente.cpf); setAba(aba); };
 
   return (
@@ -288,23 +475,22 @@ export default function Mesa() {
             {Object.entries(SETORES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </div>
-        <div className="flex gap-2 overflow-x-auto px-4 pb-2">
-          {porStatus.map(([s, n]) => (
-            <span key={s} className="whitespace-nowrap rounded-full bg-bloco px-2.5 py-1 text-xs font-semibold text-titulo">{STATUS_CASO[s]} · {n}</span>
-          ))}
-        </div>
+        <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setAba("esteira"); }} />
+        {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}</p>}
       </header>
       <div className="grid gap-4 p-4 xl:grid-cols-[340px_minmax(0,1fr)_400px]">
         <aside className="space-y-3">
           <div className="flex rounded-xl border border-borda bg-white p-1 text-sm">
-            {([["dia", "Meu dia", ListTodo], ["agenda", "Agenda", CalendarDays]] as const).map(([v, t, I]) => (
+            {([["esteira", "Esteira", Layers], ["dia", "Meu dia", ListTodo], ["agenda", "Agenda", CalendarDays]] as const).map(([v, t, I]) => (
               <button key={v} type="button" onClick={() => setAba(v)}
                 className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-semibold", aba === v ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>
                 <I className="h-4 w-4" /> {t}
               </button>
             ))}
           </div>
-          {aba === "dia" ? (
+          {aba === "esteira" ? (
+            esteira ? <FilaEtapa e={esteira} aberta={cpf} abrir={(it) => setCpf(it.cpf)} /> : <p className="text-sm">Carregando…</p>
+          ) : aba === "dia" ? (
             <MeuDia tarefas={visiveis} aberta={cpf} abrir={abrir} concluir={(t) => apiMesa.concluir(t.id).then(carregar)} />
           ) : (
             <p className="text-sm">A agenda da semana abre ao lado. Clique numa tarefa para abrir a ficha.</p>
@@ -313,7 +499,7 @@ export default function Mesa() {
         <main className="min-w-0 space-y-4">
           {aba === "agenda" && <Agenda tarefas={visiveis} abrir={abrir} />}
           {ficha ? <FichaCliente f={ficha} recarregar={recarregarFicha} aoAgendar={carregar} />
-            : aba === "dia" && <Card><p className="text-sm">Escolha uma tarefa em &ldquo;Meu dia&rdquo; para abrir a ficha do cliente.</p></Card>}
+            : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
         <aside>{ficha && <CaixaPreta f={ficha} />}</aside>
       </div>

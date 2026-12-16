@@ -50,7 +50,7 @@ export interface Tarefa {
   quando: string;            // ISO
   responsavel: string;
   setor: Setor;
-  origem: "MOTOR" | "MANUAL";
+  origem: "MOTOR" | "MANUAL" | "PANORAMA";
   feita: boolean;
   cliente: { cpf: string; nome: string };
   statusCaso: StatusCaso;
@@ -156,6 +156,7 @@ const exemplo = {
     await espera(150); tarefasExemplo = tarefasExemplo.map((t) => (t.cliente.cpf === cpf ? { ...t, statusCaso: status } : t)); return { ok: true };
   },
   async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
+  async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
 
 async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
@@ -176,6 +177,7 @@ const real: typeof exemplo = {
   marcar: (cpf, marcas) => chamar(`/ficha/${cpf}/marcas`, marcas),
   mudarStatus: (cpf, status) => chamar(`/ficha/${cpf}/status`, { status }),
   registrar: (cpf, tipo, texto) => chamar(`/ficha/${cpf}/eventos`, { tipo, texto }),
+  busca: (q) => chamar(`/busca?q=${encodeURIComponent(q)}`),
 };
 
 export const apiMesa = MODO_REAL ? real : exemplo;

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
+import { apiComissoes } from "@/lib/comissoes";
+import Link from "next/link";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -424,6 +426,8 @@ export default function Mesa() {
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
   const [esteira, setEsteira] = useState<Esteira>();
+  const [gestao, setGestao] = useState(false);
+  useEffect(() => { apiComissoes.eu().then((x) => setGestao(x.pode_fechar)).catch(() => setGestao(false)); }, []);
   const [etapa, setEtapa] = useState<Etapa>();
   const [setor, setSetor] = useState<Setor | "">("");
   const [busca, setBusca] = useState("");
@@ -474,6 +478,10 @@ export default function Mesa() {
             <option value="">Todos os setores</option>
             {Object.entries(SETORES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
+          <nav className="ml-auto flex gap-1 text-sm">
+            <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
+            {gestao && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
+          </nav>
         </div>
         <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setAba("esteira"); }} />
         {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}</p>}

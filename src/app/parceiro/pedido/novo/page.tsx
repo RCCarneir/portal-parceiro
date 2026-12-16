@@ -37,6 +37,10 @@ function Formulario() {
   const [obs, setObs] = useState("");
   const [celular, setCelular] = useState("");
   const ultimoCep = useRef("");
+  useEffect(() => {
+    const r = sessionStorage.getItem("pedido_reversao");
+    if (r) setObs((o) => o || `[Reversão do contrato ${r}] `);
+  }, []);
   const [cepBusca, setCepBusca] = useState<{ cep: string; estado: "" | "buscando" | "ok" | "erro" }>({ cep: "", estado: "" });
   const [enviando, setEnviando] = useState(false);
   const [falha, setFalha] = useState("");

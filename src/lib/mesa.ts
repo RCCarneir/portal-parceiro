@@ -87,6 +87,15 @@ export interface Esteira {
   importadoEm?: string | null;
 }
 
+export interface Gestao {
+  etapas: { id: Etapa; nome: string }[];
+  quadro: { responsavel: string; etapas: Partial<Record<Etapa, { total: number; atrasados: number }>>; total: number; atrasados: number }[];
+  fluxo: { id: Etapa; nome: string; entraramHoje: number; entraramSemana: number; sairamHoje: number; sairamSemana: number; tempoMedioH: number | null }[];
+  maisParados: ItemEsteira[];
+  pago: { hojeQtd: number; hojeValor: number; mesQtd: number; mesValor: number };
+  importadoEm?: string | null;
+}
+
 export interface DocumentoFicha { tipo: string; status: string; leitura: string; em: string }
 
 export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
@@ -203,6 +212,30 @@ const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
       horas, atrasado: !FINAIS.includes(et) && horas > 24, origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA" } as ItemEsteira;
   }));
 
+function gestaoExemplo(): Gestao {
+  const abertos = itensExemplo.filter((x) => !FINAIS.includes(x.etapa));
+  const quadro = new Map<string, Gestao["quadro"][number]>();
+  for (const it of abertos) {
+    const q = quadro.get(it.responsavel) ?? { responsavel: it.responsavel, etapas: {}, total: 0, atrasados: 0 };
+    const c = q.etapas[it.etapa] ?? { total: 0, atrasados: 0 };
+    c.total++; c.atrasados += it.atrasado ? 1 : 0; q.etapas[it.etapa] = c; q.total++; q.atrasados += it.atrasado ? 1 : 0;
+    quadro.set(it.responsavel, q);
+  }
+  const pagos = itensExemplo.filter((x) => x.etapa === "PAGO");
+  return {
+    etapas: ETAPAS_NOMES.filter(([k]) => !FINAIS.includes(k)).map(([id, nome]) => ({ id, nome })),
+    quadro: [...quadro.values()].sort((a, b) => b.total - a.total),
+    fluxo: ETAPAS_NOMES.filter(([k]) => !FINAIS.includes(k)).map(([id, nome], i) => {
+      const l = abertos.filter((x) => x.etapa === id);
+      return { id, nome, entraramHoje: (i * 3) % 5, entraramSemana: 6 + i * 2, sairamHoje: (i * 2) % 4, sairamSemana: 5 + i,
+        tempoMedioH: l.length ? Math.round((l.reduce((s, x) => s + x.horas, 0) / l.length) * 10) / 10 : null };
+    }),
+    maisParados: [...abertos].sort((a, b) => b.horas - a.horas).slice(0, 10).map((x) => ({ ...x, etapaNome: ETAPAS_NOMES.find(([k]) => k === x.etapa)?.[1] })),
+    pago: { hojeQtd: 3, hojeValor: pagos.slice(0, 3).reduce((s, x) => s + x.valor, 0), mesQtd: pagos.length, mesValor: pagos.reduce((s, x) => s + x.valor, 0) },
+    importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
+  };
+}
+
 function esteiraExemplo(etapa?: Etapa): Esteira {
   const etapas = ETAPAS_NOMES.map(([id, nome]) => {
     const l = itensExemplo.filter((x) => x.etapa === id);
@@ -230,6 +263,7 @@ const exemplo = {
   },
   async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
   async esteira(etapa?: Etapa): Promise<Esteira> { await espera(); return esteiraExemplo(etapa); },
+  async gestao(): Promise<Gestao> { await espera(); return gestaoExemplo(); },
   async anexar(_cpf: string, _tipo: string, _arquivos: ArquivoEnvio[]): Promise<{ ok: boolean; mensagem?: string }> { await espera(600); return { ok: true }; },
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
@@ -254,14 +288,14 @@ const real: typeof exemplo = {
   registrar: (cpf, tipo, texto) => chamar(`/ficha/${cpf}/eventos`, { tipo, texto }),
   busca: (q) => chamar(`/busca?q=${encodeURIComponent(q)}`),
   esteira: (etapa) => chamar(`/esteira${etapa ? `?etapa=${etapa}` : ""}`),
+  gestao: () => chamar("/gestao"),
   anexar: async (cpf, tipo, arquivos) => chamar(`/ficha/${cpf}/documentos`, { tipo, arquivos: await Promise.all(arquivos.map(paraBase64)) }),
 };
 
 export const apiMesa = MODO_REAL ? real : exemplo;
 
-/** Sala de vídeo do atendimento (meet.jit.si; gravação no computador de quem atende). */
-/** Nome só aleatório: nenhum dado do cliente vai para o serviço de vídeo. */
+/** Sala de vídeo do atendimento (16/12): Google Meet da conta paga do time, que grava na nuvem.
+ *  meet.google.com/new cria a reunião na conta logada no navegador de quem atende; nenhum dado do cliente vai na URL. */
 export function salaVideo() {
-  const r = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((b) => b.toString(16).padStart(2, "0")).join("");
-  return `https://meet.jit.si/CC-${r}`;
+  return "https://meet.google.com/new";
 }

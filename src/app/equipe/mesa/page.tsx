@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, 
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Gestao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
@@ -16,6 +16,83 @@ const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2
 const mesmoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 /** "parado há": 5 h, 2 d 3 h */
 const parado = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} d ${Math.floor(h % 24)} h`);
+
+/** Aba Gestão (supervisor e gestor): quadro etapa x responsável, fluxo do dia e da semana, mais parados e pago. */
+function VisaoGestao({ g, abrirFila, abrirFicha }: { g?: Gestao; abrirFila: (et: Etapa, resp?: string) => void; abrirFicha: (cpf: string) => void }) {
+  if (!g) return <Card><p className="text-sm">Carregando a visão de gestão…</p></Card>;
+  const cel = "px-2 py-1.5 text-center";
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {([["Pago hoje", g.pago.hojeQtd, g.pago.hojeValor], ["Pago no mês", g.pago.mesQtd, g.pago.mesValor],
+          ["Em andamento", g.quadro.reduce((s, q) => s + q.total, 0), null], ["Parados acima do prazo", g.quadro.reduce((s, q) => s + q.atrasados, 0), null]] as const).map(([r, n, v]) => (
+          <Card key={r} className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">{r}</p>
+            <p className={cn("text-3xl font-bold", r.startsWith("Parados") && n > 0 ? "text-erro" : "text-titulo")}>{n}</p>
+            {v != null && <p className="text-sm">{moeda(v)}</p>}
+          </Card>
+        ))}
+      </div>
+      <Card className="space-y-2">
+        <CardTitle>Quem está com o quê</CardTitle>
+        <p className="text-xs text-texto/70">Total na etapa e, em vermelho, os parados acima do prazo. Clique para abrir a fila.</p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 pr-2">Responsável</th>
+              {g.etapas.map((e) => <th key={e.id} className="px-2 text-center font-semibold">{e.nome}</th>)}<th className="px-2 text-center">Total</th></tr></thead>
+            <tbody>
+              {g.quadro.map((q) => (
+                <tr key={q.responsavel} className="border-t border-borda">
+                  <td className="whitespace-nowrap py-1.5 pr-2 font-semibold text-titulo">{q.responsavel}</td>
+                  {g.etapas.map((e) => {
+                    const c = q.etapas[e.id];
+                    return (
+                      <td key={e.id} className={cel}>
+                        {c ? <button type="button" onClick={() => abrirFila(e.id, q.responsavel)} className="rounded-md px-1.5 py-0.5 hover:bg-gelo">
+                          <b className="text-titulo">{c.total}</b>{c.atrasados ? <span className="ml-1 text-xs font-bold text-erro">{c.atrasados}</span> : null}
+                        </button> : <span className="text-texto/30">·</span>}
+                      </td>
+                    );
+                  })}
+                  <td className={cel}><b>{q.total}</b>{q.atrasados ? <span className="ml-1 text-xs font-bold text-erro">{q.atrasados}</span> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card className="space-y-2">
+          <CardTitle>Fluxo por etapa</CardTitle>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-texto/70"><th className="py-1">Etapa</th><th className="text-center">Entraram hoje / 7 dias</th><th className="text-center">Saíram hoje / 7 dias</th><th className="text-right">Tempo médio</th></tr></thead>
+            <tbody>
+              {g.fluxo.map((f) => (
+                <tr key={f.id} className="border-t border-borda">
+                  <td className="py-1.5"><button type="button" onClick={() => abrirFila(f.id)} className="font-semibold text-titulo hover:underline">{f.nome}</button></td>
+                  <td className="text-center">{f.entraramHoje} / {f.entraramSemana}</td>
+                  <td className="text-center">{f.sairamHoje} / {f.sairamSemana}</td>
+                  <td className="text-right">{f.tempoMedioH != null ? parado(f.tempoMedioH) : "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        <Card className="space-y-2">
+          <CardTitle>Mais parados</CardTitle>
+          {g.maisParados.map((it) => (
+            <button key={it.chave} type="button" onClick={() => abrirFicha(it.cpf)} className="flex w-full items-center gap-2 border-t border-borda py-1.5 text-left text-sm first:border-t-0">
+              <span className="rounded-full bg-marca px-2 py-0.5 text-[11px] font-semibold text-white">{it.etapaNome ?? it.etapa}</span>
+              <b className="min-w-0 truncate text-titulo">{it.nome}</b>
+              <span className="truncate text-texto/70">{it.responsavel}</span>
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-bold text-erro"><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>
+            </button>
+          ))}
+        </Card>
+      </div>
+    </div>
+  );
+}
 
 /** Topo da Mesa: uma coluna por etapa da esteira, com total e parados acima do prazo. */
 function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escolher: (et: Etapa) => void }) {
@@ -45,10 +122,10 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
 }
 
 /** Fila da etapa: o mais parado primeiro (nas finais, o mais recente). */
-function FilaEtapa({ e, aberta, abrir }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void }) {
-  const [resp, setResp] = useState("");
+function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void; respInicial?: string }) {
+  const [resp, setResp] = useState(respInicial);
   const [soParados, setSoParados] = useState(false);
-  useEffect(() => { setResp(""); setSoParados(false); }, [e.etapa]);
+  useEffect(() => { setResp(respInicial); setSoParados(false); }, [e.etapa, respInicial]);
   const nomes = useMemo(() => [...new Set(e.fila.map((x) => x.responsavel).filter(Boolean))].sort(), [e]);
   const lista = e.fila.filter((x) => (!resp || x.responsavel === resp) && (!soParados || x.atrasado));
   const et = e.etapas.find((x) => x.id === e.etapa);
@@ -310,6 +387,10 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
                 {it.valor ? <span>{moeda(it.valor)}</span> : null}
                 <span className="text-texto/70">{it.status}</span>
                 <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>
+                {it.etapa === "REVERSAO" && (
+                  <a href={`/parceiro/simular/?cpf=${f.cpf}&reversao=${encodeURIComponent(it.contrato || it.chave)}`} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</a>
+                )}
               </div>
             ))}
           </div>
@@ -325,7 +406,7 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
           <a href={`tel:+55${tel}`} onClick={() => registrar("LIGACAO", "Ligação iniciada")}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><Phone className="h-4 w-4" /> Ligar</a>
-          <button type="button" onClick={() => { const u = salaVideo(); window.open(u, "_blank", "noopener"); registrar("VIDEO", `Sala de vídeo criada: ${u}`); }}
+          <button type="button" onClick={() => { const u = salaVideo(); window.open(u, "_blank", "noopener"); registrar("VIDEO", "Abriu sala no Google Meet (copie o link da reunião para o cliente)"); }}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><Video className="h-4 w-4" /> Vídeo</button>
         </div>
       </Card>
@@ -427,6 +508,10 @@ export default function Mesa() {
   const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
   const [esteira, setEsteira] = useState<Esteira>();
   const [gestao, setGestao] = useState(false);
+  const [visao, setVisao] = useState<"operacao" | "gestao">("operacao");
+  const [painel, setPainel] = useState<Gestao>();
+  const [respFila, setRespFila] = useState("");
+  useEffect(() => { if (visao === "gestao") apiMesa.gestao().then(setPainel).catch(() => undefined); }, [visao]);
   useEffect(() => { apiComissoes.eu().then((x) => setGestao(x.pode_fechar)).catch(() => setGestao(false)); }, []);
   const [etapa, setEtapa] = useState<Etapa>();
   const [setor, setSetor] = useState<Setor | "">("");
@@ -479,13 +564,23 @@ export default function Mesa() {
             {Object.entries(SETORES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <nav className="ml-auto flex gap-1 text-sm">
+            {gestao && (
+              <button type="button" onClick={() => setVisao(visao === "gestao" ? "operacao" : "gestao")}
+                className={cn("whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "gestao" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>Gestão</button>
+            )}
             <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
             {gestao && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
           </nav>
         </div>
-        <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setAba("esteira"); }} />
+        <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setRespFila(""); setAba("esteira"); setVisao("operacao"); }} />
         {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}</p>}
       </header>
+      {visao === "gestao" ? (
+        <div className="p-4">
+          <VisaoGestao g={painel} abrirFila={(et, r) => { setEtapa(et); setRespFila(r ?? ""); setAba("esteira"); setVisao("operacao"); }}
+            abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} />
+        </div>
+      ) : (
       <div className="grid gap-4 p-4 xl:grid-cols-[340px_minmax(0,1fr)_400px]">
         <aside className="space-y-3">
           <div className="flex rounded-xl border border-borda bg-white p-1 text-sm">
@@ -497,7 +592,7 @@ export default function Mesa() {
             ))}
           </div>
           {aba === "esteira" ? (
-            esteira ? <FilaEtapa e={esteira} aberta={cpf} abrir={(it) => setCpf(it.cpf)} /> : <p className="text-sm">Carregando…</p>
+            esteira ? <FilaEtapa e={esteira} aberta={cpf} abrir={(it) => setCpf(it.cpf)} respInicial={respFila} /> : <p className="text-sm">Carregando…</p>
           ) : aba === "dia" ? (
             <MeuDia tarefas={visiveis} aberta={cpf} abrir={abrir} concluir={(t) => apiMesa.concluir(t.id).then(carregar)} />
           ) : (
@@ -511,6 +606,7 @@ export default function Mesa() {
         </main>
         <aside>{ficha && <CaixaPreta f={ficha} />}</aside>
       </div>
+      )}
     </div>
   );
 }

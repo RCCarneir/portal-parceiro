@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PassosDepoisDoPedido } from "@/components/passos-depois";
 import { ComoFazer } from "@/components/como-fazer";
 import { useRouter } from "next/navigation";
@@ -33,6 +33,14 @@ export default function Simular() {
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(new Set());
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(new Set());
   const [comAumento, setComAumento] = useState(false);
+  // Mesa (16/12): "Novo pedido (reversão)" abre aqui com ?cpf=...&reversao=<contrato>; o pedido leva a marca na observação
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const c = q.get("cpf");
+    if (c && !cliente) setCpf(mascaraCpf(c));
+    const r = q.get("reversao");
+    if (r) sessionStorage.setItem("pedido_reversao", r.slice(0, 60)); else sessionStorage.removeItem("pedido_reversao");
+  }, [cliente]);
   const alvo = lerValor(alvoTxt);
   const linhas = (sim?.ofertas ?? []).map((o) => ajustarOferta(o, modo, alvo));
 

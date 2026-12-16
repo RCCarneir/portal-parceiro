@@ -88,11 +88,15 @@ function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolea
   );
 }
 
+const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-orange-500 text-white"];
+const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
+
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
+  const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO");
   return (
     <button type="button" onClick={abrir}
-      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
+      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
       <div className="flex items-start justify-between gap-2">
         <p className="line-clamp-1 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
@@ -101,6 +105,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+        {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
         {c.semRespostaMin !== null && (
           <span className={cn("inline-flex items-center gap-0.5 font-bold", atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3 w-3" />{tempo(c.semRespostaMin)}</span>)}
@@ -229,7 +234,7 @@ export default function Vendas() {
   const setBack = (v: boolean) => { setBackEstado(v); try { localStorage.setItem("vendas:visao", v ? "back" : "vendas"); } catch { /* sem armazenamento */ } };
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
   const carregar = useCallback(() => apiVendas.kanban(dias).then((r) => { setK(r); setFalha(""); }).catch((e) => setFalha(e.message)), [dias]);
-  useEffect(() => { carregar(); const t = setInterval(carregar, 60_000); return () => clearInterval(t); }, [carregar]);
+  useEffect(() => { carregar(); const t = setInterval(carregar, 30_000); return () => clearInterval(t); }, [carregar]);
   const [eu, setEu] = useState("");
   useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); }, []);
   const filtrados = useMemo(() => {

@@ -29,7 +29,7 @@ export interface ItemVenda {
 export interface FilaVendas { itens: ItemVenda[]; minutos: number; agora?: string }
 
 /** Kanban (16/12): tudo o que passa pelo atendimento, WhatsApp da Lansip e LP/follow. */
-export type ColunaKanban = "ENTROU" | "QUALIFICANDO" | "NEGOCIACAO" | "EXTRATO" | "DOCUMENTOS" | "PEDIDO" | "ANDAMENTO";
+export type ColunaKanban = "ENTROU" | "QUALIFICANDO" | "EXTRATO" | "DOCUMENTOS" | "PEDIDO" | "ANDAMENTO";
 /** Contrato do cliente que está na esteira (Panorama/Mesa): o mais urgente, se houver mais de um. */
 export interface ContratoAndamento {
   etapa: string; fase: string; status: string; banco: string; tabela: string; valor: number; contrato: string;
@@ -60,6 +60,8 @@ export interface CardKanban {
   captura: string | null;
   produto: string;
   contrato?: ContratoAndamento | null;
+  calor?: number;            // 0 frio (só entrou), 1 morno (respondeu ou deu o CPF), 2 quente (simulou ou viu oferta)
+  calorRotulo?: string;
 }
 export interface Kanban {
   colunas: { id: ColunaKanban; nome: string }[];
@@ -88,7 +90,7 @@ const ex: ItemVenda[] = [
 ];
 
 const COLS: Kanban["colunas"] = [{ id: "ENTROU", nome: "Entrou" }, { id: "QUALIFICANDO", nome: "Qualificando" },
-  { id: "NEGOCIACAO", nome: "Negociação" }, { id: "EXTRATO", nome: "Extrato solicitado" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" },
+  { id: "EXTRATO", nome: "Extrato solicitado" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" },
   { id: "ANDAMENTO", nome: "Contrato em andamento" }];
 const base: Pick<CardKanban, "ticket" | "ticketStatus" | "atendenteId" | "posse" | "manuais" | "ultimaDirecao" | "semRespostaMin" | "oportunidadeId" | "naEsteira" | "captura" | "produto" | "cpf"> = {
   ticket: null, ticketStatus: "", atendenteId: null, posse: "", manuais: [], ultimaDirecao: "OUT", semRespostaMin: null,
@@ -96,11 +98,11 @@ const base: Pick<CardKanban, "ticket" | "ticketStatus" | "atendenteId" | "posse"
 let exKanban: CardKanban[] = [
   { ...base, chave: "2799990001", telefone: "2799990001", nome: "José da Silva", cpf: "39053344705", canal: "LP_6805", ticket: "119119", ticketStatus: "pending",
     posse: "HUMANO", responsavel: "Time (sem nome)", posseTipo: "TIME", coluna: "QUALIFICANDO", etiquetas: ["INSS", "Pediu humano"], ultima: "Quero falar com alguém sobre o empréstimo",
-    ultimaEm: ha(144), ultimaDirecao: "IN", semRespostaMin: 144, captura: "DESVIADO_HUMANO" },
-  { ...base, chave: "2799990002", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "NEGOCIACAO",
+    ultimaEm: ha(144), ultimaDirecao: "IN", semRespostaMin: 144, captura: "DESVIADO_HUMANO", calor: 1, calorRotulo: "Morno" },
+  { ...base, chave: "2799990002", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "QUALIFICANDO", calor: 2, calorRotulo: "Quente",
     etiquetas: ["INSS"], ultima: "quanto consigo?", ultimaEm: ha(52), ultimaDirecao: "IN", semRespostaMin: 52, captura: "AGUARDANDO_CPF" },
   { ...base, chave: "2788887777", telefone: "27988887777", nome: "Antônio Pereira", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
-    etiquetas: ["INSS", "Follow 24h", "Atuação (robô)"], ultima: "", ultimaEm: ha(300), oportunidadeId: 51 },
+    etiquetas: ["INSS", "Follow 24h", "Atuação (robô)"], ultima: "", ultimaEm: ha(300), oportunidadeId: 51, calor: 0, calorRotulo: "Frio" },
   { ...base, chave: "2799990010", telefone: "2799990010", nome: "", canal: "RECEPTIVO_6597", ticket: "119201", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: [], ultima: "oi, vi o anúncio", ultimaEm: ha(12), ultimaDirecao: "IN", semRespostaMin: 12, produto: "" },
   { ...base, chave: "2799990004", telefone: "2799990004", nome: "Luiz Fernando", canal: "HUMANO_2686", ticket: "119300", atendenteId: "7", responsavel: "LLM", posseTipo: "LLM",

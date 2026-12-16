@@ -476,12 +476,12 @@ export default function Simular() {
                     return (
                       <li key={t as string} className="flex gap-3">
                         <I className="mt-0.5 h-5 w-5 shrink-0 text-marca" />
-                        <span><span className="block font-medium text-titulo">{t as string}</span>{d as string}</span>
+                        <span className="min-w-0 flex-1"><span className="block font-medium text-titulo">{t as string}</span>{d as string}
+                          {t === "Extrato do benefício" && <ComoFazer tema="extrato" className="mt-1.5" />}</span>
                       </li>
                     );
                   })}
                 </ul>
-                <ComoFazer tema="extrato" />
               </Card>
               <Card>
                 <PassosDepoisDoPedido />

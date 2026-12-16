@@ -93,7 +93,7 @@ const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
-  const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO");
+  const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
       className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
@@ -225,6 +225,7 @@ export default function Vendas() {
   const [busca, setBusca] = useState("");
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
+  const [verCampanha, setVerCampanha] = useState(false);
   // visão do back office: só Pedido e Contrato em andamento, contrato atrasado primeiro. Fica lembrada no navegador.
   const [back, setBackEstado] = useState(false);
   useEffect(() => {
@@ -233,7 +234,15 @@ export default function Vendas() {
   }, []);
   const setBack = (v: boolean) => { setBackEstado(v); try { localStorage.setItem("vendas:visao", v ? "back" : "vendas"); } catch { /* sem armazenamento */ } };
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
-  const carregar = useCallback(() => apiVendas.kanban(dias).then((r) => { setK(r); setFalha(""); }).catch((e) => setFalha(e.message)), [dias]);
+  const [atualizadoEm, setAtualizadoEm] = useState<Date>();
+  const [falhasSeguidas, setFalhasSeguidas] = useState(0);
+  // "Failed to fetch" = a chamada nem chegou ao motor (rede, reinício do motor ou sessão do acesso vencida). Mantém o quadro e tenta de novo.
+  const carregar = useCallback(() => apiVendas.kanban(dias)
+    .then((r) => { setK(r); setFalha(""); setFalhasSeguidas(0); setAtualizadoEm(new Date()); })
+    .catch((e: Error) => {
+      setFalhasSeguidas((n) => n + 1);
+      setFalha(e instanceof TypeError || /fetch/i.test(e.message) ? "rede" : e.message);
+    }), [dias]);
   useEffect(() => { carregar(); const t = setInterval(carregar, 30_000); return () => clearInterval(t); }, [carregar]);
   const [eu, setEu] = useState("");
   useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); }, []);
@@ -241,11 +250,12 @@ export default function Vendas() {
     const q = busca.trim().toLowerCase(); const qd = soDigitos(busca).replace(/^55(?=\d{10,11}$)/, "");
     const qk = qd.length === 11 ? qd.slice(0, 2) + qd.slice(3) : qd;   // celular digitado com o nono dígito
     return (k?.itens ?? []).filter((c) =>
-      (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
+      (verCampanha ? c.campanha : !c.campanha)
+      && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha]);
   const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
   const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
   const COLS_BACK = ["PEDIDO", "ANDAMENTO"];
@@ -267,12 +277,14 @@ export default function Vendas() {
           <button type="button" onClick={() => setBack(false)} className={chip(!back)}>Vendas</button>
           <button type="button" onClick={() => setBack(true)} className={chip(back)}>Back office</button>
         </div>
-        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {k?.itens.length ?? 0}</button>
+        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha).length}</button>
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
           <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
         {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
+        <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
+          className={chip(verCampanha)}>Foram para campanha · {(k?.itens ?? []).filter((c) => c.campanha).length}</button>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, ticket ou CPF" className="h-9 w-52 rounded-xl border border-borda px-2 text-sm" />
           <select value={canal} onChange={(e) => setCanal(e.target.value)} className="h-9 rounded-xl border border-borda bg-white px-2 text-sm">
@@ -286,7 +298,15 @@ export default function Vendas() {
         </div>
       </div>
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
-      {falha && <p className="px-4 pt-2 text-sm text-erro">{falha}</p>}
+      {falha && (
+        <p className="px-4 pt-2 text-sm text-erro">
+          {falha === "rede"
+            ? (falhasSeguidas >= 3
+              ? "O quadro não atualiza há alguns minutos. Recarregue a página (o acesso pode ter pedido login de novo)."
+              : `Não atualizou agora${atualizadoEm ? `; mostrando o quadro de ${atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}. Tento de novo em 30 s.`)
+            : falha}
+          {" "}<button type="button" onClick={() => window.location.reload()} className="font-semibold underline">Recarregar</button>
+        </p>)}
       <div className="flex gap-4 p-4">
         <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto pb-2">
           {!k && !falha && <p className="text-sm">Carregando…</p>}

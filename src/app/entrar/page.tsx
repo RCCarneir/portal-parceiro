@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
@@ -44,8 +45,14 @@ export default function Entrar() {
           <Campo rotulo="Senha" name="senha" type="password" autoComplete="current-password" required
             value={senha} onChange={(e) => setSenha(e.target.value)} erro={erro || undefined} />
           <Button type="submit" className="w-full" carregando={carregando}>Entrar</Button>
-          <a href="#" className="block text-center text-sm font-medium text-marca hover:underline">Esqueci minha senha</a>
+          <details className="text-center text-sm">
+            <summary className="cursor-pointer font-medium text-marca hover:underline">Esqueci minha senha</summary>
+            <p className="mt-2 text-texto/90">Peça um link de nova senha ao gestor da sua empresa ou ao time Carrera Carneiro.</p>
+          </details>
         </form>
+        <Link href="/cadastro/" className="mt-4 flex h-12 items-center justify-center rounded-xl border border-borda bg-white font-bold text-marca hover:bg-gelo">
+          Quero ser parceiro
+        </Link>
         <p className="mt-6 pb-8 text-center text-xs text-texto/80">
           Acesso exclusivo para parceiros cadastrados. Dúvidas? Fale com o time Carrera Carneiro.
         </p>

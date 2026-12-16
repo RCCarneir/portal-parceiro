@@ -51,3 +51,23 @@ export function totaisDasLinhas(linhas?: { tipo: string; valor?: number; troco?:
   const aumento = ls.reduce((t, l) => t + (l.tipo === "AUMENTO" ? l.valor ?? 0 : 0), 0);
   return { hoje: Math.round(hoje * 100) / 100, aumento: Math.round(aumento * 100) / 100, qtd: ls.length };
 }
+
+export function mascaraCnpj(s: string) {
+  const d = soDigitos(s).slice(0, 14);
+  return d
+    .replace(/^(\d{2})(\d)/, "$1.$2")
+    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+    .replace(/\.(\d{3})(\d)/, ".$1/$2")
+    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+}
+
+export function cnpjValido(cnpj: string) {
+  const d = soDigitos(cnpj);
+  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
+  const dv = (n: number) => {
+    const pesos = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const s = pesos.reduce((a, p, i) => a + Number(d[i]) * p, 0);
+    return s % 11 < 2 ? 0 : 11 - (s % 11);
+  };
+  return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
+}

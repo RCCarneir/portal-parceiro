@@ -29,7 +29,12 @@ export interface ItemVenda {
 export interface FilaVendas { itens: ItemVenda[]; minutos: number; agora?: string }
 
 /** Kanban (16/12): tudo o que passa pelo atendimento, WhatsApp da Lansip e LP/follow. */
-export type ColunaKanban = "ENTROU" | "QUALIFICANDO" | "EXTRATO" | "DOCUMENTOS" | "PEDIDO";
+export type ColunaKanban = "ENTROU" | "QUALIFICANDO" | "EXTRATO" | "DOCUMENTOS" | "PEDIDO" | "ANDAMENTO";
+/** Contrato do cliente que está na esteira (Panorama/Mesa): o mais urgente, se houver mais de um. */
+export interface ContratoAndamento {
+  etapa: string; fase: string; status: string; banco: string; tabela: string; valor: number; contrato: string;
+  responsavel: string; horas: number; atrasado: boolean; prazoH: number; desde: string | null; outros: number;
+}
 export type PosseTipo = "TIME" | "LLM" | "CHATFLOW" | "SEM";
 export interface CardKanban {
   chave: string;              // telefone (chave da Lansip) ou "op<id>" para LP sem telefone
@@ -54,6 +59,7 @@ export interface CardKanban {
   naEsteira: string | null;
   captura: string | null;
   produto: string;
+  contrato?: ContratoAndamento | null;
 }
 export interface Kanban {
   colunas: { id: ColunaKanban; nome: string }[];
@@ -82,7 +88,8 @@ const ex: ItemVenda[] = [
 ];
 
 const COLS: Kanban["colunas"] = [{ id: "ENTROU", nome: "Entrou" }, { id: "QUALIFICANDO", nome: "Qualificando" },
-  { id: "EXTRATO", nome: "Extrato solicitado" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" }];
+  { id: "EXTRATO", nome: "Extrato solicitado" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" },
+  { id: "ANDAMENTO", nome: "Contrato em andamento" }];
 const base: Pick<CardKanban, "ticket" | "ticketStatus" | "atendenteId" | "posse" | "manuais" | "ultimaDirecao" | "semRespostaMin" | "oportunidadeId" | "naEsteira" | "captura" | "produto" | "cpf"> = {
   ticket: null, ticketStatus: "", atendenteId: null, posse: "", manuais: [], ultimaDirecao: "OUT", semRespostaMin: null,
   oportunidadeId: null, naEsteira: null, captura: null, produto: "INSS", cpf: "" };
@@ -100,9 +107,15 @@ let exKanban: CardKanban[] = [
     coluna: "EXTRATO", etiquetas: ["INSS", "Pedimos extrato", "Follow D0"], ultima: "vou mandar amanhã cedo", ultimaEm: ha(31), ultimaDirecao: "IN", semRespostaMin: 31, oportunidadeId: 50 },
   { ...base, chave: "2799990003", telefone: "2799990003", nome: "Ana Paula Rocha", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119200", atendenteId: "9",
     responsavel: "Atendente 9", posseTipo: "TIME", coluna: "DOCUMENTOS", etiquetas: ["INSS", "Follow 48h"], manuais: ["Quente"], ultima: "Certo! Agora só falta a foto do documento.", ultimaEm: ha(80) },
-  { ...base, chave: "2799990006", telefone: "2799990006", nome: "Raquel Souza Lima", cpf: "11144477735", canal: "RECEPTIVO_6597", ticket: "119050", atendenteId: "11",
-    responsavel: "Atendente 11", posseTipo: "TIME", coluna: "PEDIDO", etiquetas: ["INSS", "Esteira: Assinatura"], naEsteira: "Assinatura", ultima: "Mandei o extrato ontem, e agora?",
-    ultimaEm: ha(312), ultimaDirecao: "IN", semRespostaMin: 312 },
+  { ...base, chave: "2799990006", telefone: "2799990006", nome: "Raquel Souza Lima", cpf: "11144477735", canal: "LP_6805", ticket: "119050", atendenteId: "11",
+    responsavel: "Atendente 11", posseTipo: "TIME", coluna: "ANDAMENTO", etiquetas: ["INSS", "Contrato atrasado"], naEsteira: "Averbação", ultima: "E o meu dinheiro, quando cai?",
+    ultimaEm: ha(89), ultimaDirecao: "IN", semRespostaMin: 89,
+    contrato: { etapa: "AVERBACAO", fase: "Averbação", status: "AGUARDANDO AVERBAÇÃO DA PORTABILIDADE DIGITAL", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE > Tx 1,85 > DIGITAL",
+      valor: 12377.02, contrato: "", responsavel: "Milene", horas: 174, atrasado: true, prazoH: 24, desde: ha(174 * 60), outros: 0 } },
+  { ...base, chave: "2799990011", telefone: "2799990011", nome: "Sebastião Moreira", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119060",
+    responsavel: "LLM", posseTipo: "LLM", coluna: "ANDAMENTO", etiquetas: ["INSS"], naEsteira: "Assinatura", ultima: "Recebi o link, é seguro?", ultimaEm: ha(20),
+    contrato: { etapa: "ASSINATURA", fase: "Assinatura", status: "AGUARDANDO ASSINATURA", banco: "FACTA", tabela: "NOVO 84", valor: 5400, contrato: "", responsavel: "Maiara",
+      horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
   { ...base, chave: "2799990008", telefone: "2799990008", nome: "Carlos", canal: "CAMP_6622", ticket: "119310", responsavel: "Chatflow", posseTipo: "CHATFLOW", coluna: "ENTROU",
     etiquetas: ["CLT"], produto: "CLT", ultima: "Escolha uma opção: 1 - INSS 2 - CLT", ultimaEm: ha(8) },
 ];

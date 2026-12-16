@@ -5,9 +5,9 @@ import { api } from "@/lib/api";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiVendas, type CardKanban, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { apiVendas, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
-import { cpfValido, mascaraCpf, soDigitos } from "@/lib/formato";
+import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 const hora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -69,6 +69,25 @@ const POSSE: Record<PosseTipo, { rotulo: string; borda: string; selo: string }> 
   SEM: { rotulo: "Sem responsável", borda: "border-l-alerta-texto", selo: "bg-destaque-suave text-alerta-texto" },
 };
 
+const parado = (h: number) => (h < 24 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d ${Math.round(h % 24)} h`);
+
+/** Fase da esteira do contrato em andamento, com o atraso pelo prazo da etapa (o mesmo da Mesa). */
+function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolean }) {
+  return (
+    <div className={cn("rounded-lg border px-2 py-1.5", x.atrasado ? "border-erro/40 bg-erro-suave" : "border-borda bg-gelo")}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="rounded-full bg-marca px-2 py-0.5 text-[11px] font-semibold text-white">{x.fase}</span>
+        <span className={cn("inline-flex items-center gap-0.5 text-[11px] font-bold", x.atrasado ? "text-erro" : "text-titulo")}>
+          <Clock className="h-3 w-3" />{parado(x.horas)}{x.atrasado ? " · atrasado" : ""}</span>
+      </div>
+      <p className={cn("mt-1 text-[11px] uppercase text-texto/80", compacto && "line-clamp-2")}>{x.status}</p>
+      {!compacto && (
+        <p className="mt-1 text-xs text-titulo">{[x.banco, x.tabela].filter(Boolean).join(" · ")}{x.valor ? ` · ${moeda(x.valor)}` : ""}
+          {x.responsavel ? ` · back office: ${x.responsavel}` : ""} · prazo da etapa {x.prazoH} h{x.outros ? ` · +${x.outros} contrato(s)` : ""}</p>)}
+    </div>
+  );
+}
+
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   return (
@@ -79,6 +98,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
       </div>
       <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}</p>
+      {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
@@ -116,7 +136,12 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
           <span className={cn("rounded-full px-2 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{POSSE[c.posseTipo].rotulo}{c.atendenteId ? ` · atendente ${c.atendenteId} na Lansip` : ""}</span>
           {c.etiquetas.map((t) => <span key={t} className="rounded-full bg-bloco px-2 py-0.5 text-titulo">{t}</span>)}
         </div>
-        {c.naEsteira && <p className="rounded-lg bg-gelo p-2 text-sm"><b className="text-marca">Já tem contrato na esteira ({c.naEsteira}).</b> Combine com o back office antes de ofertar.</p>}
+        {c.contrato && (
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-titulo">Contrato em andamento</p>
+            <FaseContrato x={c.contrato} />
+            <p className="text-xs text-texto/70">Responda pela fase do contrato. {c.contrato.atrasado ? "Está acima do prazo da etapa: vale cobrar o banco antes de responder." : "Ainda dentro do prazo da etapa."}</p>
+          </div>)}
         <div className="space-y-1">
           <p className="text-sm font-semibold text-titulo">Responsável</p>
           <div className="flex flex-wrap gap-2">

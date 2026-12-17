@@ -1,0 +1,89 @@
+/**
+ * Página do Funil (17/12) — só gestão, só leitura. Acompanha o robô (aquecimento) e a operação com o que o motor
+ * já grava: os mesmos cards do quadro de Vendas, os eventos da régua e a esteira da Mesa. Sem custo de mídia.
+ */
+import { MODO_REAL } from "./api";
+
+export type Periodo = 1 | 7 | 30;
+export interface EtapaResumo { id: string; nome: string; total: number; pctAnterior: number | null }
+export interface ColunaAgora { id: string; nome: string; total: number; robo: number; time: number; ate24: number; d1a2: number; d3a7: number; mais7: number }
+export interface Parado {
+  chave: string; nome: string; telefone: string; cpf: string; canal: string; paradoH: number; toques: number;
+  ultimoToque: string | null; ultimoToqueEm: string | null; desdeEtapa: string | null; responsavel: string; posseTipo: string; campanha: boolean;
+}
+export interface EtapaPendente { pendentes: number; toques: Record<"0" | "1" | "2" | "3+", number>; parados: Parado[] }
+export interface Regua { nome: string; disparos: number; hoje: number; responderam24h: number; aguardando: number; pct: number | null }
+export interface Origem { canal: string; tipo: string; movimento: number; novos: number; responderam: number; extrato: number; pedido: number }
+export interface Funil {
+  periodo: { dias: Periodo; inicio: string; agora: string };
+  novos: number;
+  resumo: EtapaResumo[];
+  pagos: { qtd: number; valor: number };
+  agora: { colunas: ColunaAgora[]; faixas: { id: "ate24" | "d1a2" | "d3a7" | "mais7"; nome: string }[]; campanha: number };
+  extrato: EtapaPendente;
+  documentos: EtapaPendente;
+  tempoAteMandar: { pedidosNoPeriodo: number; mandaram: number; pct: number | null; mediaH: number | null; medianaH: number | null; amostra: number };
+  roboTime: { pedidos: number; pedidosRobo: number; pedidosTime: number; comTimePorEtapa: { id: string; nome: string; total: number }[];
+    esperandoTime: { motivo: string; total: number }[] };
+  origem: Origem[];
+  reguas: Regua[];
+}
+
+const ha = (h: number) => new Date(Date.now() - h * 3600e3).toISOString().slice(0, 19);
+const fator = (d: Periodo) => (d === 1 ? 0.15 : d === 7 ? 1 : 3.6);
+function exemploDe(dias: Periodo): Funil {
+  const f = fator(dias), n = (v: number) => Math.max(0, Math.round(v * f));
+  const tot = [n(412), n(268), n(141), n(96), n(58), n(31), n(22)];
+  const nomes = ["Com movimento", "Responderam", "Simularam ou viram oferta", "Extrato pedido", "Mandaram extrato ou documento", "Viraram pedido", "Contrato em andamento"];
+  const ids = ["MOVIMENTO", "RESPONDEU", "SIMULOU", "EXTRATO", "DOCUMENTOS", "PEDIDO", "ANDAMENTO"];
+  const parados = (base: number): Parado[] => [
+    { chave: "2799990004", nome: "Luiz Fernando", telefone: "2799990004", cpf: "", canal: "LP_6805", paradoH: base + 52, toques: 3, ultimoToque: "Follow 48h", ultimoToqueEm: ha(6), desdeEtapa: ha(base + 70), responsavel: "LLM", posseTipo: "LLM", campanha: false },
+    { chave: "2799990003", nome: "Ana Paula Rocha", telefone: "2799990003", cpf: "52998224725", canal: "RECEPTIVO_6597", paradoH: base + 26, toques: 2, ultimoToque: "Follow 24h", ultimoToqueEm: ha(10), desdeEtapa: ha(base + 30), responsavel: "", posseTipo: "SEM", campanha: false },
+    { chave: "2799990012", nome: "Rute", telefone: "2799990012", cpf: "", canal: "CAMP_6500", paradoH: base + 4, toques: 1, ultimoToque: "Pedimos extrato", ultimoToqueEm: ha(base + 4), desdeEtapa: ha(base + 4), responsavel: "Milene", posseTipo: "TIME", campanha: false },
+  ];
+  const col = (id: string, nome: string, t: number, time: number): ColunaAgora => ({ id, nome, total: t, robo: t - time, time,
+    ate24: Math.round(t * 0.4), d1a2: Math.round(t * 0.3), d3a7: Math.round(t * 0.2), mais7: t - Math.round(t * 0.4) - Math.round(t * 0.3) - Math.round(t * 0.2) });
+  return {
+    periodo: { dias, inicio: ha(dias * 24), agora: ha(0) }, novos: n(180),
+    resumo: tot.map((t, i) => ({ id: ids[i], nome: nomes[i], total: t, pctAnterior: i ? Math.round((1000 * t) / Math.max(1, tot[i - 1])) / 10 : null })),
+    pagos: { qtd: n(14), valor: n(14) * 7350 },
+    agora: { colunas: [col("ENTROU", "Entrou", n(120), 0), col("QUALIFICANDO", "Qualificando", n(84), 0), col("NEGOCIACAO", "Negociação", n(12), n(12)),
+      col("EXTRATO", "Extrato solicitado", n(38), n(4)), col("DOCUMENTOS", "Documentos", n(27), n(6)), col("PEDIDO", "Pedido", n(9), n(5)),
+      col("ANDAMENTO", "Contrato em andamento", n(22), n(8))],
+      faixas: [{ id: "ate24", nome: "Até 24 h" }, { id: "d1a2", nome: "1 a 2 dias" }, { id: "d3a7", nome: "3 a 7 dias" }, { id: "mais7", nome: "Mais de 7 dias" }], campanha: n(64) },
+    extrato: { pendentes: n(38), toques: { "0": n(6), "1": n(14), "2": n(10), "3+": n(8) }, parados: parados(20) },
+    documentos: { pendentes: n(27), toques: { "0": n(9), "1": n(8), "2": n(6), "3+": n(4) }, parados: parados(8) },
+    tempoAteMandar: { pedidosNoPeriodo: n(96), mandaram: n(58), pct: 60.4, mediaH: 19.5, medianaH: 11, amostra: n(58) },
+    roboTime: { pedidos: n(31), pedidosRobo: n(19), pedidosTime: n(12),
+      comTimePorEtapa: [{ id: "NEGOCIACAO", nome: "Negociação", total: n(12) }, { id: "EXTRATO", nome: "Extrato solicitado", total: n(4) }, { id: "DOCUMENTOS", nome: "Documentos", total: n(6) }, { id: "PEDIDO", nome: "Pedido", total: n(5) }],
+      esperandoTime: [{ motivo: "Quente e parado", total: n(9) }, { motivo: "Pediu humano", total: n(5) }, { motivo: "Objeção", total: n(3) }] },
+    origem: [
+      { canal: "LP_6805", tipo: "LP", movimento: n(190), novos: n(90), responderam: n(120), extrato: n(50), pedido: n(17) },
+      { canal: "CAMP_6500", tipo: "Campanha", movimento: n(130), novos: n(60), responderam: n(80), extrato: n(28), pedido: n(9) },
+      { canal: "CAMP_6622", tipo: "Campanha", movimento: n(62), novos: n(25), responderam: n(45), extrato: n(12), pedido: n(3) },
+      { canal: "RECEPTIVO_6597", tipo: "WhatsApp", movimento: n(30), novos: n(5), responderam: n(23), extrato: n(6), pedido: n(2) },
+    ],
+    reguas: [
+      { nome: "Follow D0", disparos: n(160), hoje: n(25), responderam24h: n(52), aguardando: n(20), pct: 37.1 },
+      { nome: "Follow 24h", disparos: n(110), hoje: n(16), responderam24h: n(22), aguardando: n(12), pct: 22.4 },
+      { nome: "Follow 48h", disparos: n(80), hoje: n(11), responderam24h: n(9), aguardando: n(8), pct: 12.5 },
+      { nome: "Follow pedido", disparos: n(25), hoje: n(4), responderam24h: n(8), aguardando: n(3), pct: 36.4 },
+      { nome: "Pedimos extrato", disparos: n(96), hoje: n(14), responderam24h: n(40), aguardando: n(10), pct: 46.5 },
+    ],
+  };
+}
+
+const exemplo = {
+  async funil(dias: Periodo): Promise<Funil> { await new Promise((r) => setTimeout(r, 300)); return exemploDe(dias); },
+};
+
+const real: typeof exemplo = {
+  async funil(dias) {
+    const r = await fetch(`/api/portal/mesa/funil?dias=${dias}`, { credentials: "same-origin", cache: "no-store" });
+    if (r.status === 403) throw new Error("Esta página é só para a gestão.");
+    if (!r.ok) throw new Error("Não foi possível carregar agora.");
+    return (await r.json()) as Funil;
+  },
+};
+
+export const apiFunil = MODO_REAL ? real : exemplo;

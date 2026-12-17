@@ -618,6 +618,7 @@ export default function Mesa() {
                 className={cn("whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "gestao" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>Gestão</button>
             )}
             <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>
+            {gestao && <Link href="/equipe/funil" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Funil</Link>}
             <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
             {gestao && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
             {gestao && <Link href="/equipe/acessos" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Acessos</Link>}

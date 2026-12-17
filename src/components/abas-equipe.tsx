@@ -9,11 +9,12 @@ import { cn } from "@/lib/utils";
 const ITENS = [
   { href: "/equipe/mesa", rotulo: "Mesa" },
   { href: "/equipe/vendas", rotulo: "Vendas" },
+  { href: "/equipe/funil", rotulo: "Funil" },
   { href: "/equipe/minha-producao", rotulo: "Minha produção" },
   { href: "/equipe/comissoes", rotulo: "Comissões" },
   { href: "/equipe/acessos", rotulo: "Acessos" },
 ];
-const SO_GESTAO = ["/equipe/comissoes", "/equipe/acessos"];
+const SO_GESTAO = ["/equipe/funil", "/equipe/comissoes", "/equipe/acessos"];
 
 /** Cabeçalho das telas do time que não são a Mesa: marca e atalhos. */
 export function AbasEquipe({ area }: { area: string }) {

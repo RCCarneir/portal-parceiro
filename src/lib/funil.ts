@@ -36,9 +36,9 @@ const ha = (h: number) => new Date(Date.now() - h * 3600e3).toISOString().slice(
 const fator = (d: Periodo) => (d === 1 ? 0.15 : d === 7 ? 1 : 3.6);
 function exemploDe(dias: Periodo): Funil {
   const f = fator(dias), n = (v: number) => Math.max(0, Math.round(v * f));
-  const tot = [n(412), n(268), n(96), n(58), n(31), n(22)];
-  const nomes = ["Com movimento", "Responderam", "Extrato pedido", "Mandaram extrato ou documento", "Viraram pedido", "Contrato em andamento"];
-  const ids = ["MOVIMENTO", "RESPONDEU", "EXTRATO", "DOCUMENTOS", "PEDIDO", "ANDAMENTO"];
+  const tot = [n(412), n(268), n(78), n(51), n(12)];
+  const nomes = ["Com movimento", "Responderam no período", "Receberam pedido de extrato", "Mandaram depois do pedido", "Viraram pedido"];
+  const ids = ["MOVIMENTO", "RESPONDEU", "EXTRATO", "DOCUMENTOS", "PEDIDO"];
   const parados = (base: number): Parado[] => [
     { chave: "2799990004", nome: "Luiz Fernando", telefone: "2799990004", cpf: "", canal: "LP_6805", paradoH: base + 52, toques: 3, ultimoToque: "Follow 48h", ultimoToqueEm: ha(6), desdeEtapa: ha(base + 70), responsavel: "LLM", posseTipo: "LLM", campanha: false },
     { chave: "2799990003", nome: "Ana Paula Rocha", telefone: "2799990003", cpf: "52998224725", canal: "RECEPTIVO_6597", paradoH: base + 26, toques: 2, ultimoToque: "Follow 24h", ultimoToqueEm: ha(10), desdeEtapa: ha(base + 30), responsavel: "", posseTipo: "SEM", campanha: false },
@@ -48,7 +48,9 @@ function exemploDe(dias: Periodo): Funil {
     ate24: Math.round(t * 0.4), d1a2: Math.round(t * 0.3), d3a7: Math.round(t * 0.2), mais7: t - Math.round(t * 0.4) - Math.round(t * 0.3) - Math.round(t * 0.2) });
   return {
     periodo: { dias, inicio: ha(dias * 24), agora: ha(0), calculadoEm: ha(dias === 1 ? 0 : 9) }, novos: n(180),
-    aparte: [{ id: "OFERTA", nome: "Com oferta (à parte)", total: n(41), pct: 10 }],
+    aparte: [{ id: "ENVIOU", nome: "Mandaram extrato ou documento (com ou sem pedido)", total: n(94), pct: 22.8 },
+      { id: "PEDIDO_TOTAL", nome: "Viraram pedido (todos)", total: n(31), pct: 7.5 },
+      { id: "OFERTA", nome: "Com oferta", total: n(41), pct: 10 }],
     resumo: tot.map((t, i) => ({ id: ids[i], nome: nomes[i], total: t, pctAnterior: i ? Math.round((1000 * t) / Math.max(1, tot[i - 1])) / 10 : null })),
     pagos: { qtd: n(3), valor: n(3) * 7350, itens: [
       { nome: "Raquel Souza Lima", cpf: "11144477735", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE", valor: 12377.02, em: ha(5), responsavel: "Milene" },

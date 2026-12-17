@@ -34,7 +34,7 @@ function Resumo({ f }: { f: Funil }) {
     <Card className="space-y-3">
       <div>
         <CardTitle>Funil do período</CardTitle>
-        <p className="text-xs text-texto/70">Cada etapa conta quem chegou até ela ou passou dela. A % compara com a etapa de cima.</p>
+        <p className="text-xs text-texto/70">O que cada pessoa fez dentro do período, não a etapa em que está agora. Cada etapa é parte da de cima e a % compara com ela.</p>
       </div>
       <div className="space-y-2">
         {f.resumo.map((e) => (
@@ -53,13 +53,13 @@ function Resumo({ f }: { f: Funil }) {
         ))}
         {(f.aparte ?? []).map((e) => (
           <div key={e.id} className="grid grid-cols-[minmax(8rem,14rem)_1fr_4.5rem] items-center gap-3 border-t border-dashed border-borda pt-2 text-sm"
-            title={`${e.nome}: ${e.total} (${pct(e.pct)} de quem teve movimento). Fica fora da sequência: no INSS o extrato costuma vir antes da oferta.`}>
+            title={`${e.nome}: ${e.total} (${pct(e.pct)} de quem teve movimento). Fica fora da sequência.`}>
             <span className="truncate text-titulo">{e.nome}</span>
             <div className="h-6 rounded bg-gelo"><div className="h-6 rounded-r bg-marca/50" style={{ width: `${Math.max(2, (100 * e.total) / max)}%` }} /></div>
             <span className="text-right tabular-nums text-texto/80"><b className="mr-1 text-titulo">{e.total}</b>{pct(e.pct)}</span>
           </div>
         ))}
-        {!!f.aparte?.length && <p className="text-[11px] text-texto/60">A linha tracejada fica fora da sequência (motor achou crédito ou o cliente viu oferta na LP; a % é sobre &quot;Com movimento&quot;): no INSS o extrato costuma ser pedido antes da oferta.</p>}
+        {!!f.aparte?.length && <p className="text-[11px] text-texto/60">As linhas tracejadas ficam fora da sequência e a % é sobre &quot;Com movimento&quot;: quem mandou documento sem a gente pedir, todos que viraram pedido no período (com ou sem extrato) e quem tem oferta (motor achou crédito ou viu oferta na LP).</p>}
       </div>
     </Card>
   );
@@ -171,7 +171,7 @@ export default function FunilPage() {
     const t = setTimeout(carregar, 30_000);
     return () => clearTimeout(t);
   }, [falha, carregar]);
-  const pedido = f?.resumo.find((x) => x.id === "PEDIDO");
+  const pedido = f?.aparte?.find((x) => x.id === "PEDIDO_TOTAL") ?? f?.resumo.find((x) => x.id === "PEDIDO");
   const mov = f?.resumo[0];
 
   return (

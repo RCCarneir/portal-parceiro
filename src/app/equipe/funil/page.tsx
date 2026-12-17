@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -51,6 +51,15 @@ function Resumo({ f }: { f: Funil }) {
             </span>
           </div>
         ))}
+        {(f.aparte ?? []).map((e) => (
+          <div key={e.id} className="grid grid-cols-[minmax(8rem,14rem)_1fr_4.5rem] items-center gap-3 border-t border-dashed border-borda pt-2 text-sm"
+            title={`${e.nome}: ${e.total} (${pct(e.pct)} de quem teve movimento). Fica fora da sequência: no INSS o extrato costuma vir antes da oferta.`}>
+            <span className="truncate text-titulo">{e.nome}</span>
+            <div className="h-6 rounded bg-gelo"><div className="h-6 rounded-r bg-marca/50" style={{ width: `${Math.max(2, (100 * e.total) / max)}%` }} /></div>
+            <span className="text-right tabular-nums text-texto/80"><b className="mr-1 text-titulo">{e.total}</b>{pct(e.pct)}</span>
+          </div>
+        ))}
+        {!!f.aparte?.length && <p className="text-[11px] text-texto/60">A linha tracejada fica fora da sequência (motor achou crédito ou o cliente viu oferta na LP; a % é sobre &quot;Com movimento&quot;): no INSS o extrato costuma ser pedido antes da oferta.</p>}
       </div>
     </Card>
   );
@@ -140,17 +149,28 @@ export default function FunilPage() {
   const [f, setF] = useState<Funil | null>(null);
   const [falha, setFalha] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const vez = useRef(0);
   const carregar = useCallback(async () => {
+    const minha = ++vez.current;            // resposta de um período antigo que chega depois é descartada
     setCarregando(true); setFalha("");
-    try { setF(await apiFunil.funil(dias)); } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível carregar agora."); }
-    finally { setCarregando(false); }
+    try { const r = await apiFunil.funil(dias); if (minha === vez.current) setF(r); }
+    catch (e) { if (minha === vez.current) setFalha(e instanceof Error ? e.message : "Não foi possível carregar agora."); }
+    finally { if (minha === vez.current) setCarregando(false); }
   }, [dias]);
-  // atualiza a cada 5 min, só com a aba aberta na frente (o motor guarda o resultado por 5 min)
+  // trocou o período: limpa a tela na hora, para nunca mostrar números de outro período
+  useEffect(() => { setF(null); }, [dias]);
+  // Hoje: atualiza a cada 5 min com a aba na frente. 7 e 30 dias: conta do dia, sem atualização automática.
+  // Enquanto o servidor calcula (aviso), tenta de novo a cada 30 s.
   useEffect(() => {
     carregar();
-    const t = setInterval(() => { if (document.visibilityState === "visible") carregar(); }, 300_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible" && dias === 1) carregar(); }, 300_000);
     return () => clearInterval(t);
-  }, [carregar]);
+  }, [carregar, dias]);
+  useEffect(() => {
+    if (!falha.includes("calculando")) return;
+    const t = setTimeout(carregar, 30_000);
+    return () => clearTimeout(t);
+  }, [falha, carregar]);
   const pedido = f?.resumo.find((x) => x.id === "PEDIDO");
   const mov = f?.resumo[0];
 
@@ -166,7 +186,7 @@ export default function FunilPage() {
             ))}
           </div>
           <div className="flex items-center gap-2 text-xs text-texto/70">
-            {f && <span>Atualizado {hora(f.periodo.agora)}</span>}
+            {f && <span>{f.periodo.dias === 1 ? "Ao vivo, atualizado" : "Conta do dia, calculada"} {hora(f.periodo.calculadoEm ?? f.periodo.agora)}</span>}
             <button type="button" onClick={carregar} aria-label="Atualizar" className="rounded-lg p-2 hover:bg-gelo"><RefreshCw className={cn("h-4 w-4", carregando && "animate-spin")} /></button>
           </div>
         </div>

@@ -15,9 +15,10 @@ export interface EtapaPendente { pendentes: number; toques: Record<"0" | "1" | "
 export interface Regua { nome: string; disparos: number; hoje: number; responderam24h: number; aguardando: number; pct: number | null }
 export interface Origem { canal: string; tipo: string; movimento: number; novos: number; responderam: number; extrato: number; pedido: number }
 export interface Funil {
-  periodo: { dias: Periodo; inicio: string; agora: string };
+  periodo: { dias: Periodo; inicio: string; agora: string; calculadoEm?: string };
   novos: number;
   resumo: EtapaResumo[];
+  aparte?: { id: string; nome: string; total: number; pct: number | null }[];
   pagos: { qtd: number; valor: number; itens: { nome: string; cpf: string; banco: string; tabela: string; valor: number; em: string | null; responsavel: string }[] };
   pedidos: { qtd: number; valor: number; porStatus: { status: string; qtd: number; valor: number }[] };
   perfilOrigem: { perfil: string; origem: string; qtd: number; oferta: number; pedidos: number }[];
@@ -35,9 +36,9 @@ const ha = (h: number) => new Date(Date.now() - h * 3600e3).toISOString().slice(
 const fator = (d: Periodo) => (d === 1 ? 0.15 : d === 7 ? 1 : 3.6);
 function exemploDe(dias: Periodo): Funil {
   const f = fator(dias), n = (v: number) => Math.max(0, Math.round(v * f));
-  const tot = [n(412), n(268), n(141), n(96), n(58), n(31), n(22)];
-  const nomes = ["Com movimento", "Responderam", "Simularam ou viram oferta", "Extrato pedido", "Mandaram extrato ou documento", "Viraram pedido", "Contrato em andamento"];
-  const ids = ["MOVIMENTO", "RESPONDEU", "SIMULOU", "EXTRATO", "DOCUMENTOS", "PEDIDO", "ANDAMENTO"];
+  const tot = [n(412), n(268), n(96), n(58), n(31), n(22)];
+  const nomes = ["Com movimento", "Responderam", "Extrato pedido", "Mandaram extrato ou documento", "Viraram pedido", "Contrato em andamento"];
+  const ids = ["MOVIMENTO", "RESPONDEU", "EXTRATO", "DOCUMENTOS", "PEDIDO", "ANDAMENTO"];
   const parados = (base: number): Parado[] => [
     { chave: "2799990004", nome: "Luiz Fernando", telefone: "2799990004", cpf: "", canal: "LP_6805", paradoH: base + 52, toques: 3, ultimoToque: "Follow 48h", ultimoToqueEm: ha(6), desdeEtapa: ha(base + 70), responsavel: "LLM", posseTipo: "LLM", campanha: false },
     { chave: "2799990003", nome: "Ana Paula Rocha", telefone: "2799990003", cpf: "52998224725", canal: "RECEPTIVO_6597", paradoH: base + 26, toques: 2, ultimoToque: "Follow 24h", ultimoToqueEm: ha(10), desdeEtapa: ha(base + 30), responsavel: "", posseTipo: "SEM", campanha: false },
@@ -46,7 +47,8 @@ function exemploDe(dias: Periodo): Funil {
   const col = (id: string, nome: string, t: number, time: number): ColunaAgora => ({ id, nome, total: t, robo: t - time, time,
     ate24: Math.round(t * 0.4), d1a2: Math.round(t * 0.3), d3a7: Math.round(t * 0.2), mais7: t - Math.round(t * 0.4) - Math.round(t * 0.3) - Math.round(t * 0.2) });
   return {
-    periodo: { dias, inicio: ha(dias * 24), agora: ha(0) }, novos: n(180),
+    periodo: { dias, inicio: ha(dias * 24), agora: ha(0), calculadoEm: ha(dias === 1 ? 0 : 9) }, novos: n(180),
+    aparte: [{ id: "OFERTA", nome: "Com oferta (à parte)", total: n(41), pct: 10 }],
     resumo: tot.map((t, i) => ({ id: ids[i], nome: nomes[i], total: t, pctAnterior: i ? Math.round((1000 * t) / Math.max(1, tot[i - 1])) / 10 : null })),
     pagos: { qtd: n(3), valor: n(3) * 7350, itens: [
       { nome: "Raquel Souza Lima", cpf: "11144477735", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE", valor: 12377.02, em: ha(5), responsavel: "Milene" },

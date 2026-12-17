@@ -285,7 +285,14 @@ export default function Vendas() {
     : (k?.colunas ?? []);
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
   const urgencia = (c: CardKanban) => (c.contrato ? (c.contrato.atrasado ? 2e6 : 1e6) + c.contrato.horas : 0) + (c.semRespostaMin ?? 0) / 60;
+  // Entrou do quadro = o que chegou HOJE pelo WhatsApp e está com o robô, para o time ver a entrada sem inflar o funil
+  const hojeIso = new Date().toLocaleDateString("sv-SE");
+  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false && !!c.ultimaDirecao && !!c.ultimaEm
+    && new Date(c.ultimaEm).toLocaleDateString("sv-SE") === hojeIso && (!canal || c.canal === canal))
+    .sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [k, canal, hojeIso]);
+  const quadroNormal = !back && !entrada && !porNumero && !verRobo && !verCampanha && !busca.trim() && visao !== "minha";
   const doGrupo = (id: string) => {
+    if (id === "ENTROU" && quadroNormal) return entrouHoje;
     const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
     return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l;
   };
@@ -368,13 +375,14 @@ export default function Vendas() {
             return (
               <section key={col.id} className="flex w-72 shrink-0 flex-col rounded-2xl bg-bloco/60 p-2">
                 <header className="mb-2 flex items-center justify-between px-1">
-                  <p className="text-sm font-bold text-titulo">{col.nome}</p>
+                  <p className="text-sm font-bold text-titulo">{col.id === "ENTROU" && quadroNormal ? "Entrou hoje (WhatsApp)" : col.nome}</p>
                   <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-titulo">{cs.length}</span>
                 </header>
                 <div className="max-h-[calc(100dvh-210px)] space-y-2 overflow-y-auto pr-0.5">
                   {cs.length === 0 && <p className="px-1 text-xs text-texto/60">Nada aqui.</p>}
                   {cs.slice(0, 150).map((c, i) => (
                     <div key={c.chave}>
+                      {col.id === "ENTROU" && quadroNormal && c.coluna !== "ENTROU" && <p className="px-1 text-[10px] font-semibold uppercase text-texto/60">com o robô · {nomeEtapa[c.coluna]}</p>}
                       {porNumero && (i === 0 || cs[i - 1].coluna !== c.coluna) && <p className="px-1 text-[10px] font-semibold uppercase text-texto/60">{nomeEtapa[c.coluna]}</p>}
                       <CardVenda c={c} minutos={k?.minutos ?? 30} ativo={sel === c.chave} abrir={() => setSel(c.chave)} />
                     </div>))}

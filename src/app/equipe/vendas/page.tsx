@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Clock, ExternalLink, Hash, MessageCircle, Plus, RefreshCw, Tag, UserPlus, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -90,6 +91,9 @@ function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolea
 
 const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-orange-500 text-white"];
 const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
+
+/** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
+const pedeHumanoSemDono = (c: CardKanban) => c.etiquetas.includes("Pediu humano") && (c.posseTipo !== "TIME" || c.responsavel === "Time (sem nome)");
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
@@ -226,13 +230,17 @@ export default function Vendas() {
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
   const [verCampanha, setVerCampanha] = useState(false);
-  // visão do back office: só Pedido e Contrato em andamento, contrato atrasado primeiro. Fica lembrada no navegador.
-  const [back, setBackEstado] = useState(false);
+  // visões: "minha" (vendedor: os cards dele + quem pediu humano e está sem dono), "geral" (todos) e "back" (Pedido e Contrato
+  // em andamento, atrasado primeiro). Vendedor abre na "minha", gestão na "geral". A escolha fica lembrada no navegador.
+  const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back">("geral");
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("visao");
-    setBackEstado(q ? q === "back" : localStorage.getItem("vendas:visao") === "back");
+    const salvo = q || localStorage.getItem("vendas:visao");
+    if (salvo === "back" || salvo === "minha" || salvo === "geral") { setVisaoEstado(salvo); return; }
+    apiComissoes.eu().then((e) => setVisaoEstado(e.pode_fechar ? "geral" : "minha")).catch(() => setVisaoEstado("minha"));
   }, []);
-  const setBack = (v: boolean) => { setBackEstado(v); try { localStorage.setItem("vendas:visao", v ? "back" : "vendas"); } catch { /* sem armazenamento */ } };
+  const setVisao = (v: "minha" | "geral" | "back") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
+  const back = visao === "back";
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
   const [atualizadoEm, setAtualizadoEm] = useState<Date>();
   const [falhasSeguidas, setFalhasSeguidas] = useState(0);
@@ -251,11 +259,12 @@ export default function Vendas() {
     const qk = qd.length === 11 ? qd.slice(0, 2) + qd.slice(3) : qd;   // celular digitado com o nono dígito
     return (k?.itens ?? []).filter((c) =>
       (verCampanha ? c.campanha : !c.campanha)
+      && (visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao]);
   const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
   const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
   const COLS_BACK = ["PEDIDO", "ANDAMENTO"];
@@ -274,8 +283,9 @@ export default function Vendas() {
       <AbasEquipe area="Vendas" />
       <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
         <div className="mr-1 inline-flex rounded-full border border-borda p-0.5" role="group" aria-label="Visão">
-          <button type="button" onClick={() => setBack(false)} className={chip(!back)}>Vendas</button>
-          <button type="button" onClick={() => setBack(true)} className={chip(back)}>Back office</button>
+          <button type="button" onClick={() => setVisao("minha")} className={chip(visao === "minha")}>Minha fila</button>
+          <button type="button" onClick={() => setVisao("geral")} className={chip(visao === "geral")}>Visão geral</button>
+          <button type="button" onClick={() => setVisao("back")} className={chip(back)}>Back office</button>
         </div>
         <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha).length}</button>
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (

@@ -109,6 +109,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+        {c.motivoTime && c.motivoTime !== "Com o time" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
         {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
         {c.semRespostaMin !== null && (
@@ -230,6 +231,7 @@ export default function Vendas() {
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
   const [verCampanha, setVerCampanha] = useState(false);
+  const [verRobo, setVerRobo] = useState(false);   // cards que ficam com o robô (funil): escondidos por padrão
   // visões: "minha" (vendedor: os cards dele + quem pediu humano e está sem dono), "geral" (todos) e "back" (Pedido e Contrato
   // em andamento, atrasado primeiro). Vendedor abre na "minha", gestão na "geral". A escolha fica lembrada no navegador.
   const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back">("geral");
@@ -259,12 +261,17 @@ export default function Vendas() {
     const qk = qd.length === 11 ? qd.slice(0, 2) + qd.slice(3) : qd;   // celular digitado com o nono dígito
     return (k?.itens ?? []).filter((c) =>
       (verCampanha ? c.campanha : !c.campanha)
+      && (verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
       && (visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back]);
+  const robo = useMemo(() => {
+    const l = (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false);
+    return { total: l.length, por: (k?.colunas ?? []).map((col) => ({ ...col, n: l.filter((c) => c.coluna === col.id).length })).filter((x) => x.n) };
+  }, [k]);
   const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
   const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
   const COLS_BACK = ["PEDIDO", "ANDAMENTO"];
@@ -287,7 +294,7 @@ export default function Vendas() {
           <button type="button" onClick={() => setVisao("geral")} className={chip(visao === "geral")}>Visão geral</button>
           <button type="button" onClick={() => setVisao("back")} className={chip(back)}>Back office</button>
         </div>
-        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha).length}</button>
+        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha && c.doTime !== false).length}</button>
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
           <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
         {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
@@ -307,6 +314,13 @@ export default function Vendas() {
           <Button className="h-9 text-sm" onClick={() => setNovo({})}><UserPlus className="h-4 w-4" /> Novo atendimento</Button>
         </div>
       </div>
+      {!back && !verCampanha && k && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2 text-sm">
+          <span className="font-semibold text-titulo">{verRobo ? "Mostrando os cards do robô (funil)." : "Com o robô (funil):"}</span>
+          {!verRobo && <span className="text-texto/80">{robo.total} · {robo.por.map((x) => `${x.nome} ${x.n}`).join(" · ") || "nenhum"}</span>}
+          <button type="button" onClick={() => setVerRobo(!verRobo)} className="font-semibold text-marca underline">{verRobo ? "Voltar ao quadro do time" : "Ver os cards"}</button>
+          {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
+        </div>)}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
       {falha && (
         <p className="px-4 pt-2 text-sm text-erro">

@@ -62,7 +62,10 @@ export interface CardKanban {
   contrato?: ContratoAndamento | null;
   calor?: number;            // 0 frio (só entrou), 1 morno (respondeu ou deu o CPF), 2 quente (simulou ou viu oferta)
   calorRotulo?: string;
-  campanha?: boolean;        // passou do prazo da prospecção sem responder: foi para campanha, sai do quadro
+  campanha?: boolean;
+  doTime?: boolean;          // pediu humano, quente e parado, objeção, pedido, contrato atrasado ou já com alguém do time
+  motivoTime?: string;
+  valor?: number | null;        // passou do prazo da prospecção sem responder: foi para campanha, sai do quadro
 }
 export interface Kanban {
   colunas: { id: ColunaKanban; nome: string }[];
@@ -73,6 +76,7 @@ export interface Kanban {
   equipe: string[];
   agora?: string;
   atendentesSemNome: string[];
+  regraTime?: { paradoMin: number; valorMin: number };
 }
 
 const espera = (ms = 300) => new Promise((r) => setTimeout(r, ms));
@@ -97,31 +101,31 @@ const base: Pick<CardKanban, "ticket" | "ticketStatus" | "atendenteId" | "posse"
   ticket: null, ticketStatus: "", atendenteId: null, posse: "", manuais: [], ultimaDirecao: "OUT", semRespostaMin: null,
   oportunidadeId: null, naEsteira: null, captura: null, produto: "INSS", cpf: "" };
 let exKanban: CardKanban[] = [
-  { ...base, chave: "2799990001", telefone: "2799990001", nome: "José da Silva", cpf: "39053344705", canal: "LP_6805", ticket: "119119", ticketStatus: "pending",
+  { ...base, chave: "2799990001", doTime: true, motivoTime: "Pediu humano", telefone: "2799990001", nome: "José da Silva", cpf: "39053344705", canal: "LP_6805", ticket: "119119", ticketStatus: "pending",
     posse: "HUMANO", responsavel: "Time (sem nome)", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS", "Pediu humano"], ultima: "Quero falar com alguém sobre o empréstimo",
     ultimaEm: ha(144), ultimaDirecao: "IN", semRespostaMin: 144, captura: "DESVIADO_HUMANO", calor: 1, calorRotulo: "Morno" },
-  { ...base, chave: "2799990002", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "QUALIFICANDO", calor: 2, calorRotulo: "Quente",
+  { ...base, chave: "2799990002", doTime: true, motivoTime: "Quente e parado", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "QUALIFICANDO", calor: 2, calorRotulo: "Quente",
     etiquetas: ["INSS"], ultima: "quanto consigo?", ultimaEm: ha(52), ultimaDirecao: "IN", semRespostaMin: 52, captura: "AGUARDANDO_CPF" },
-  { ...base, chave: "2788887777", telefone: "27988887777", nome: "Antônio Pereira", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
+  { ...base, chave: "2788887777", doTime: false, motivoTime: "", telefone: "27988887777", nome: "Antônio Pereira", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 24h", "Atuação (robô)"], ultima: "", ultimaEm: ha(300), oportunidadeId: 51, calor: 0, calorRotulo: "Frio" },
-  { ...base, chave: "2799990010", telefone: "2799990010", nome: "", canal: "RECEPTIVO_6597", ticket: "119201", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
+  { ...base, chave: "2799990010", doTime: false, motivoTime: "", telefone: "2799990010", nome: "", canal: "RECEPTIVO_6597", ticket: "119201", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: [], ultima: "oi, vi o anúncio", ultimaEm: ha(12), ultimaDirecao: "IN", semRespostaMin: 12, produto: "" },
-  { ...base, chave: "2799990004", telefone: "2799990004", nome: "Luiz Fernando", canal: "HUMANO_2686", ticket: "119300", atendenteId: "7", responsavel: "LLM", posseTipo: "LLM",
+  { ...base, chave: "2799990004", doTime: false, motivoTime: "", telefone: "2799990004", nome: "Luiz Fernando", canal: "HUMANO_2686", ticket: "119300", atendenteId: "7", responsavel: "LLM", posseTipo: "LLM",
     coluna: "EXTRATO", etiquetas: ["INSS", "Pedimos extrato", "Follow D0"], ultima: "vou mandar amanhã cedo", ultimaEm: ha(31), ultimaDirecao: "IN", semRespostaMin: 31, oportunidadeId: 50 },
-  { ...base, chave: "2799990003", telefone: "2799990003", nome: "Ana Paula Rocha", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119200", atendenteId: "9",
+  { ...base, chave: "2799990003", doTime: true, motivoTime: "Com o time", telefone: "2799990003", nome: "Ana Paula Rocha", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119200", atendenteId: "9",
     responsavel: "Atendente 9", posseTipo: "TIME", coluna: "DOCUMENTOS", etiquetas: ["INSS", "Follow 48h"], manuais: ["Quente"], ultima: "Certo! Agora só falta a foto do documento.", ultimaEm: ha(80) },
-  { ...base, chave: "2799990006", telefone: "2799990006", nome: "Raquel Souza Lima", cpf: "11144477735", canal: "LP_6805", ticket: "119050", atendenteId: "11",
+  { ...base, chave: "2799990006", doTime: true, motivoTime: "Contrato atrasado", telefone: "2799990006", nome: "Raquel Souza Lima", cpf: "11144477735", canal: "LP_6805", ticket: "119050", atendenteId: "11",
     responsavel: "Atendente 11", posseTipo: "TIME", coluna: "ANDAMENTO", etiquetas: ["INSS", "Contrato atrasado"], naEsteira: "Averbação", ultima: "E o meu dinheiro, quando cai?",
     ultimaEm: ha(89), ultimaDirecao: "IN", semRespostaMin: 89,
     contrato: { etapa: "AVERBACAO", fase: "Averbação", status: "AGUARDANDO AVERBAÇÃO DA PORTABILIDADE DIGITAL", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE > Tx 1,85 > DIGITAL",
       valor: 12377.02, contrato: "", responsavel: "Milene", horas: 174, atrasado: true, prazoH: 24, desde: ha(174 * 60), outros: 0 } },
-  { ...base, chave: "2799990011", telefone: "2799990011", nome: "Sebastião Moreira", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119060",
+  { ...base, chave: "2799990011", doTime: false, motivoTime: "", telefone: "2799990011", nome: "Sebastião Moreira", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119060",
     responsavel: "LLM", posseTipo: "LLM", coluna: "ANDAMENTO", etiquetas: ["INSS"], naEsteira: "Assinatura", ultima: "Recebi o link, é seguro?", ultimaEm: ha(20),
     contrato: { etapa: "ASSINATURA", fase: "Assinatura", status: "AGUARDANDO ASSINATURA", banco: "FACTA", tabela: "NOVO 84", valor: 5400, contrato: "", responsavel: "Maiara",
       horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
-  { ...base, chave: "2733332222", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
+  { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 48h"], ultima: "", ultimaEm: ha(60 * 60), oportunidadeId: 56, calor: 0, calorRotulo: "Frio", campanha: true },
-  { ...base, chave: "2799990008", telefone: "2799990008", nome: "Carlos", canal: "CAMP_6622", ticket: "119310", responsavel: "Chatflow", posseTipo: "CHATFLOW", coluna: "ENTROU",
+  { ...base, chave: "2799990008", doTime: false, motivoTime: "", telefone: "2799990008", nome: "Carlos", canal: "CAMP_6622", ticket: "119310", responsavel: "Chatflow", posseTipo: "CHATFLOW", coluna: "ENTROU",
     etiquetas: ["CLT"], produto: "CLT", ultima: "Escolha uma opção: 1 - INSS 2 - CLT", ultimaEm: ha(8) },
 ];
 
@@ -138,7 +142,7 @@ const exemplo = {
   async kanban(dias = 3): Promise<Kanban> {
     await espera();
     return { colunas: COLS, itens: exKanban.map((x) => ({ ...x })), total: exKanban.length, dias, minutos: 30,
-      equipe: ["Carrera", "Ana", "Bruno"], atendentesSemNome: ["9", "11"] };
+      equipe: ["Carrera", "Ana", "Bruno"], atendentesSemNome: ["9", "11"], regraTime: { paradoMin: 60, valorMin: 3000 } };
   },
   async card(d: { chave: string; responsavel?: string; etiquetas?: string[] }): Promise<{ ok: boolean; responsavel: string; etiquetas: string[] }> {
     await espera(150);

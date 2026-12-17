@@ -175,12 +175,36 @@ export default function FunilPage() {
         {f && (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Numero rotulo="Novos no período" valor={f.novos} sub="LP e WhatsApp" />
-              <Numero rotulo="Com movimento" valor={mov?.total ?? 0} sub="escreveram, receberam toque ou mexeram na LP" />
-              <Numero rotulo="Viraram pedido" valor={pedido?.total ?? 0} sub={mov?.total ? `${pct(Math.round((1000 * (pedido?.total ?? 0)) / mov.total) / 10)} de quem se mexeu` : undefined} />
-              <Numero rotulo="Pagos no período" valor={f.pagos.qtd} sub={`${moeda(f.pagos.valor)} · esteira, todos os canais`} />
+              <Numero rotulo="Entradas" valor={f.novos} sub="oportunidades criadas (mesma conta do Atlas)" />
+              <Numero rotulo="Com movimento" valor={mov?.total ?? 0} sub={`escreveram, receberam toque ou mexeram na LP · ${pedido?.total ?? 0} viraram pedido`} />
+              <Numero rotulo="Pedidos" valor={f.pedidos.qtd} sub={`${moeda(f.pedidos.valor)} · operações criadas (mesma conta do Atlas)`} />
+              <Numero rotulo="Pagos" valor={f.pagos.qtd} sub={`${moeda(f.pagos.valor)} · esteira da Mesa`} />
             </div>
             <Resumo f={f} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="space-y-3 overflow-x-auto">
+                <div><CardTitle>Pedidos feitos</CardTitle><p className="text-xs text-texto/70">Operações criadas no período, por status. Valor = valor escolhido.</p></div>
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 font-medium">Status</th><th className="text-right font-medium">Qtd</th><th className="text-right font-medium">Valor</th></tr></thead>
+                  <tbody>{f.pedidos.porStatus.map((x) => (
+                    <tr key={x.status} className="border-t border-borda tabular-nums"><td className="py-1.5 text-titulo">{x.status}</td><td className="text-right">{x.qtd}</td><td className="text-right">{moeda(x.valor)}</td></tr>))}
+                    {!f.pedidos.porStatus.length && <tr><td colSpan={3} className="py-1.5 text-texto/70">Nenhum pedido no período.</td></tr>}
+                  </tbody>
+                </table>
+              </Card>
+              <Card className="space-y-3 overflow-x-auto">
+                <div><CardTitle>Pagos</CardTitle><p className="text-xs text-texto/70">Contratos que chegaram em Pago no período (Panorama e motor), mais recentes primeiro.</p></div>
+                <ul className="divide-y divide-borda text-sm">
+                  {f.pagos.itens.slice(0, 12).map((x, i) => (
+                    <li key={`${x.cpf}${i}`} className="flex items-center gap-2 py-1.5">
+                      <div className="min-w-0 flex-1"><p className="truncate font-medium text-titulo">{x.nome || cpfOculto(x.cpf)}</p>
+                        <p className="truncate text-xs text-texto/70">{[x.banco, x.tabela, x.responsavel, x.em ? hora(x.em) : ""].filter(Boolean).join(" · ")}</p></div>
+                      <span className="whitespace-nowrap font-semibold tabular-nums text-titulo">{moeda(x.valor)}</span>
+                    </li>))}
+                  {!f.pagos.itens.length && <li className="py-1.5 text-texto/70">Nenhum pago no período.</li>}
+                </ul>
+              </Card>
+            </div>
             <Agora f={f} />
             <div className="grid gap-4 lg:grid-cols-2">
               <Pendentes titulo="Extrato solicitado" e={f.extrato} />
@@ -230,7 +254,7 @@ export default function FunilPage() {
                 </div>
               </Card>
               <Card className="space-y-3 overflow-x-auto">
-                <div><CardTitle>Origem</CardTitle><p className="text-xs text-texto/70">Por campanha (lote) e canal. Sem custo de mídia por enquanto.</p></div>
+                <div><CardTitle>Origem</CardTitle><p className="text-xs text-texto/70">Por campanha (lote) e canal de quem se mexeu no período. Sem custo de mídia por enquanto.</p></div>
                 <table className="w-full min-w-[460px] text-sm">
                   <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 font-medium">Canal</th><th className="text-right font-medium">Movimento</th>
                     <th className="text-right font-medium">Novos</th><th className="text-right font-medium">Responderam</th><th className="text-right font-medium">Extrato</th><th className="text-right font-medium">Pedido</th></tr></thead>
@@ -242,6 +266,17 @@ export default function FunilPage() {
                 </table>
               </Card>
             </div>
+            <Card className="space-y-3 overflow-x-auto">
+              <div><CardTitle>Perfil x origem</CardTitle><p className="text-xs text-texto/70">Entradas do período pelo perfil do motor e pela origem, como no Atlas.</p></div>
+              <table className="w-full min-w-[460px] text-sm">
+                <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 font-medium">Perfil</th><th className="font-medium">Origem</th><th className="text-right font-medium">Entradas</th>
+                  <th className="text-right font-medium">Com oferta</th><th className="text-right font-medium">Pedido</th></tr></thead>
+                <tbody>{f.perfilOrigem.map((x) => (
+                  <tr key={`${x.perfil}|${x.origem}`} className="border-t border-borda tabular-nums"><td className="py-1.5 text-titulo">{x.perfil}</td><td>{x.origem}</td>
+                    <td className="text-right font-semibold text-titulo">{x.qtd}</td><td className="text-right">{x.oferta}</td><td className="text-right">{x.pedidos}</td></tr>))}
+                </tbody>
+              </table>
+            </Card>
           </>
         )}
       </main>

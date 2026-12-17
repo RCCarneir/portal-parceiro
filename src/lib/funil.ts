@@ -18,7 +18,9 @@ export interface Funil {
   periodo: { dias: Periodo; inicio: string; agora: string };
   novos: number;
   resumo: EtapaResumo[];
-  pagos: { qtd: number; valor: number };
+  pagos: { qtd: number; valor: number; itens: { nome: string; cpf: string; banco: string; tabela: string; valor: number; em: string | null; responsavel: string }[] };
+  pedidos: { qtd: number; valor: number; porStatus: { status: string; qtd: number; valor: number }[] };
+  perfilOrigem: { perfil: string; origem: string; qtd: number; oferta: number; pedidos: number }[];
   agora: { colunas: ColunaAgora[]; faixas: { id: "ate24" | "d1a2" | "d3a7" | "mais7"; nome: string }[]; campanha: number };
   extrato: EtapaPendente;
   documentos: EtapaPendente;
@@ -46,7 +48,13 @@ function exemploDe(dias: Periodo): Funil {
   return {
     periodo: { dias, inicio: ha(dias * 24), agora: ha(0) }, novos: n(180),
     resumo: tot.map((t, i) => ({ id: ids[i], nome: nomes[i], total: t, pctAnterior: i ? Math.round((1000 * t) / Math.max(1, tot[i - 1])) / 10 : null })),
-    pagos: { qtd: n(14), valor: n(14) * 7350 },
+    pagos: { qtd: n(3), valor: n(3) * 7350, itens: [
+      { nome: "Raquel Souza Lima", cpf: "11144477735", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE", valor: 12377.02, em: ha(5), responsavel: "Milene" },
+      { nome: "Sebastião Moreira", cpf: "52998224725", banco: "FACTA", tabela: "NOVO 84", valor: 5400, em: ha(30), responsavel: "Maiara" }] },
+    pedidos: { qtd: n(15), valor: n(15) * 2634.36, porStatus: [{ status: "PEDIDO_RECEBIDO", qtd: n(9), valor: n(9) * 2500 },
+      { status: "EM_FORMALIZACAO", qtd: n(4), valor: n(4) * 3100 }, { status: "REPROVADO", qtd: n(2), valor: n(2) * 2200 }] },
+    perfilOrigem: [{ perfil: "inss", origem: "SITE", qtd: n(18), oferta: n(1), pedidos: n(4) }, { perfil: "clt", origem: "SITE", qtd: n(11), oferta: 0, pedidos: n(2) },
+      { perfil: "inss", origem: "WHATSAPP", qtd: n(8), oferta: n(1), pedidos: n(3) }, { perfil: "veiculo", origem: "SITE", qtd: n(2), oferta: 0, pedidos: 0 }],
     agora: { colunas: [col("ENTROU", "Entrou", n(120), 0), col("QUALIFICANDO", "Qualificando", n(84), 0), col("NEGOCIACAO", "Negociação", n(12), n(12)),
       col("EXTRATO", "Extrato solicitado", n(38), n(4)), col("DOCUMENTOS", "Documentos", n(27), n(6)), col("PEDIDO", "Pedido", n(9), n(5)),
       col("ANDAMENTO", "Contrato em andamento", n(22), n(8))],

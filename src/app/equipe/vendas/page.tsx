@@ -105,7 +105,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
         <p className="line-clamp-1 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
       </div>
-      <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}</p>
+      <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.atendenteLansip ? ` · Lansip: ${c.atendenteLansip}` : ""}</p>
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
@@ -143,7 +143,7 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
           <p className="text-sm">{c.cpf ? `CPF ${mascaraCpf(c.cpf)}` : "CPF ainda não informado"}{c.oportunidadeId ? ` · oportunidade ${c.oportunidadeId}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-1 text-xs">
-          <span className={cn("rounded-full px-2 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{POSSE[c.posseTipo].rotulo}{c.atendenteId ? ` · atendente ${c.atendenteId} na Lansip` : ""}</span>
+          <span className={cn("rounded-full px-2 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{POSSE[c.posseTipo].rotulo}{c.atendenteLansip || c.atendenteId ? ` · na Lansip: ${c.atendenteLansip || `atendente ${c.atendenteId}`}` : ""}</span>
           {c.etiquetas.map((t) => <span key={t} className="rounded-full bg-bloco px-2 py-0.5 text-titulo">{t}</span>)}
         </div>
         {c.contrato && (

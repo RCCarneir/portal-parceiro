@@ -63,6 +63,7 @@ export interface CardKanban {
   calor?: number;            // 0 frio (só entrou), 1 morno (respondeu ou deu o CPF), 2 quente (simulou ou viu oferta)
   calorRotulo?: string;
   campanha?: boolean;
+  atendenteLansip?: string;  // quem está no ticket na Lansip: só informação, não muda a coluna nem o "com o time"
   doTime?: boolean;          // pediu humano, quente e parado, objeção, pedido, contrato atrasado ou já com alguém do time
   motivoTime?: string;
   valor?: number | null;        // passou do prazo da prospecção sem responder: foi para campanha, sai do quadro

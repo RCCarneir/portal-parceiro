@@ -81,6 +81,7 @@ const real: typeof exemplo = {
   async funil(dias) {
     const r = await fetch(`/api/portal/mesa/funil?dias=${dias}`, { credentials: "same-origin", cache: "no-store" });
     if (r.status === 403) throw new Error("Esta página é só para a gestão.");
+    if (r.status === 503) throw new Error("O servidor ainda está calculando estes números. Tente de novo em um minuto.");
     if (!r.ok) throw new Error("Não foi possível carregar agora.");
     return (await r.json()) as Funil;
   },

@@ -145,7 +145,12 @@ export default function FunilPage() {
     try { setF(await apiFunil.funil(dias)); } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível carregar agora."); }
     finally { setCarregando(false); }
   }, [dias]);
-  useEffect(() => { carregar(); const t = setInterval(carregar, 120_000); return () => clearInterval(t); }, [carregar]);
+  // atualiza a cada 5 min, só com a aba aberta na frente (o motor guarda o resultado por 5 min)
+  useEffect(() => {
+    carregar();
+    const t = setInterval(() => { if (document.visibilityState === "visible") carregar(); }, 300_000);
+    return () => clearInterval(t);
+  }, [carregar]);
   const pedido = f?.resumo.find((x) => x.id === "PEDIDO");
   const mov = f?.resumo[0];
 

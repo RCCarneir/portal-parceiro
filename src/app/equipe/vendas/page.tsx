@@ -234,15 +234,17 @@ export default function Vendas() {
   const [verRobo, setVerRobo] = useState(false);   // cards que ficam com o robô (funil): escondidos por padrão
   // visões: "minha" (vendedor: os cards dele + quem pediu humano e está sem dono), "geral" (todos) e "back" (Pedido e Contrato
   // em andamento, atrasado primeiro). Vendedor abre na "minha", gestão na "geral". A escolha fica lembrada no navegador.
-  const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back">("geral");
+  const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back" | "entrada">("geral");
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("visao");
     const salvo = q || localStorage.getItem("vendas:visao");
-    if (salvo === "back" || salvo === "minha" || salvo === "geral") { setVisaoEstado(salvo); return; }
+    if (salvo === "back" || salvo === "minha" || salvo === "geral" || salvo === "entrada") { setVisaoEstado(salvo); return; }
     apiComissoes.eu().then((e) => setVisaoEstado(e.pode_fechar ? "geral" : "minha")).catch(() => setVisaoEstado("minha"));
   }, []);
-  const setVisao = (v: "minha" | "geral" | "back") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
-  const back = visao === "back";
+  const setVisao = (v: "minha" | "geral" | "back" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
+  const entrada = visao === "entrada";
+  const [buscaViva, setBuscaViva] = useState(false);
+  const back = visao === "back" && !buscaViva;
   const [novo, setNovo] = useState<{ cpf?: string; telefone?: string }>();
   const [atualizadoEm, setAtualizadoEm] = useState<Date>();
   const [falhasSeguidas, setFalhasSeguidas] = useState(0);
@@ -259,15 +261,19 @@ export default function Vendas() {
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase(); const qd = soDigitos(busca).replace(/^55(?=\d{10,11}$)/, "");
     const qk = qd.length === 11 ? qd.slice(0, 2) + qd.slice(3) : qd;   // celular digitado com o nono dígito
+    // com busca, ou na Entrada, vale tudo: time, robô e campanha (é para achar qualquer ticket)
+    const tudo = !!q || entrada;
     return (k?.itens ?? []).filter((c) =>
-      (verCampanha ? c.campanha : !c.campanha)
-      && (verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
-      && (visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
+      (tudo || (verCampanha ? c.campanha : !c.campanha))
+      && (tudo || verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
+      && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back, entrada]);
+  useEffect(() => { setBuscaViva(!!busca.trim()); }, [busca]);
+  const entradaLista = useMemo(() => [...filtrados].sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [filtrados]);
   const robo = useMemo(() => {
     const l = (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false);
     return { total: l.length, por: (k?.colunas ?? []).map((col) => ({ ...col, n: l.filter((c) => c.coluna === col.id).length })).filter((x) => x.n) };
@@ -292,6 +298,7 @@ export default function Vendas() {
         <div className="mr-1 inline-flex rounded-full border border-borda p-0.5" role="group" aria-label="Visão">
           <button type="button" onClick={() => setVisao("minha")} className={chip(visao === "minha")}>Minha fila</button>
           <button type="button" onClick={() => setVisao("geral")} className={chip(visao === "geral")}>Visão geral</button>
+          <button type="button" onClick={() => setVisao("entrada")} className={chip(entrada)}>Entrada</button>
           <button type="button" onClick={() => setVisao("back")} className={chip(back)}>Back office</button>
         </div>
         <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha && c.doTime !== false).length}</button>
@@ -314,7 +321,7 @@ export default function Vendas() {
           <Button className="h-9 text-sm" onClick={() => setNovo({})}><UserPlus className="h-4 w-4" /> Novo atendimento</Button>
         </div>
       </div>
-      {!back && !verCampanha && k && (
+      {!back && !entrada && !busca.trim() && !verCampanha && k && (
         <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2 text-sm">
           <span className="font-semibold text-titulo">{verRobo ? "Mostrando os cards do robô (funil)." : "Com o robô (funil):"}</span>
           {!verRobo && <span className="text-texto/80">{robo.total} · {robo.por.map((x) => `${x.nome} ${x.n}`).join(" · ") || "nenhum"}</span>}
@@ -332,6 +339,27 @@ export default function Vendas() {
           {" "}<button type="button" onClick={() => window.location.reload()} className="font-semibold underline">Recarregar</button>
         </p>)}
       <div className="flex gap-4 p-4">
+        {entrada ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Tudo o que entrou nos últimos {k?.dias ?? 3} dias · {entradaLista.length} · do mais novo para o mais antigo</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {entradaLista.slice(0, 400).map((c) => (
+                <li key={c.chave}>
+                  <button type="button" onClick={() => setSel(c.chave)} className={cn("grid w-full grid-cols-[90px_minmax(0,1.3fr)_minmax(0,2fr)_auto] items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gelo", sel === c.chave && "bg-gelo")}>
+                    <span className="text-xs text-texto/70">{c.ultimaEm ? hora(c.ultimaEm) : "-"}<br />{c.ticket ? `#${c.ticket}` : ""}</span>
+                    <span className="min-w-0"><b className="block truncate text-titulo">{c.nome || "Sem nome"}</b><span className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}</span></span>
+                    <span className="min-w-0 truncate text-xs">{c.ultimaDirecao === "IN" ? "Cliente: " : ""}{c.ultima || "-"}</span>
+                    <span className="flex flex-wrap justify-end gap-1 text-[11px]">
+                      <span className="rounded-full bg-bloco px-1.5 py-0.5 font-semibold text-titulo">{nomeEtapa[c.coluna] ?? c.coluna}</span>
+                      {c.calor !== undefined && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor])}>{c.calorRotulo}</span>}
+                      <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", c.campanha ? "bg-bloco text-texto/70" : c.doTime ? "bg-sucesso-suave text-sucesso-texto" : "bg-gelo text-marca")}>
+                        {c.campanha ? "Campanha" : c.doTime ? (c.posseTipo === "TIME" && c.responsavel ? `Time: ${c.responsavel}` : `Time: ${c.motivoTime}`) : "Robô"}</span>
+                    </span>
+                  </button>
+                </li>))}
+            </ul>
+          </div>
+        ) : (
         <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto pb-2">
           {!k && !falha && <p className="text-sm">Carregando…</p>}
           {colunas.map((col) => {
@@ -356,6 +384,7 @@ export default function Vendas() {
             );
           })}
         </div>
+        )}
         {it && (
           <aside className="w-[400px] shrink-0">
             <div className="mb-2 flex justify-end"><button type="button" aria-label="Fechar" onClick={() => setSel(undefined)} className="rounded-lg p-1.5 hover:bg-gelo"><X className="h-5 w-5" /></button></div>

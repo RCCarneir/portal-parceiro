@@ -100,7 +100,9 @@ const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando respo
 const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
 const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
 // transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
-const pegarBack = (c: CardKanban) => (c.motivoTime ?? "").startsWith("Na fila Back") && valePegar(c);
+// Também vai para o Back office o que tem pedido ou contrato e o robô mandou para a fila de Vendas (o bot ainda erra a fila).
+const pegarBack = (c: CardKanban) => valePegar(c) && ((c.motivoTime ?? "").startsWith("Na fila Back")
+  || (((c.motivoTime ?? "").startsWith("Na fila") || c.motivoTime === "Robô passou para o time") && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO")));
 // o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
 const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)
   && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";

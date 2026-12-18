@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Clock, FileText, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Upload, Video, X, XCircle } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Clock, FileText, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Upload, Video, X, XCircle } from "lucide-react";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, FINAIS, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
@@ -100,18 +100,18 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
   return (
     <div className="flex items-stretch gap-1.5 overflow-x-auto px-4 pb-3">
       {e.etapas.map((x, i) => {
-        const fim = FINAIS.includes(x.id);
+        const fim = FORA.includes(x.id);
         return (
           <div key={x.id} className="flex items-stretch gap-1.5">
-            {fim && !FINAIS.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
-            <button type="button" onClick={() => escolher(x.id)} title={x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : "Últimos 30 dias"}
+            {fim && !FORA.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
+            <button type="button" onClick={() => escolher(x.id)} title={x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
               className={cn("min-w-[96px] rounded-xl border px-2 py-1.5 text-left",
                 ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
               <span className="block whitespace-nowrap text-[11px] font-semibold leading-tight">{x.nome}</span>
               <span className="flex items-baseline gap-1.5">
                 <b className="text-xl leading-tight">{x.total}</b>
                 {x.atrasados > 0 && <span className={cn("whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold", ativa === x.id ? "bg-white text-erro" : "bg-erro-suave text-erro")}>{x.atrasados} {x.atrasados === 1 ? "parado" : "parados"}</span>}
-                {fim && <span className={cn("text-[10px]", ativa === x.id ? "text-white/80" : "text-texto/60")}>30 dias</span>}
+                {FINAIS.includes(x.id) && <span className={cn("text-[10px]", ativa === x.id ? "text-white/80" : "text-texto/60")}>30 dias</span>}
               </span>
             </button>
           </div>
@@ -140,7 +140,7 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?
           <option value="">Todos os responsáveis</option>
           {nomes.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
-        {!FINAIS.includes(e.etapa) && (
+        {!FORA.includes(e.etapa) && (
           <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-titulo">
             <input type="checkbox" className="h-4 w-4 accent-marca" checked={soParados} onChange={(ev) => setSoParados(ev.target.checked)} /> Só parados
           </label>
@@ -157,7 +157,8 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?
             </span>
           </div>
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
-          <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}</p>
+          <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
+          {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
         </button>
       ))}
     </div>
@@ -403,6 +404,129 @@ function Marca3({ rotulo, valor, perigo, onMudar }: { rotulo: string; valor: boo
   );
 }
 
+/** Um contrato na ficha, com o botão de status (próximos status pela lógica do Panorama; final e reabrir pedem motivo). */
+function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarregar: () => void; reverter?: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [etapa, setEtapa] = useState<Etapa | "">("");
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const opcoes = it.proximas ?? proximas(it.etapa);
+  const pedeMotivo = !!etapa && (FINAIS.includes(etapa) || FORA.includes(it.etapa));
+  const fim = FINAIS.includes(it.etapa);
+  async function salvar() {
+    if (!etapa) return;
+    setSalvando(true); setErro("");
+    try { await apiMesa.marcarStatus(it.chave, etapa, motivo.trim()); setAberto(false); setEtapa(""); setMotivo(""); recarregar(); }
+    catch { setErro("Não foi possível marcar agora. Tente de novo."); }
+    finally { setSalvando(false); }
+  }
+  return (
+    <div className={cn("rounded-lg border px-2.5 py-1.5 text-sm", it.atrasado ? "border-erro/50 bg-erro-suave/40" : fim ? "border-borda bg-white/70" : "border-borda bg-white")}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", fim ? "bg-bloco text-titulo" : it.etapa === "REVISAR" ? "bg-destaque-suave text-alerta-texto" : "bg-marca text-white")}>{it.etapaNome ?? NOME_ETAPA[it.etapa] ?? it.etapa}</span>
+        <b className="text-titulo">{[it.banco, it.tabela].filter(Boolean).join(" · ") || it.contrato}</b>
+        {it.valor ? <span>{moeda(it.valor)}</span> : null}
+        <span className="text-texto/70">{it.status}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</span>
+        {!fim && <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>}
+        {it.etapa === "REVERSAO" && reverter && (
+          <button type="button" onClick={reverter}
+            className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</button>
+        )}
+        <button type="button" onClick={() => setAberto(!aberto)}
+          className={cn("inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold", fim ? "ml-auto" : "", aberto ? "border-marca bg-gelo text-marca" : "border-borda bg-white text-marca hover:bg-gelo")}>
+          {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
+        </button>
+      </div>
+      {it.alerta && (
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</span>
+          {opcoes.includes("RECUSADO") && !aberto && (
+            <button type="button" onClick={() => { setAberto(true); setEtapa("RECUSADO"); }} className="text-xs font-semibold text-erro hover:underline">Confirmar recusa</button>
+          )}
+        </div>
+      )}
+      {aberto && (
+        <div className="mt-2 space-y-2 rounded-lg bg-bloco p-2">
+          <div className="flex flex-wrap gap-1.5">
+            {opcoes.map((op) => (
+              <button key={op} type="button" onClick={() => setEtapa(op)}
+                className={cn("rounded-full border px-2.5 py-1 text-xs font-semibold",
+                  etapa === op ? (FINAIS.includes(op) ? "border-erro bg-erro text-white" : "border-marca bg-marca text-white")
+                    : FINAIS.includes(op) ? "border-erro/40 bg-white text-erro" : "border-borda bg-white text-titulo hover:border-marca/40")}>
+                {NOME_ETAPA[op] ?? op}
+              </button>
+            ))}
+          </div>
+          {etapa && (
+            <div className="flex flex-wrap gap-2">
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200}
+                placeholder={pedeMotivo ? "Motivo (obrigatório)" : "Observação (opcional)"} className="h-9 min-w-0 flex-1 rounded-xl border border-borda bg-white px-3 text-sm" />
+              <Button className="h-9 text-sm" disabled={salvando || (pedeMotivo && motivo.trim().length < 3)} onClick={salvar}>
+                {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Marcar {NOME_ETAPA[etapa]}
+              </Button>
+            </div>
+          )}
+          {erro && <p className="text-xs text-erro">{erro}</p>}
+          <p className="text-[11px] text-texto/70">Vale até o Panorama trazer uma tarefa mais nova deste contrato.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Fila do financeiro: contratos pagos à espera da baixa da comissão. "Comissão recebida" no Panorama já conta como baixa. */
+function VisaoFinanceiro({ abrirFicha }: { abrirFicha: (cpf: string) => void }) {
+  const [d, setD] = useState<Financeiro>();
+  const [obs, setObs] = useState<Record<string, string>>({});
+  const [erro, setErro] = useState(false);
+  const ler = () => apiMesa.financeiro().then((x) => { setD(x); setErro(false); }).catch(() => setErro(true));
+  useEffect(() => { ler(); }, []);
+  if (!d) return <Card><p className="text-sm">{erro ? "Não foi possível carregar a fila do financeiro." : "Carregando a fila do financeiro…"}</p></Card>;
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">Pagos para dar baixa</p>
+          <p className="text-3xl font-bold text-titulo">{d.fila.length}</p>
+          <p className="text-sm">{moeda(d.totalFila)} em contratos</p>
+        </Card>
+      </div>
+      <Card className="space-y-2">
+        <CardTitle>Dar baixa na comissão</CardTitle>
+        <p className="text-xs text-texto/70">Mais antigo primeiro. Quando o Panorama marca &ldquo;Comissão recebida&rdquo;, o contrato sai daqui sozinho.</p>
+        {d.fila.length === 0 && <p className="text-sm text-texto/70">Nenhum pago esperando baixa.</p>}
+        {d.fila.map((p) => (
+          <div key={p.chave} className="flex flex-wrap items-center gap-2 border-t border-borda py-2 text-sm first:border-t-0">
+            <button type="button" onClick={() => abrirFicha(p.cpf)} className="min-w-0 text-left">
+              <b className="text-titulo hover:underline">{p.nome || mascaraCpf(p.cpf)}</b>
+              <span className="block text-xs text-texto/70">{[p.banco, p.tabela, p.contrato].filter(Boolean).join(" · ")} · pago em {dia(p.desde)}</span>
+            </button>
+            <span className="ml-auto font-semibold text-titulo">{moeda(p.valor)}</span>
+            <input value={obs[p.chave] ?? ""} onChange={(e) => setObs({ ...obs, [p.chave]: e.target.value })} placeholder="Obs. (opcional)" maxLength={200}
+              className="h-9 w-44 rounded-xl border border-borda px-2 text-sm" />
+            <Button className="h-9 text-sm" onClick={() => apiMesa.baixa(p.chave, (obs[p.chave] ?? "").trim()).then(ler).catch(() => setErro(true))}>
+              <Check className="h-4 w-4" /> Dar baixa
+            </Button>
+          </div>
+        ))}
+        {erro && <p className="text-xs text-erro">Não foi possível dar a baixa agora. Tente de novo.</p>}
+      </Card>
+      {d.baixados.length > 0 && (
+        <Card className="space-y-2">
+          <CardTitle>Já baixados</CardTitle>
+          {d.baixados.slice(0, 30).map((p) => (
+            <p key={p.chave} className="flex flex-wrap gap-x-2 border-t border-borda py-1.5 text-sm first:border-t-0">
+              <b className="text-titulo">{p.nome || mascaraCpf(p.cpf)}</b><span>{moeda(p.valor)}</span>
+              <span className="ml-auto text-xs text-texto/70">{p.baixa ? `baixa por ${p.baixa.por} em ${dia(p.baixa.em)}${p.baixa.obs ? ` · ${p.baixa.obs}` : ""}` : "Comissão recebida no Panorama"}</span>
+            </p>
+          ))}
+        </Card>
+      )}
+    </div>
+  );
+}
+
 /** Ficha do cliente: cadastro com marcas, benefícios, contratos, pedidos, linha do tempo e ações. */
 function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () => void; aoAgendar: () => void }) {
   const [marcas, setMarcas] = useState(f.marcas);
@@ -423,23 +547,25 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             <p className="text-sm">{SETORES[f.setor]} · {f.responsavel}</p>
           </div>
         </div>
-        {f.esteira.length > 0 && (
+        {f.esteira.filter((x) => !FINAIS.includes(x.etapa)).length > 0 && (
           <div className="space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-wide text-titulo">Na esteira</p>
-            {f.esteira.map((it) => (
-              <div key={it.chave} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border px-2.5 py-1.5 text-sm", it.atrasado ? "border-erro/50 bg-erro-suave/40" : "border-borda bg-white")}>
-                <span className="rounded-full bg-marca px-2 py-0.5 text-[11px] font-semibold text-white">{it.etapaNome ?? it.etapa}</span>
-                <b className="text-titulo">{[it.banco, it.tabela].filter(Boolean).join(" · ") || it.contrato}</b>
-                {it.valor ? <span>{moeda(it.valor)}</span> : null}
-                <span className="text-texto/70">{it.status}</span>
-                <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>
-                {it.etapa === "REVERSAO" && (
-                  <button type="button" onClick={() => setRevertendo(it)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</button>
-                )}
-              </div>
+            {f.esteira.filter((x) => !FINAIS.includes(x.etapa)).map((it) => (
+              <ContratoFicha key={it.chave} it={it} recarregar={recarregar} reverter={() => setRevertendo(it)} />
             ))}
           </div>
+        )}
+        {f.esteira.some((x) => FINAIS.includes(x.etapa)) && (
+          <details className="rounded-lg border border-borda bg-bloco/50 px-2.5 py-1.5">
+            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">
+              Encerrados nos últimos 30 dias · {f.esteira.filter((x) => FINAIS.includes(x.etapa)).length}
+            </summary>
+            <div className="mt-1.5 space-y-1.5">
+              {f.esteira.filter((x) => FINAIS.includes(x.etapa)).map((it) => (
+                <ContratoFicha key={it.chave} it={it} recarregar={recarregar} />
+              ))}
+            </div>
+          </details>
         )}
         <div className="flex flex-wrap gap-2">
           <Marca3 rotulo="Blacklist" perigo valor={marcas.blacklist} onMudar={(v) => mudarMarca("blacklist", v)} />
@@ -555,7 +681,7 @@ export default function Mesa() {
   const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
   const [esteira, setEsteira] = useState<Esteira>();
   const [gestao, setGestao] = useState(false);
-  const [visao, setVisao] = useState<"operacao" | "gestao">("operacao");
+  const [visao, setVisao] = useState<"operacao" | "gestao" | "financeiro">("operacao");
   const [painel, setPainel] = useState<Gestao>();
   const [respFila, setRespFila] = useState("");
   useEffect(() => { if (visao === "gestao") apiMesa.gestao().then(setPainel).catch(() => undefined); }, [visao]);
@@ -582,7 +708,7 @@ export default function Mesa() {
     return () => clearInterval(t);
   }, [etapa]);
   useEffect(() => { if (cpf) apiMesa.ficha(cpf).then(setFicha); }, [cpf]);
-  const recarregarFicha = () => { if (cpf) apiMesa.ficha(cpf).then(setFicha); carregar(); };
+  const recarregarFicha = () => { if (cpf) apiMesa.ficha(cpf).then(setFicha); carregar(); apiMesa.esteira(etapa).then(setEsteira).catch(() => undefined); };
 
   const visiveis = useMemo(() => tarefas.filter((t) => (!setor || t.setor === setor)
     && (!busca || t.cliente.nome.toLowerCase().includes(busca.toLowerCase()) || t.cliente.cpf.includes(soDigitos(busca) || "§"))), [tarefas, setor, busca]);
@@ -617,6 +743,12 @@ export default function Mesa() {
               <button type="button" onClick={() => setVisao(visao === "gestao" ? "operacao" : "gestao")}
                 className={cn("whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "gestao" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>Gestão</button>
             )}
+            {gestao && (
+              <button type="button" onClick={() => setVisao(visao === "financeiro" ? "operacao" : "financeiro")}
+                className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "financeiro" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>
+                <Banknote className="h-4 w-4" /> Financeiro{esteira?.financeiro ? <span className={cn("rounded-full px-1.5 text-[11px] font-bold", visao === "financeiro" ? "bg-white text-marca" : "bg-marca text-white")}>{esteira.financeiro}</span> : null}
+              </button>
+            )}
             <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>
             {gestao && <Link href="/equipe/funil" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Funil</Link>}
             <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
@@ -625,9 +757,14 @@ export default function Mesa() {
           </nav>
         </div>
         <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setRespFila(""); setAba("esteira"); setVisao("operacao"); }} />
-        {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}</p>}
+        {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}
+          {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
+            <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira; {esteira.faxina.revisar} parados há mais de 90 dias em &ldquo;Parados para revisar&rdquo;{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>
+          )}</p>}
       </header>
-      {visao === "gestao" ? (
+      {visao === "financeiro" ? (
+        <div className="p-4"><VisaoFinanceiro abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
+      ) : visao === "gestao" ? (
         <div className="p-4">
           <VisaoGestao g={painel} abrirFila={(et, r) => { setEtapa(et); setRespFila(r ?? ""); setAba("esteira"); setVisao("operacao"); }}
             abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} />

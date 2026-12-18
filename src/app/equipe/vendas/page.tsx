@@ -95,14 +95,19 @@ const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 /** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
 const pedeHumanoSemDono = (c: CardKanban) => c.etiquetas.includes("Pediu humano") && (c.posseTipo !== "TIME" || c.responsavel === "Time (sem nome)");
 
+// o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
+const aguardaTime = (c: CardKanban) => !!c.doTime && !(c.posseTipo === "TIME" && !!c.responsavel) && !c.campanha;
+
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
   const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
+  const aguarda = aguardaTime(c);
   const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
-      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
+      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : aguarda ? "border-destaque ring-2 ring-destaque/30" : "border-borda")}>
+      {aguarda && <p className="-mx-2.5 -mt-2.5 mb-1.5 rounded-t-xl bg-acao px-2.5 py-1 text-[11px] font-bold text-white">Aguardando o time · ninguém assumiu</p>}
       <div className="flex items-start justify-between gap-2">
         <p className="line-clamp-1 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
@@ -234,7 +239,8 @@ export default function Vendas() {
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
   const [verCampanha, setVerCampanha] = useState(false);
-  const [verRobo, setVerRobo] = useState(false);   // cards que ficam com o robô (funil): escondidos por padrão
+  const [verRobo, setVerRobo] = useState(false);
+  const [soAguarda, setSoAguarda] = useState(false);   // só os que o robô passou para o time e ninguém assumiu   // cards que ficam com o robô (funil): escondidos por padrão
   // visões: "minha" (vendedor: os cards dele + quem pediu humano e está sem dono), "geral" (todos) e "back" (Pedido e Contrato
   // em andamento, atrasado primeiro). Vendedor abre na "minha", gestão na "geral". A escolha fica lembrada no navegador.
   const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back" | "entrada">("geral");
@@ -277,10 +283,11 @@ export default function Vendas() {
       && (tudo || verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
       && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
+      && (!soAguarda || aguardaTime(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back, entrada]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back, entrada, soAguarda]);
   useEffect(() => { setBuscaViva(!!busca.trim()); }, [busca]);
   const entradaLista = useMemo(() => [...filtrados].sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [filtrados]);
   const robo = useMemo(() => {
@@ -303,7 +310,8 @@ export default function Vendas() {
   const doGrupo = (id: string) => {
     if (id === "ENTROU" && quadroNormal) return entrouHoje;
     const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
-    return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l;
+    // quem teve interação mais recente (cliente, robô ou time) sobe para o topo da coluna
+    return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l.sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
   };
   const it = k?.itens.find((x) => x.chave === sel) ?? aband?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
@@ -321,6 +329,9 @@ export default function Vendas() {
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
           <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
         {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
+        <button type="button" onClick={() => setSoAguarda(!soAguarda)} title="O robô passou para o time e ninguém assumiu"
+          className={cn("rounded-full px-3 py-1 text-xs font-semibold", soAguarda ? "bg-acao text-white" : "bg-destaque-suave text-alerta-texto")}>
+          Aguardando o time · {(k?.itens ?? []).filter(aguardaTime).length}</button>
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"

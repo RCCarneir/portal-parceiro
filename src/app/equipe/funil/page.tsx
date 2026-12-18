@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const PERIODOS: [Periodo, string][] = [[1, "Hoje"], [7, "7 dias"], [30, "30 dias"]];
 const hora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const horas = (h: number | null) => (h == null ? "—" : h < 24 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d ${Math.round(h % 24)} h`);
+const horas = (h: number | null) => (h == null ? "—" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 24 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d ${Math.round(h % 24)} h`);
 const pct = (v: number | null) => (v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const fone = (t: string) => {
   const d = t.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
@@ -196,8 +196,8 @@ export default function FunilPage() {
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Numero rotulo="Entradas" valor={f.novos} sub="oportunidades criadas (mesma conta do Atlas)" />
-              <Numero rotulo="Com movimento" valor={mov?.total ?? 0} sub={`escreveram, receberam toque ou mexeram na LP · ${pedido?.total ?? 0} viraram pedido`} />
-              <Numero rotulo="Pedidos" valor={f.pedidos.qtd} sub={`${moeda(f.pedidos.valor)} · operações criadas (mesma conta do Atlas)`} />
+              <Numero rotulo="Com movimento" valor={mov?.total ?? 0} sub={`escreveram, receberam toque ou mexeram na LP · ${pedido?.total ?? 0} pessoas viraram pedido`} />
+              <Numero rotulo="Pedidos" valor={f.pedidos.qtd} sub={`${moeda(f.pedidos.valor)} · operações criadas, conta cada tentativa e reprovada (mesma conta do Atlas)`} />
               <Numero rotulo="Pagos" valor={f.pagos.qtd} sub={`${moeda(f.pagos.valor)} · esteira da Mesa`} />
             </div>
             <Resumo f={f} />

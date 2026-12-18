@@ -6,7 +6,7 @@ import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiVendas, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { apiVendas, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -97,6 +97,8 @@ const pedeHumanoSemDono = (c: CardKanban) => c.etiquetas.includes("Pediu humano"
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
+  // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
+  const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
   const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
@@ -109,6 +111,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+        {parado24 && <span className="rounded-full bg-erro px-1.5 py-0.5 font-bold text-white">Parado {Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5) >= 1 ? `${Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5)} d` : "+24 h"}</span>}
         {c.motivoTime && c.motivoTime !== "Com o time" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
         {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
@@ -241,6 +244,12 @@ export default function Vendas() {
     if (salvo === "back" || salvo === "minha" || salvo === "geral" || salvo === "entrada") { setVisaoEstado(salvo); return; }
     apiComissoes.eu().then((e) => setVisaoEstado(e.pode_fechar ? "geral" : "minha")).catch(() => setVisaoEstado("minha"));
   }, []);
+  // gestão: Encerrados (recusa/despedida, saíram do quadro) e Abandonados (do time, parados há 3 dias)
+  const [gestor, setGestor] = useState(false);
+  useEffect(() => { apiComissoes.eu().then((e) => setGestor(!!e.pode_fechar)).catch(() => setGestor(false)); }, []);
+  const [lista, setLista] = useState<"" | "encerrados" | "abandonados">("");
+  const [aband, setAband] = useState<Abandonados>();
+  useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
   const setVisao = (v: "minha" | "geral" | "back" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
   const entrada = visao === "entrada";
   const [buscaViva, setBuscaViva] = useState(false);
@@ -296,7 +305,7 @@ export default function Vendas() {
     const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
     return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l;
   };
-  const it = k?.itens.find((x) => x.chave === sel);
+  const it = k?.itens.find((x) => x.chave === sel) ?? aband?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
     <div className="min-h-dvh">
@@ -316,6 +325,12 @@ export default function Vendas() {
           Sem resposta há +{k?.minutos ?? 30} min</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
           className={chip(verCampanha)}>Foram para campanha · {(k?.itens ?? []).filter((c) => c.campanha).length}</button>
+        {gestor && <>
+          <button type="button" onClick={() => setLista(lista === "encerrados" ? "" : "encerrados")} title="O robô ou o time recusou ou se despediu e o cliente não voltou a escrever. Saíram do quadro do dia."
+            className={chip(lista === "encerrados")}>Encerrados · {k?.totalEncerrados ?? 0}</button>
+          <button type="button" onClick={() => setLista(lista === "abandonados" ? "" : "abandonados")} title="Cards do time parados há 3 dias ou mais (olha 7 dias)"
+            className={cn("rounded-full px-3 py-1 text-xs font-semibold", lista === "abandonados" ? "bg-erro text-white" : "bg-erro-suave text-erro")}>Abandonados{aband ? ` · ${aband.total}` : ""}</button>
+        </>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, ticket ou CPF" className="h-9 w-52 rounded-xl border border-borda px-2 text-sm" />
           <select value={canal} onChange={(e) => setCanal(e.target.value)} className="h-9 rounded-xl border border-borda bg-white px-2 text-sm">
@@ -346,7 +361,37 @@ export default function Vendas() {
           {" "}<button type="button" onClick={() => window.location.reload()} className="font-semibold underline">Recarregar</button>
         </p>)}
       <div className="flex gap-4 p-4">
-        {entrada ? (
+        {lista === "encerrados" ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Encerrados nos últimos {k?.dias ?? 3} dias · {k?.totalEncerrados ?? 0} · voltam ao quadro se o cliente escrever de novo</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {(k?.encerrados ?? []).map((c) => (
+                <li key={c.chave} className="grid grid-cols-[110px_minmax(0,1.3fr)_minmax(0,1.5fr)_auto] items-center gap-3 px-3 py-2 text-sm">
+                  <span className="text-xs text-texto/70">{c.em ? hora(c.em) : "-"}<br />{c.ticket ? `#${c.ticket}` : ""}</span>
+                  <b className="truncate text-titulo">{c.nome || "Sem nome"}</b>
+                  <span className="truncate text-xs font-semibold text-titulo">{c.motivo}</span>
+                  <span className="rounded-full bg-bloco px-1.5 py-0.5 text-[11px] font-semibold text-titulo">parou em {nomeEtapa[c.coluna] ?? c.coluna}</span>
+                </li>))}
+              {(k?.encerrados ?? []).length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nada encerrado.</li>}
+            </ul>
+          </div>
+        ) : lista === "abandonados" ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Do time e parados há {aband?.dias ?? 3} dias ou mais · {aband?.total ?? "…"} · abra para reatribuir</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {(aband?.itens ?? []).map((c) => (
+                <li key={c.chave}>
+                  <button type="button" onClick={() => setSel(c.chave)} className={cn("grid w-full grid-cols-[90px_minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gelo", sel === c.chave && "bg-gelo")}>
+                    <span className="text-xs font-bold text-erro">{Math.floor(c.paradoMin / 1440)} d parado<br /><span className="font-normal text-texto/70">{c.ticket ? `#${c.ticket}` : ""}</span></span>
+                    <b className="truncate text-titulo">{c.nome || "Sem nome"}</b>
+                    <span className="truncate text-xs">{c.responsavel || "sem dono"} · {c.motivoTime}</span>
+                    <span className="rounded-full bg-bloco px-1.5 py-0.5 text-[11px] font-semibold text-titulo">{nomeEtapa[c.coluna] ?? c.coluna}</span>
+                  </button>
+                </li>))}
+              {aband && aband.itens.length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nenhum abandonado.</li>}
+            </ul>
+          </div>
+        ) : entrada ? (
           <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
             <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Tudo o que entrou nos últimos {k?.dias ?? 3} dias · {entradaLista.length} · do mais novo para o mais antigo</p>
             <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">

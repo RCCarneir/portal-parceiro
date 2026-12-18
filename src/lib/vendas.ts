@@ -78,7 +78,13 @@ export interface Kanban {
   agora?: string;
   atendentesSemNome: string[];
   regraTime?: { paradoMin: number; valorMin: number };
+  // regra 1 do legado: recusa/despedida do robô ou do time e o cliente não voltou. Saem do quadro do dia.
+  encerrados?: Encerrado[];
+  totalEncerrados?: number;
 }
+export interface Encerrado { chave: string; nome: string; ticket: string | null; motivo: string; em: string | null; coluna: ColunaKanban }
+// só gestão: do time e parados há N dias (padrão 3), olhando 7 dias
+export interface Abandonados { itens: (CardKanban & { paradoMin: number })[]; total: number; dias: number }
 
 const espera = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const ha = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
@@ -145,6 +151,10 @@ const exemplo = {
     return { colunas: COLS, itens: exKanban.map((x) => ({ ...x })), total: exKanban.length, dias, minutos: 30,
       equipe: ["Carrera", "Ana", "Bruno"], atendentesSemNome: ["9", "11"], regraTime: { paradoMin: 60, valorMin: 3000 } };
   },
+  async abandonados(): Promise<Abandonados> {
+    await espera();
+    return { itens: exKanban.slice(0, 1).map((x) => ({ ...x, paradoMin: 60 * 24 * 4 })), total: 1, dias: 3 };
+  },
   async card(d: { chave: string; responsavel?: string; etiquetas?: string[] }): Promise<{ ok: boolean; responsavel: string; etiquetas: string[] }> {
     await espera(150);
     exKanban = exKanban.map((x) => x.chave !== d.chave ? x : {
@@ -177,6 +187,7 @@ const real: typeof exemplo = {
   fila: () => chamar("/fila"),
   conversa: (chave) => chamar(`/conversa/${chave}`),
   kanban: (dias = 3) => chamar(`/kanban?dias=${dias}`),
+  abandonados: () => chamar("/abandonados"),
   card: (d) => chamar("/card", d),
   atendente: (d) => chamar("/atendente", d),
   novoAtendimento: (d) => chamar("/atendimento", d),

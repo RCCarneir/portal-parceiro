@@ -95,8 +95,12 @@ const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 /** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
 
 // o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
+// Fica fora: contrato e pedido (são do Back office), ticket já fechado na Lansip e card de teste.
+const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando resposta", "Pedido feito"];
 const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && !c.campanha
-  && !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
+  && !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)")
+  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO"
+  && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;

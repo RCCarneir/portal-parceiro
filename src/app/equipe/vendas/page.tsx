@@ -97,10 +97,13 @@ const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 // o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
 // Fica fora: contrato e pedido (são do Back office), ticket já fechado na Lansip e card de teste.
 const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando resposta", "Pedido feito"];
-const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && !c.campanha
-  && !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)")
-  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO"
-  && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
+const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
+const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
+// transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
+const pegarBack = (c: CardKanban) => (c.motivoTime ?? "").startsWith("Na fila Back") && valePegar(c);
+// o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
+const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)
+  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
@@ -254,7 +257,8 @@ export default function Vendas() {
   }, []);
   // gestão: Encerrados (recusa/despedida, saíram do quadro) e Abandonados (do time, parados há 3 dias)
   const [gestor, setGestor] = useState(false);
-  useEffect(() => { apiComissoes.eu().then((e) => setGestor(!!e.pode_fechar)).catch(() => setGestor(false)); }, []);
+  const [perfil, setPerfil] = useState<string | null>(null);
+  useEffect(() => { apiComissoes.eu().then((e) => { setGestor(!!e.pode_fechar); setPerfil(e.perfil); }).catch(() => setGestor(false)); }, []);
   const [lista, setLista] = useState<"" | "encerrados" | "abandonados">("");
   const [aband, setAband] = useState<Abandonados>();
   useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
@@ -285,7 +289,7 @@ export default function Vendas() {
       && (tudo || verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
       && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
-      && (!soAguarda || aguardaTime(c))
+      && (!soAguarda || aguardaTime(c) || pegarBack(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
@@ -317,9 +321,19 @@ export default function Vendas() {
   };
   // fila comum: o robô passou para o time e ninguém assumiu. Aparece para todos na Minha fila; quem pegar primeiro assume.
   // Quem espera há mais tempo primeiro.
-  const paraPegar = useMemo(() => (k?.itens ?? []).filter(aguardaTime)
-    .filter((c) => !canal || c.canal === canal)
-    .sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? "")), [k, canal]);
+  const fila = (f: (c: CardKanban) => boolean) => (k?.itens ?? []).filter(f).filter((c) => !canal || c.canal === canal)
+    .sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? ""));
+  const pegarV = useMemo(() => fila(aguardaTime), [k, canal]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pegarB = useMemo(() => fila(pegarBack), [k, canal]);     // eslint-disable-line react-hooks/exhaustive-deps
+  // Minha fila: vendas vê a de vendas, back office vê a do Back office; gestão e quem não tem perfil vê as duas.
+  // Visão geral: as duas. Aba Back office: só a do Back office.
+  const faixas: { titulo: string; lista: CardKanban[] }[] = [];
+  if (!busca.trim() && lista === "" && !verCampanha && !entrada) {
+    const souBack = perfil === "BACK", souVendas = perfil === "VENDAS";
+    if ((visao === "geral" || (visao === "minha" && !souBack)) && !back) faixas.push({ titulo: "Para pegar · Vendas", lista: pegarV });
+    if (back || visao === "geral" || (visao === "minha" && !souVendas)) faixas.push({ titulo: "Para pegar · Back office", lista: pegarB });
+  }
+  const paraPegarTodos = [...pegarV, ...pegarB];
   const [pegando, setPegando] = useState("");
   const assumir = async (c: CardKanban) => {
     if (!eu) return;
@@ -327,7 +341,7 @@ export default function Vendas() {
     try {
       // confere na hora: se alguém já pegou, não passa por cima
       const atual = (await apiVendas.kanban(dias)).itens.find((x) => x.chave === c.chave);
-      if (atual && !aguardaTime(atual) && atual.responsavel !== eu) { setFalha(`${atual.responsavel} já assumiu este cliente.`); }
+      if (atual && !aguardaTime(atual) && !pegarBack(atual) && atual.responsavel !== eu) { setFalha(`${atual.responsavel} já assumiu este cliente.`); }
       else { await apiVendas.card({ chave: c.chave, responsavel: eu }); setSel(c.chave); }
       carregar();
     } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setPegando(""); }
@@ -350,7 +364,7 @@ export default function Vendas() {
         {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
         <button type="button" onClick={() => setSoAguarda(!soAguarda)} title="O robô passou para o time e ninguém assumiu"
           className={cn("rounded-full px-3 py-1 text-xs font-semibold", soAguarda ? "bg-acao text-white" : "bg-destaque-suave text-alerta-texto")}>
-          Aguardando o time · {(k?.itens ?? []).filter(aguardaTime).length}</button>
+          Aguardando o time · {paraPegarTodos.length}</button>
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
@@ -381,13 +395,13 @@ export default function Vendas() {
           {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
         </div>)}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
-      {(visao === "minha" || visao === "geral") && !busca.trim() && lista === "" && !verCampanha && (
-        <div className="border-b border-borda bg-destaque-suave/60 px-4 py-2">
-          <p className="mb-1.5 text-sm font-bold text-alerta-texto">Para pegar · {paraPegar.length}{paraPegar.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando o time agora."}</p>
-          {paraPegar.length > 0 && (
+      {faixas.map((fx) => (
+        <div key={fx.titulo} className={cn("border-b border-borda px-4 py-2", fx.lista.length ? "bg-destaque-suave" : "bg-white")}>
+          <p className={cn("mb-1.5 text-sm font-bold", fx.lista.length ? "text-alerta-texto" : "text-texto/60")}>{fx.titulo} · {fx.lista.length}{fx.lista.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando agora."}</p>
+          {fx.lista.length > 0 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {paraPegar.slice(0, 30).map((c) => (
-                <div key={c.chave} className="w-64 shrink-0 rounded-xl border border-destaque bg-white p-2 text-sm shadow-sm">
+              {fx.lista.slice(0, 30).map((c) => (
+                <div key={c.chave} className="w-64 shrink-0 rounded-xl border-2 border-destaque bg-white p-2 text-sm shadow-sm">
                   <div className="flex items-start justify-between gap-2">
                     <button type="button" onClick={() => setSel(c.chave)} className="line-clamp-1 text-left font-semibold text-titulo hover:underline">{c.nome || "Sem nome"}</button>
                     {c.ticket && <span className="shrink-0 text-[11px] font-semibold text-texto/70">#{c.ticket}</span>}
@@ -397,7 +411,7 @@ export default function Vendas() {
                     {pegando === c.chave ? "Assumindo…" : eu ? "Assumir" : "Entre com seu login para assumir"}</Button>
                 </div>))}
             </div>)}
-        </div>)}
+        </div>))}
       {falha && (
         <p className="px-4 pt-2 text-sm text-erro">
           {falha === "rede"

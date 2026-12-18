@@ -6,7 +6,7 @@ import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiVendas, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { apiVendas, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -93,10 +93,22 @@ const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-ora
 const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 
 /** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
-const pedeHumanoSemDono = (c: CardKanban) => c.etiquetas.includes("Pediu humano") && (c.posseTipo !== "TIME" || c.responsavel === "Time (sem nome)");
+
+// o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
+// Fica fora: contrato e pedido (são do Back office), ticket já fechado na Lansip e card de teste.
+const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando resposta", "Pedido feito"];
+const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
+const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
+// transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
+const pegarBack = (c: CardKanban) => (c.motivoTime ?? "").startsWith("Na fila Back") && valePegar(c);
+// o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
+const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)
+  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
+  // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
+  const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
   const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
@@ -109,6 +121,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
+        {parado24 && <span className="rounded-full bg-erro px-1.5 py-0.5 font-bold text-white">Parado {Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5) >= 1 ? `${Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5)} d` : "+24 h"}</span>}
         {c.motivoTime && c.motivoTime !== "Com o time" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
         {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
@@ -231,7 +244,8 @@ export default function Vendas() {
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
   const [verCampanha, setVerCampanha] = useState(false);
-  const [verRobo, setVerRobo] = useState(false);   // cards que ficam com o robô (funil): escondidos por padrão
+  const [verRobo, setVerRobo] = useState(false);
+  const [soAguarda, setSoAguarda] = useState(false);   // só os que o robô passou para o time e ninguém assumiu   // cards que ficam com o robô (funil): escondidos por padrão
   // visões: "minha" (vendedor: os cards dele + quem pediu humano e está sem dono), "geral" (todos) e "back" (Pedido e Contrato
   // em andamento, atrasado primeiro). Vendedor abre na "minha", gestão na "geral". A escolha fica lembrada no navegador.
   const [visao, setVisaoEstado] = useState<"minha" | "geral" | "back" | "entrada">("geral");
@@ -241,6 +255,13 @@ export default function Vendas() {
     if (salvo === "back" || salvo === "minha" || salvo === "geral" || salvo === "entrada") { setVisaoEstado(salvo); return; }
     apiComissoes.eu().then((e) => setVisaoEstado(e.pode_fechar ? "geral" : "minha")).catch(() => setVisaoEstado("minha"));
   }, []);
+  // gestão: Encerrados (recusa/despedida, saíram do quadro) e Abandonados (do time, parados há 3 dias)
+  const [gestor, setGestor] = useState(false);
+  const [perfil, setPerfil] = useState<string | null>(null);
+  useEffect(() => { apiComissoes.eu().then((e) => { setGestor(!!e.pode_fechar); setPerfil(e.perfil); }).catch(() => setGestor(false)); }, []);
+  const [lista, setLista] = useState<"" | "encerrados" | "abandonados">("");
+  const [aband, setAband] = useState<Abandonados>();
+  useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
   const setVisao = (v: "minha" | "geral" | "back" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
   const entrada = visao === "entrada";
   const [buscaViva, setBuscaViva] = useState(false);
@@ -266,12 +287,13 @@ export default function Vendas() {
     return (k?.itens ?? []).filter((c) =>
       (tudo || (verCampanha ? c.campanha : !c.campanha))
       && (tudo || verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
-      && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
+      && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
+      && (!soAguarda || aguardaTime(c) || pegarBack(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back, entrada]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, visao, verRobo, back, entrada, soAguarda]);
   useEffect(() => { setBuscaViva(!!busca.trim()); }, [busca]);
   const entradaLista = useMemo(() => [...filtrados].sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [filtrados]);
   const robo = useMemo(() => {
@@ -294,9 +316,37 @@ export default function Vendas() {
   const doGrupo = (id: string) => {
     if (id === "ENTROU" && quadroNormal) return entrouHoje;
     const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
-    return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l;
+    // quem teve interação mais recente (cliente, robô ou time) sobe para o topo da coluna
+    return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l.sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
   };
-  const it = k?.itens.find((x) => x.chave === sel);
+  // fila comum: o robô passou para o time e ninguém assumiu. Aparece para todos na Minha fila; quem pegar primeiro assume.
+  // Quem espera há mais tempo primeiro.
+  const fila = (f: (c: CardKanban) => boolean) => (k?.itens ?? []).filter(f).filter((c) => !canal || c.canal === canal)
+    .sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? ""));
+  const pegarV = useMemo(() => fila(aguardaTime), [k, canal]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pegarB = useMemo(() => fila(pegarBack), [k, canal]);     // eslint-disable-line react-hooks/exhaustive-deps
+  // Minha fila: vendas vê a de vendas, back office vê a do Back office; gestão e quem não tem perfil vê as duas.
+  // Visão geral: as duas. Aba Back office: só a do Back office.
+  const faixas: { titulo: string; lista: CardKanban[] }[] = [];
+  if (!busca.trim() && lista === "" && !verCampanha && !entrada) {
+    const souBack = perfil === "BACK", souVendas = perfil === "VENDAS";
+    if ((visao === "geral" || (visao === "minha" && !souBack)) && !back) faixas.push({ titulo: "Para pegar · Vendas", lista: pegarV });
+    if (back || visao === "geral" || (visao === "minha" && !souVendas)) faixas.push({ titulo: "Para pegar · Back office", lista: pegarB });
+  }
+  const paraPegarTodos = [...pegarV, ...pegarB];
+  const [pegando, setPegando] = useState("");
+  const assumir = async (c: CardKanban) => {
+    if (!eu) return;
+    setPegando(c.chave);
+    try {
+      // confere na hora: se alguém já pegou, não passa por cima
+      const atual = (await apiVendas.kanban(dias)).itens.find((x) => x.chave === c.chave);
+      if (atual && !aguardaTime(atual) && !pegarBack(atual) && atual.responsavel !== eu) { setFalha(`${atual.responsavel} já assumiu este cliente.`); }
+      else { await apiVendas.card({ chave: c.chave, responsavel: eu }); setSel(c.chave); }
+      carregar();
+    } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setPegando(""); }
+  };
+  const it = k?.itens.find((x) => x.chave === sel) ?? aband?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
     <div className="min-h-dvh">
@@ -312,10 +362,19 @@ export default function Vendas() {
         {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
           <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
         {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
+        <button type="button" onClick={() => setSoAguarda(!soAguarda)} title="O robô passou para o time e ninguém assumiu"
+          className={cn("rounded-full px-3 py-1 text-xs font-semibold", soAguarda ? "bg-acao text-white" : "bg-destaque-suave text-alerta-texto")}>
+          Aguardando o time · {paraPegarTodos.length}</button>
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
           className={chip(verCampanha)}>Foram para campanha · {(k?.itens ?? []).filter((c) => c.campanha).length}</button>
+        {gestor && <>
+          <button type="button" onClick={() => setLista(lista === "encerrados" ? "" : "encerrados")} title="O robô ou o time recusou ou se despediu e o cliente não voltou a escrever. Saíram do quadro do dia."
+            className={chip(lista === "encerrados")}>Encerrados · {k?.totalEncerrados ?? 0}</button>
+          <button type="button" onClick={() => setLista(lista === "abandonados" ? "" : "abandonados")} title="Cards do time parados há 3 dias ou mais (olha 7 dias)"
+            className={cn("rounded-full px-3 py-1 text-xs font-semibold", lista === "abandonados" ? "bg-erro text-white" : "bg-erro-suave text-erro")}>Abandonados{aband ? ` · ${aband.total}` : ""}</button>
+        </>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, ticket ou CPF" className="h-9 w-52 rounded-xl border border-borda px-2 text-sm" />
           <select value={canal} onChange={(e) => setCanal(e.target.value)} className="h-9 rounded-xl border border-borda bg-white px-2 text-sm">
@@ -336,6 +395,23 @@ export default function Vendas() {
           {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
         </div>)}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
+      {faixas.map((fx) => (
+        <div key={fx.titulo} className={cn("border-b border-borda px-4 py-2", fx.lista.length ? "bg-destaque-suave" : "bg-white")}>
+          <p className={cn("mb-1.5 text-sm font-bold", fx.lista.length ? "text-alerta-texto" : "text-texto/60")}>{fx.titulo} · {fx.lista.length}{fx.lista.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando agora."}</p>
+          {fx.lista.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {fx.lista.slice(0, 30).map((c) => (
+                <div key={c.chave} className="w-64 shrink-0 rounded-xl border-2 border-destaque bg-white p-2 text-sm shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <button type="button" onClick={() => setSel(c.chave)} className="line-clamp-1 text-left font-semibold text-titulo hover:underline">{c.nome || "Sem nome"}</button>
+                    {c.ticket && <span className="shrink-0 text-[11px] font-semibold text-texto/70">#{c.ticket}</span>}
+                  </div>
+                  <p className="line-clamp-1 text-xs text-texto/80">{c.motivoTime || "Pediu humano"} · {nomeEtapa[c.coluna] ?? c.coluna}{c.ultimaEm ? ` · ${hora(c.ultimaEm)}` : ""}</p>
+                  <Button className="mt-1.5 h-8 w-full text-xs" disabled={!eu || pegando === c.chave} onClick={() => assumir(c)}>
+                    {pegando === c.chave ? "Assumindo…" : eu ? "Assumir" : "Entre com seu login para assumir"}</Button>
+                </div>))}
+            </div>)}
+        </div>))}
       {falha && (
         <p className="px-4 pt-2 text-sm text-erro">
           {falha === "rede"
@@ -346,7 +422,37 @@ export default function Vendas() {
           {" "}<button type="button" onClick={() => window.location.reload()} className="font-semibold underline">Recarregar</button>
         </p>)}
       <div className="flex gap-4 p-4">
-        {entrada ? (
+        {lista === "encerrados" ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Encerrados nos últimos {k?.dias ?? 3} dias · {k?.totalEncerrados ?? 0} · voltam ao quadro se o cliente escrever de novo</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {(k?.encerrados ?? []).map((c) => (
+                <li key={c.chave} className="grid grid-cols-[110px_minmax(0,1.3fr)_minmax(0,1.5fr)_auto] items-center gap-3 px-3 py-2 text-sm">
+                  <span className="text-xs text-texto/70">{c.em ? hora(c.em) : "-"}<br />{c.ticket ? `#${c.ticket}` : ""}</span>
+                  <b className="truncate text-titulo">{c.nome || "Sem nome"}</b>
+                  <span className="truncate text-xs font-semibold text-titulo">{c.motivo}</span>
+                  <span className="rounded-full bg-bloco px-1.5 py-0.5 text-[11px] font-semibold text-titulo">parou em {nomeEtapa[c.coluna] ?? c.coluna}</span>
+                </li>))}
+              {(k?.encerrados ?? []).length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nada encerrado.</li>}
+            </ul>
+          </div>
+        ) : lista === "abandonados" ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Do time e parados há {aband?.dias ?? 3} dias ou mais · {aband?.total ?? "…"} · abra para reatribuir</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {(aband?.itens ?? []).map((c) => (
+                <li key={c.chave}>
+                  <button type="button" onClick={() => setSel(c.chave)} className={cn("grid w-full grid-cols-[90px_minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gelo", sel === c.chave && "bg-gelo")}>
+                    <span className="text-xs font-bold text-erro">{Math.floor(c.paradoMin / 1440)} d parado<br /><span className="font-normal text-texto/70">{c.ticket ? `#${c.ticket}` : ""}</span></span>
+                    <b className="truncate text-titulo">{c.nome || "Sem nome"}</b>
+                    <span className="truncate text-xs">{c.responsavel || "sem dono"} · {c.motivoTime}</span>
+                    <span className="rounded-full bg-bloco px-1.5 py-0.5 text-[11px] font-semibold text-titulo">{nomeEtapa[c.coluna] ?? c.coluna}</span>
+                  </button>
+                </li>))}
+              {aband && aband.itens.length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nenhum abandonado.</li>}
+            </ul>
+          </div>
+        ) : entrada ? (
           <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
             <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Tudo o que entrou nos últimos {k?.dias ?? 3} dias · {entradaLista.length} · do mais novo para o mais antigo</p>
             <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">

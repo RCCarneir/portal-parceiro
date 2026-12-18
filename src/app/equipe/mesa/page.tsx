@@ -106,11 +106,13 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
             {fim && !FORA.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
             <button type="button" onClick={() => escolher(x.id)} title={x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
               className={cn("min-w-[96px] rounded-xl border px-2 py-1.5 text-left",
-                ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
+                ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40"
+                  : x.id === "VALIDACAO" && (e.pedidosSemDono ?? 0) > 0 ? "border-destaque bg-destaque-suave text-titulo ring-2 ring-destaque/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
               <span className="block whitespace-nowrap text-[11px] font-semibold leading-tight">{x.nome}</span>
               <span className="flex items-baseline gap-1.5">
                 <b className="text-xl leading-tight">{x.total}</b>
                 {x.atrasados > 0 && <span className={cn("whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold", ativa === x.id ? "bg-white text-erro" : "bg-erro-suave text-erro")}>{x.atrasados} {x.atrasados === 1 ? "parado" : "parados"}</span>}
+                {x.id === "VALIDACAO" && (e.pedidosSemDono ?? 0) > 0 && <span className={cn("whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold", ativa === x.id ? "bg-white text-marca" : "bg-marca text-white")}>{e.pedidosSemDono} sem dono</span>}
                 {FINAIS.includes(x.id) && <span className={cn("text-[10px]", ativa === x.id ? "text-white/80" : "text-texto/60")}>30 dias</span>}
               </span>
             </button>
@@ -122,12 +124,13 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
 }
 
 /** Fila da etapa: o mais parado primeiro (nas finais, o mais recente). */
-function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void; respInicial?: string }) {
+function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void; respInicial?: string; pegar?: (it: ItemEsteira, soltar: boolean) => void }) {
   const [resp, setResp] = useState(respInicial);
   const [soParados, setSoParados] = useState(false);
   useEffect(() => { setResp(respInicial); setSoParados(false); }, [e.etapa, respInicial]);
   const nomes = useMemo(() => [...new Set(e.fila.map((x) => x.responsavel).filter(Boolean))].sort(), [e]);
-  const lista = e.fila.filter((x) => (!resp || x.responsavel === resp) && (!soParados || x.atrasado));
+  const lista = e.fila.filter((x) => (!resp || x.responsavel === resp) && (!soParados || x.atrasado))
+    .sort((a, b) => (e.etapa === "VALIDACAO" ? Number(!!a.responsavel) - Number(!!b.responsavel) : 0));
   const et = e.etapas.find((x) => x.id === e.etapa);
   return (
     <div className="space-y-2">
@@ -159,6 +162,15 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "" }: { e: Esteira; aberta?
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
+          {e.etapa === "VALIDACAO" && pegar && (
+            <span className="mt-2 flex items-center gap-2">
+              {!it.responsavel ? <span role="button" tabIndex={0} onClick={(ev) => { ev.stopPropagation(); pegar(it, false); }} onKeyDown={(ev) => { if (ev.key === "Enter") { ev.stopPropagation(); pegar(it, false); } }}
+                  className="rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90">Pegar</span>
+                : <span className="text-[11px] font-semibold text-titulo">Com {it.responsavel}</span>}
+              {it.pegoNaMesa && <span role="button" tabIndex={0} onClick={(ev) => { ev.stopPropagation(); pegar(it, true); }} onKeyDown={(ev) => { if (ev.key === "Enter") { ev.stopPropagation(); pegar(it, true); } }}
+                className="text-[11px] font-semibold text-marca hover:underline">Soltar</span>}
+            </span>
+          )}
         </button>
       ))}
     </div>
@@ -704,10 +716,11 @@ export default function Mesa() {
   useEffect(() => {
     const ler = () => apiMesa.esteira(etapa).then(setEsteira).catch(() => undefined);
     ler();
-    const t = setInterval(ler, 120_000);
+    const t = setInterval(ler, 30_000);
     return () => clearInterval(t);
   }, [etapa]);
   useEffect(() => { if (cpf) apiMesa.ficha(cpf).then(setFicha); }, [cpf]);
+  useEffect(() => { const n = esteira?.pedidosSemDono ?? 0; document.title = n > 0 ? `(${n}) Pedido · Mesa` : "Mesa"; }, [esteira?.pedidosSemDono]);
   const recarregarFicha = () => { if (cpf) apiMesa.ficha(cpf).then(setFicha); carregar(); apiMesa.esteira(etapa).then(setEsteira).catch(() => undefined); };
 
   const visiveis = useMemo(() => tarefas.filter((t) => (!setor || t.setor === setor)
@@ -781,7 +794,8 @@ export default function Mesa() {
             ))}
           </div>
           {aba === "esteira" ? (
-            esteira ? <FilaEtapa e={esteira} aberta={cpf} abrir={(it) => setCpf(it.cpf)} respInicial={respFila} /> : <p className="text-sm">Carregando…</p>
+            esteira ? <FilaEtapa e={esteira} aberta={cpf} abrir={(it) => setCpf(it.cpf)} respInicial={respFila}
+              pegar={(it, soltar) => apiMesa.pegar(it.chave, soltar).then(() => apiMesa.esteira(etapa).then(setEsteira)).catch(() => undefined)} /> : <p className="text-sm">Carregando…</p>
           ) : aba === "dia" ? (
             <MeuDia tarefas={visiveis} aberta={cpf} abrir={abrir} concluir={(t) => apiMesa.concluir(t.id).then(carregar)} />
           ) : (

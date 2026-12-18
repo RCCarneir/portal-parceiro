@@ -377,7 +377,7 @@ export default function Vendas() {
           {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
         </div>)}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
-      {visao === "minha" && !busca.trim() && lista === "" && (
+      {(visao === "minha" || visao === "geral") && !busca.trim() && lista === "" && !verCampanha && (
         <div className="border-b border-borda bg-destaque-suave/60 px-4 py-2">
           <p className="mb-1.5 text-sm font-bold text-alerta-texto">Para pegar · {paraPegar.length}{paraPegar.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando o time agora."}</p>
           {paraPegar.length > 0 && (

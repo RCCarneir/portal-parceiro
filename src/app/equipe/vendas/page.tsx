@@ -102,12 +102,10 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
   const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
-  const aguarda = aguardaTime(c);
   const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
-      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : aguarda ? "border-destaque ring-2 ring-destaque/30" : "border-borda")}>
-      {aguarda && <p className="-mx-2.5 -mt-2.5 mb-1.5 rounded-t-xl bg-acao px-2.5 py-1 text-[11px] font-bold text-white">Aguardando o time · ninguém assumiu</p>}
+      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
       <div className="flex items-start justify-between gap-2">
         <p className="line-clamp-1 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}

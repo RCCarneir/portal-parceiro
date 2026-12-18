@@ -93,10 +93,10 @@ const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-ora
 const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 
 /** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
-const pedeHumanoSemDono = (c: CardKanban) => c.etiquetas.includes("Pediu humano") && (c.posseTipo !== "TIME" || c.responsavel === "Time (sem nome)");
 
 // o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
-const aguardaTime = (c: CardKanban) => !!c.doTime && !(c.posseTipo === "TIME" && !!c.responsavel) && !c.campanha;
+const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && !c.campanha
+  && !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
@@ -281,7 +281,7 @@ export default function Vendas() {
     return (k?.itens ?? []).filter((c) =>
       (tudo || (verCampanha ? c.campanha : !c.campanha))
       && (tudo || verCampanha || back || (verRobo ? !c.doTime : c.doTime !== false))
-      && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu) || pedeHumanoSemDono(c))
+      && (tudo || visao !== "minha" || (!!eu && c.responsavel === eu))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!soAguarda || aguardaTime(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
@@ -312,6 +312,23 @@ export default function Vendas() {
     const l = filtrados.filter((c) => (!back || COLS_BACK.includes(c.coluna)) && (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
     // quem teve interação mais recente (cliente, robô ou time) sobe para o topo da coluna
     return back ? l.sort((a, b) => urgencia(b) - urgencia(a)) : l.sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
+  };
+  // fila comum: o robô passou para o time e ninguém assumiu. Aparece para todos na Minha fila; quem pegar primeiro assume.
+  // Quem espera há mais tempo primeiro.
+  const paraPegar = useMemo(() => (k?.itens ?? []).filter(aguardaTime)
+    .filter((c) => !canal || c.canal === canal)
+    .sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? "")), [k, canal]);
+  const [pegando, setPegando] = useState("");
+  const assumir = async (c: CardKanban) => {
+    if (!eu) return;
+    setPegando(c.chave);
+    try {
+      // confere na hora: se alguém já pegou, não passa por cima
+      const atual = (await apiVendas.kanban(dias)).itens.find((x) => x.chave === c.chave);
+      if (atual && !aguardaTime(atual) && atual.responsavel !== eu) { setFalha(`${atual.responsavel} já assumiu este cliente.`); }
+      else { await apiVendas.card({ chave: c.chave, responsavel: eu }); setSel(c.chave); }
+      carregar();
+    } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setPegando(""); }
   };
   const it = k?.itens.find((x) => x.chave === sel) ?? aband?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
@@ -362,6 +379,23 @@ export default function Vendas() {
           {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
         </div>)}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
+      {visao === "minha" && !busca.trim() && lista === "" && (
+        <div className="border-b border-borda bg-destaque-suave/60 px-4 py-2">
+          <p className="mb-1.5 text-sm font-bold text-alerta-texto">Para pegar · {paraPegar.length}{paraPegar.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando o time agora."}</p>
+          {paraPegar.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {paraPegar.slice(0, 30).map((c) => (
+                <div key={c.chave} className="w-64 shrink-0 rounded-xl border border-destaque bg-white p-2 text-sm shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <button type="button" onClick={() => setSel(c.chave)} className="line-clamp-1 text-left font-semibold text-titulo hover:underline">{c.nome || "Sem nome"}</button>
+                    {c.ticket && <span className="shrink-0 text-[11px] font-semibold text-texto/70">#{c.ticket}</span>}
+                  </div>
+                  <p className="line-clamp-1 text-xs text-texto/80">{c.motivoTime || "Pediu humano"} · {nomeEtapa[c.coluna] ?? c.coluna}{c.ultimaEm ? ` · ${hora(c.ultimaEm)}` : ""}</p>
+                  <Button className="mt-1.5 h-8 w-full text-xs" disabled={!eu || pegando === c.chave} onClick={() => assumir(c)}>
+                    {pegando === c.chave ? "Assumindo…" : eu ? "Assumir" : "Entre com seu login para assumir"}</Button>
+                </div>))}
+            </div>)}
+        </div>)}
       {falha && (
         <p className="px-4 pt-2 text-sm text-erro">
           {falha === "rede"

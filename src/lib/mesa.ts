@@ -65,9 +65,9 @@ export const FINAIS: Etapa[] = ["PAGO", "CANCELADO", "DESISTENCIA", "RECUSADO"];
 export const FORA: Etapa[] = [...FINAIS, "REVISAR"];
 
 /** Próximos status que o time pode marcar (18/12, lógica do Panorama). Igual ao motor; no modo real vem pronto em `proximas`. */
-const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "AUMENTO", "ASSINATURA", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
+const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "AUMENTO", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
 const PROXIMAS: Partial<Record<Etapa, Etapa[]>> = {
-  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "AUMENTO", "PENDENCIA"], AUMENTO: ["DIGITACAO", "ASSINATURA", "PENDENCIA"], ASSINATURA: ["ASSINADO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA"],
+  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "PENDENCIA"], AUMENTO: ["RETORNO_INSS", "AVERBACAO", "DESBLOQUEIO", "PENDENCIA"], ASSINATURA: ["ASSINADO", "AUMENTO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA"],
   ASSINADO: ["RETORNO_CIP", "RETORNO_INSS", "DESBLOQUEIO", "PENDENCIA"],
   TEIMOSINHA: ["RETORNO_INSS", "ASSINATURA", "DESBLOQUEIO", "PENDENCIA"],
   DESBLOQUEIO: ["RETORNO_INSS", "RETORNO_CIP", "PENDENCIA"], RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
@@ -231,7 +231,7 @@ function fichaExemplo(cpf: string): Ficha {
 }
 const marcasExemplo: Record<string, Ficha["marcas"]> = {};
 
-const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["AUMENTO", "Aumento (margem complementar)"], ["ASSINATURA", "Assinatura"], ["ASSINADO", "Assinado, aguardando CIP"], ["TEIMOSINHA", "Teimosinha IN100"],
+const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["ASSINATURA", "Assinatura"], ["AUMENTO", "Aumento (margem complementar)"], ["ASSINADO", "Assinado, aguardando CIP"], ["TEIMOSINHA", "Teimosinha IN100"],
   ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
   ["REFIN_PORTA", "Refin da portabilidade"], ["ANUENCIA", "Anuência"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
   ["REVISAR", "Parados para revisar"], ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];

@@ -105,7 +105,7 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
         return (
           <div key={x.id} className="flex items-stretch gap-1.5">
             {fim && !FORA.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
-            <button type="button" onClick={() => escolher(x.id)} title={x.prazoDiasUteis ? `Prazo da etapa: ${x.prazoDiasUteis} ${x.prazoDiasUteis === 1 ? "dia útil" : "dias úteis"}` : x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
+            <button type="button" onClick={() => escolher(x.id)} title={x.id === "TEIMOSINHA" ? "Espera a liberação (91 dias do DDB): sem prazo vermelho até a previsão" : x.prazoDiasUteis ? `Prazo da etapa: ${x.prazoDiasUteis} ${x.prazoDiasUteis === 1 ? "dia útil" : "dias úteis"}` : x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
               className={cn("min-w-[96px] rounded-xl border px-2 py-1.5 text-left",
                 ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40"
                   : x.id === "VALIDACAO" && (e.pedidosSemDono ?? 0) > 0 ? "border-destaque bg-destaque-suave text-titulo ring-2 ring-destaque/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
@@ -164,6 +164,7 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
+          {it.semPrevisao && <p className="mt-1 text-[11px] font-semibold text-alerta-texto">Sem previsão: coloque a data de liberação (DDB + 91 dias)</p>}
           {it.previsao && (
             <p className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", it.previsaoAviso ? "bg-destaque-suave text-alerta-texto" : "bg-gelo text-marca")}>
               <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}
@@ -467,7 +468,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
         </button>
       </div>
-      {!fim && (it.previsao || ["DIGITACAO", "DESBLOQUEIO", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
+      {!fim && (it.previsao || ["DIGITACAO", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-titulo">Previsão de liberação:</span>
           <input type="date" defaultValue={it.previsao ?? ""} key={it.previsao ?? "vazio"}

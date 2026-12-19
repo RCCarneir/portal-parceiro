@@ -138,7 +138,10 @@ export interface Gestao {
 
 export interface OrigemReversao { motivos: Record<string, string>; assessor?: string; estabelecimento?: string; banco?: string; contratoOrigem?: string }
 
-export interface DocumentoFicha { tipo: string; status: string; leitura: string; em: string }
+export interface DocumentoFicha { id?: number; tipo: string; status: string; leitura: string; em: string }
+
+/** Dados para digitação (19/12): escondidos até o clique; cada abertura fica registrada na linha do tempo. */
+export interface DadosDigitacao { grupos: { titulo: string; campos: { rotulo: string; valor: string }[] }[] }
 
 export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
 
@@ -206,8 +209,8 @@ function fichaExemplo(cpf: string): Ficha {
       ...l.filter((x) => !FINAIS.includes(x.etapa) && x.etapa !== "REVERSAO").sort((a, b) => Number(!!b.rotina) - Number(!!a.rotina)).slice(0, 2), ...l.filter((x) => FINAIS.includes(x.etapa)).slice(0, 2)]
       .map((x) => ({ ...x, etapaNome: NOME_ETAPA[x.etapa] })); })(),
     documentos: [
-      { tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
-      { tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
+      { id: 1, tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
+      { id: 2, tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [
@@ -370,6 +373,18 @@ const exemplo = {
   },
   async gestao(): Promise<Gestao> { await espera(); return gestaoExemplo(); },
   async anexar(_cpf: string, _tipo: string, _arquivos: ArquivoEnvio[]): Promise<{ ok: boolean; mensagem?: string }> { await espera(600); return { ok: true }; },
+  async dados(cpf: string): Promise<DadosDigitacao> {
+    await espera(250);
+    const c = CLIENTES.find((x) => x.cpf === cpf) ?? CLIENTES[0];
+    return { grupos: [
+      { titulo: "Pessoais", campos: [{ rotulo: "Nome", valor: c.nome }, { rotulo: "CPF", valor: `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}` },
+        { rotulo: "Nascimento", valor: "05/03/1958" }, { rotulo: "Nome da mãe", valor: "Maria Exemplo" }, { rotulo: "RG", valor: "1234567" }, { rotulo: "Órgão emissor", valor: "SSP" }, { rotulo: "UF do RG", valor: "ES" }] },
+      { titulo: "Contato", campos: [{ rotulo: "Telefone", valor: "(27) 99999-0000" }, { rotulo: "E-mail", valor: "cliente@exemplo.com" }] },
+      { titulo: "Endereço", campos: [{ rotulo: "CEP", valor: "29100-200" }, { rotulo: "Endereço", valor: "Rua Exemplo" }, { rotulo: "Número", valor: "10" }, { rotulo: "Cidade", valor: "Vila Velha" }, { rotulo: "UF", valor: "ES" }] },
+      { titulo: "Benefício", campos: [{ rotulo: "Número do benefício · Aposentadoria por idade", valor: "123.456.789-0" }] },
+      { titulo: "Conta do pedido", campos: [{ rotulo: "Banco", valor: "001" }, { rotulo: "Agência", valor: "1234" }, { rotulo: "Conta", valor: "98765-0" }, { rotulo: "Tipo", valor: "Corrente" }] },
+    ] };
+  },
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
 
@@ -401,10 +416,13 @@ const real: typeof exemplo = {
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),
+  dados: (cpf) => chamar(`/ficha/${cpf}/dados`),
   anexar: async (cpf, tipo, arquivos) => chamar(`/ficha/${cpf}/documentos`, { tipo, arquivos: await Promise.all(arquivos.map(paraBase64)) }),
 };
 
 export const apiMesa = MODO_REAL ? real : exemplo;
+/** Arquivo do documento (abre numa aba nova; o motor registra quem abriu). No modo exemplo não há arquivo. */
+export const urlDocumentoMesa = (cpf: string, id: number) => (MODO_REAL ? `/api/portal/mesa/ficha/${cpf}/documentos/${id}` : "");
 
 /** Sala de vídeo do atendimento (16/12): Google Meet da conta paga do time, que grava na nuvem.
  *  meet.google.com/new cria a reunião na conta logada no navegador de quem atende; nenhum dado do cliente vai na URL. */

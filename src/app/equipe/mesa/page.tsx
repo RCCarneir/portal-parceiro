@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Banknote, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Clock, FileText, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Upload, Video, X, XCircle } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Clock, Copy, ExternalLink, Eye, EyeOff, FileText, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Upload, Video, X, XCircle } from "lucide-react";
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, urlDocumentoMesa, type DadosDigitacao, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
@@ -271,6 +271,61 @@ function Webcam({ aoCapturar, fechar }: { aoCapturar: (f: File) => void; fechar:
   );
 }
 
+/** Dados para digitação (19/12): ficam escondidos até "Ver dados"; cada abertura fica registrada. Copiar em um clique. */
+function DadosFicha({ cpf }: { cpf: string }) {
+  const [dados, setDados] = useState<DadosDigitacao>();
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [copiado, setCopiado] = useState("");
+  useEffect(() => { setDados(undefined); setErro(""); }, [cpf]);
+  async function ver() {
+    setCarregando(true); setErro("");
+    try { setDados(await apiMesa.dados(cpf)); } catch { setErro("Não foi possível abrir os dados agora."); } finally { setCarregando(false); }
+  }
+  function copiar(ch: string, valor: string) {
+    navigator.clipboard?.writeText(valor).then(() => { setCopiado(ch); setTimeout(() => setCopiado((c) => (c === ch ? "" : c)), 1500); }).catch(() => setErro("O navegador não deixou copiar."));
+  }
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>Dados para digitação</CardTitle>
+        {dados ? (
+          <button type="button" onClick={() => setDados(undefined)} className="inline-flex items-center gap-1.5 rounded-lg border border-borda bg-white px-2.5 py-1 text-xs font-semibold text-marca hover:border-marca/40">
+            <EyeOff className="h-3.5 w-3.5" /> Esconder</button>
+        ) : (
+          <button type="button" onClick={ver} disabled={carregando} className="inline-flex items-center gap-1.5 rounded-lg bg-marca px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60">
+            {carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />} Ver dados</button>
+        )}
+      </div>
+      {!dados && <p className="text-xs text-texto/70">Ficam escondidos até você clicar. Cada abertura fica registrada no histórico do cliente.</p>}
+      {erro && <p className="text-sm text-erro">{erro}</p>}
+      {dados && (dados.grupos.length === 0 ? <p className="text-sm text-texto/70">O motor ainda não tem dados cadastrais deste cliente.</p> : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {dados.grupos.map((g) => (
+            <div key={g.titulo} className="rounded-lg border border-borda p-2">
+              <p className="mb-1 text-xs font-bold uppercase tracking-wide text-titulo">{g.titulo}</p>
+              {g.campos.map((c) => {
+                const ch = `${g.titulo}|${c.rotulo}`;
+                return (
+                  <div key={ch} className="flex items-center gap-2 py-0.5 text-sm">
+                    <span className="w-36 shrink-0 text-xs text-texto/70">{c.rotulo}</span>
+                    <span className="min-w-0 flex-1 break-words font-semibold text-titulo">{c.valor}</span>
+                    <button type="button" onClick={() => copiar(ch, c.valor)} title="Copiar" aria-label={`Copiar ${c.rotulo}`}
+                      className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-semibold",
+                        copiado === ch ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-borda bg-white text-marca hover:border-marca/40")}>
+                      {copiado === ch ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiado === ch ? "Copiado" : ""}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 /** Documentos do cliente: o que já está no cofre + anexar arquivo ou capturar pela câmera. */
 function DocumentosFicha({ f, recarregar }: { f: Ficha; recarregar: () => void }) {
   const [tipo, setTipo] = useState("RG");
@@ -303,7 +358,12 @@ function DocumentosFicha({ f, recarregar }: { f: Ficha; recarregar: () => void }
           {f.documentos.map((d, i) => (
             <li key={i} className="flex items-center gap-2 text-sm"><FileText className="h-4 w-4 shrink-0 text-marca" />
               <b className="text-titulo">{d.tipo}</b> · {d.status.toLowerCase()}{d.leitura ? ` · leitura ${d.leitura.toLowerCase()}` : ""}
-              <span className="ml-auto text-xs text-texto/70">{dia(d.em)} {hora(d.em)}</span></li>
+              <span className="ml-auto text-xs text-texto/70">{dia(d.em)} {hora(d.em)}</span>
+              {d.id && urlDocumentoMesa(f.cpf, d.id) ? (
+                <a href={urlDocumentoMesa(f.cpf, d.id)} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-borda bg-white px-2 py-0.5 text-xs font-semibold text-marca hover:border-marca/40">
+                  <ExternalLink className="h-3.5 w-3.5" /> Abrir</a>
+              ) : d.id ? <span className="rounded-lg border border-borda px-2 py-0.5 text-xs text-texto/50">Abrir</span> : null}</li>
           ))}
         </ul>
       )}
@@ -645,6 +705,8 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><Video className="h-4 w-4" /> Vídeo</button>
         </div>
       </Card>
+
+      <DadosFicha cpf={f.cpf} />
 
       <Card className="space-y-2">
         <CardTitle>Agendar próxima tarefa</CardTitle>

@@ -4,7 +4,7 @@ import { AlertTriangle, Banknote, CalendarDays, Camera, Check, ChevronLeft, Chev
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, urlDocumentoMesa, type DadosDigitacao, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, urlDocumentoMesa, type DadosDigitacao, type GrupoCampos, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
@@ -280,20 +280,47 @@ function Webcam({ aoCapturar, fechar }: { aoCapturar: (f: File) => void; fechar:
   );
 }
 
+/** Grupos de campos com copiar em um clique (dados cadastrais e propostas do pedido). */
+function Grupos({ grupos }: { grupos: GrupoCampos[] }) {
+  const [copiado, setCopiado] = useState("");
+  function copiar(ch: string, valor: string) {
+    navigator.clipboard?.writeText(valor).then(() => { setCopiado(ch); setTimeout(() => setCopiado((c) => (c === ch ? "" : c)), 1500); }).catch(() => undefined);
+  }
+  return (
+    <div className="grid gap-2 md:grid-cols-2">
+      {grupos.map((g) => (
+        <div key={g.titulo} className="rounded-lg border border-borda bg-white p-2">
+          <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-titulo">{g.titulo}</p>
+          {g.campos.map((c) => {
+            const ch = `${g.titulo}|${c.rotulo}`;
+            return (
+              <div key={ch} className="flex items-center gap-2 py-0.5 text-sm">
+                <span className="w-32 shrink-0 text-xs text-texto/70">{c.rotulo}</span>
+                <span className="min-w-0 flex-1 break-words font-semibold text-titulo">{c.valor}</span>
+                <button type="button" onClick={() => copiar(ch, c.valor)} title="Copiar" aria-label={`Copiar ${c.rotulo}`}
+                  className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-semibold",
+                    copiado === ch ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-borda bg-white text-marca hover:border-marca/40")}>
+                  {copiado === ch ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiado === ch ? "Copiado" : ""}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Dados cadastrais (19/12): atalho ao lado do nome; abre só no clique e cada abertura fica registrada. Copiar em um clique. */
 function DadosFicha({ cpf, fechar }: { cpf: string; fechar: () => void }) {
   const [dados, setDados] = useState<DadosDigitacao>();
   const [erro, setErro] = useState("");
-  const [copiado, setCopiado] = useState("");
   useEffect(() => {
     let vivo = true;
     setDados(undefined); setErro("");
     apiMesa.dados(cpf).then((d) => { if (vivo) setDados(d); }).catch(() => { if (vivo) setErro("Não foi possível abrir os dados agora."); });
     return () => { vivo = false; };
   }, [cpf]);
-  function copiar(ch: string, valor: string) {
-    navigator.clipboard?.writeText(valor).then(() => { setCopiado(ch); setTimeout(() => setCopiado((c) => (c === ch ? "" : c)), 1500); }).catch(() => setErro("O navegador não deixou copiar."));
-  }
   return (
     <div className="space-y-2 rounded-xl border border-marca/30 bg-gelo/40 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -302,29 +329,11 @@ function DadosFicha({ cpf, fechar }: { cpf: string; fechar: () => void }) {
       </div>
       {erro && <p className="text-sm text-erro">{erro}</p>}
       {!dados && !erro && <p className="flex items-center gap-2 text-sm text-texto/70"><Loader2 className="h-4 w-4 animate-spin" /> Abrindo…</p>}
-      {dados && (dados.grupos.length === 0 ? <p className="text-sm text-texto/70">O motor ainda não tem dados cadastrais deste cliente.</p> : (
-        <div className="grid gap-2 md:grid-cols-2">
-          {dados.grupos.map((g) => (
-            <div key={g.titulo} className="rounded-lg border border-borda bg-white p-2">
-              <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-titulo">{g.titulo}</p>
-              {g.campos.map((c) => {
-                const ch = `${g.titulo}|${c.rotulo}`;
-                return (
-                  <div key={ch} className="flex items-center gap-2 py-0.5 text-sm">
-                    <span className="w-32 shrink-0 text-xs text-texto/70">{c.rotulo}</span>
-                    <span className="min-w-0 flex-1 break-words font-semibold text-titulo">{c.valor}</span>
-                    <button type="button" onClick={() => copiar(ch, c.valor)} title="Copiar" aria-label={`Copiar ${c.rotulo}`}
-                      className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-semibold",
-                        copiado === ch ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-borda bg-white text-marca hover:border-marca/40")}>
-                      {copiado === ch ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copiado === ch ? "Copiado" : ""}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      ))}
+      {dados && dados.faltam && dados.faltam.length > 0 && (
+        <p className="rounded-lg border border-destaque/50 bg-destaque-suave px-2.5 py-1.5 text-sm font-semibold text-alerta-texto">
+          Pedir ao cliente: {dados.faltam.join(", ")}</p>
+      )}
+      {dados && (dados.grupos.length === 0 ? <p className="text-sm text-texto/70">O motor ainda não tem dados cadastrais deste cliente.</p> : <Grupos grupos={dados.grupos} />)}
       <p className="text-[11px] text-texto/60">Esta abertura ficou registrada no histórico do cliente.</p>
     </div>
   );
@@ -689,6 +698,12 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
               <ContratoFicha key={it.chave} it={it} recarregar={recarregar} reverter={() => setRevertendo(it)} />
             ))}
           </div>
+        )}
+        {f.propostas && f.propostas.length > 0 && (
+          <details open className="rounded-xl border border-borda bg-bloco/40 p-2.5">
+            <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">Propostas do pedido</summary>
+            <div className="mt-2"><Grupos grupos={f.propostas} /></div>
+          </details>
         )}
         {f.esteira.some((x) => FINAIS.includes(x.etapa)) && (
           <details className="rounded-lg border border-borda bg-bloco/50 px-2.5 py-1.5">

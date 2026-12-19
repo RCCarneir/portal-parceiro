@@ -143,7 +143,8 @@ export interface OrigemReversao { motivos: Record<string, string>; assessor?: st
 export interface DocumentoFicha { id?: number; arquivo?: boolean; tipo: string; status: string; leitura: string; em: string }
 
 /** Dados para digitação (19/12): escondidos até o clique; cada abertura fica registrada na linha do tempo. */
-export interface DadosDigitacao { grupos: { titulo: string; campos: { rotulo: string; valor: string }[] }[] }
+export interface GrupoCampos { titulo: string; campos: { rotulo: string; valor: string }[] }
+export interface DadosDigitacao { grupos: GrupoCampos[]; faltam?: string[] }
 
 export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
 
@@ -163,6 +164,7 @@ export interface Ficha {
   linhaDoTempo: EventoFicha[];
   esteira: ItemEsteira[];
   documentos: DocumentoFicha[];
+  propostas?: GrupoCampos[];   // 19/12: o que o cliente pediu e as ofertas (novo, portabilidade por contrato, aumento)
   caixaPreta: {
     regras: { regra: string; resultado: "OK" | "BLOQUEOU" | "ALERTA"; detalhe: string }[];
     tabelas: { banco: string; tabela: string; prazo: number; coeficiente: number; taxa?: number | null; valor: number; parcela: number; motivo?: string }[];
@@ -213,6 +215,13 @@ function fichaExemplo(cpf: string): Ficha {
     documentos: [
       { id: 1, arquivo: true, tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
       { id: 2, arquivo: true, tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
+    ],
+    propostas: [
+      { titulo: "O que o cliente pediu", campos: [{ rotulo: "Valor", valor: "R$ 6.000,00" }, { rotulo: "Prazo", valor: "96x" }] },
+      { titulo: "Portabilidade com troco · QI TECH", campos: [{ rotulo: "Troco total", valor: "R$ 6.629,49" }, { rotulo: "Saldo total de quitação", valor: "R$ 9.120,40" }] },
+      { titulo: "Contrato portado · PARANÁ BANCO", campos: [{ rotulo: "Contrato", valor: "254879631" }, { rotulo: "Saldo de quitação", valor: "R$ 9.120,40" },
+        { rotulo: "Parcela atual", valor: "R$ 271,27" }, { rotulo: "Pagas / em aberto", valor: "38 / 46" }, { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Troco", valor: "R$ 6.629,49" }] },
+      { titulo: "Aumento no reajuste 2027 · FACTA", campos: [{ rotulo: "Situação", valor: "ELEGIVEL" }, { rotulo: "Valor", valor: "R$ 1.200,00" }, { rotulo: "Parcela", valor: "R$ 28,00" }] },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [
@@ -388,7 +397,7 @@ const exemplo = {
       { titulo: "Endereço", campos: [{ rotulo: "CEP", valor: "29100-200" }, { rotulo: "Endereço", valor: "Rua Exemplo" }, { rotulo: "Número", valor: "10" }, { rotulo: "Cidade", valor: "Vila Velha" }, { rotulo: "UF", valor: "ES" }] },
       { titulo: "Benefício", campos: [{ rotulo: "Número do benefício · Aposentadoria por idade", valor: "123.456.789-0" }] },
       { titulo: "Conta do pedido", campos: [{ rotulo: "Banco", valor: "001" }, { rotulo: "Agência", valor: "1234" }, { rotulo: "Conta", valor: "98765-0" }, { rotulo: "Tipo", valor: "Corrente" }] },
-    ] };
+    ], faltam: ["bairro", "estado civil", "nome do pai"] };
   },
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };

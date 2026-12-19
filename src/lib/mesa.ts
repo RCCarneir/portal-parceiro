@@ -1,0 +1,407 @@
+/**
+ * MESA do time (16/12): uma tela de trabalho — Meu dia, ficha do cliente, caixa preta e agenda.
+ * Os painéis atuais seguem só para ver as esteiras; aqui o time trabalha.
+ * Status do caso = onde ele está; tarefa = o que fazer e quando (substitui "Contato 1…6").
+ */
+import { MODO_REAL, paraBase64, type ArquivoEnvio } from "./api";
+
+export type Setor = "BACK_OFFICE" | "VENDAS" | "ESTAGIARIO";
+export type TipoTarefa = "RETORNO" | "DOCUMENTO" | "ANALISE" | "ASSINATURA" | "DESBLOQUEIO" | "ANUENCIA" | "PAGAMENTO" | "OUTRA";
+export type StatusCaso =
+  | "PENDENCIA_DOCUMENTOS" | "ANALISANDO_PROPOSTA" | "ANALISANDO_AUMENTO" | "ACEITOU" | "NAO_ACEITOU"
+  | "SEM_MARGEM" | "SEM_LIMITE" | "REPRESENTANTE_LEGAL" | "BPC_LOAS" | "AGUARDANDO_ASSINATURA"
+  | "DESBLOQUEIO" | "ANUENCIA" | "PAGO" | "RECUSADO";
+
+export const SETORES: Record<Setor, string> = { BACK_OFFICE: "Back Office", VENDAS: "Vendas", ESTAGIARIO: "Estagiário" };
+
+export const TIPOS_TAREFA: Record<TipoTarefa, { rotulo: string; cor: string }> = {
+  RETORNO: { rotulo: "Retorno", cor: "bg-gelo text-marca" },
+  DOCUMENTO: { rotulo: "Documento", cor: "bg-erro-suave text-erro" },
+  ANALISE: { rotulo: "Analisar proposta", cor: "bg-gelo text-marca" },
+  ASSINATURA: { rotulo: "Assinatura", cor: "bg-destaque-suave text-alerta-texto" },
+  DESBLOQUEIO: { rotulo: "Desbloqueio", cor: "bg-destaque-suave text-alerta-texto" },
+  ANUENCIA: { rotulo: "Anuência", cor: "bg-destaque-suave text-alerta-texto" },
+  PAGAMENTO: { rotulo: "Pagamento previsto", cor: "bg-sucesso-suave text-sucesso-texto" },
+  OUTRA: { rotulo: "Tarefa", cor: "bg-bloco text-titulo" },
+};
+
+/** Funil do time: os status da "Análise de Crédito" do Panorama, sem os "Contato N" (viraram tarefas). */
+export const STATUS_CASO: Record<StatusCaso, string> = {
+  PENDENCIA_DOCUMENTOS: "Pendência de documentos",
+  ANALISANDO_PROPOSTA: "Analisando proposta",
+  ANALISANDO_AUMENTO: "Analisando proposta aumento",
+  ACEITOU: "Aceitou empréstimo",
+  NAO_ACEITOU: "Não aceitou",
+  SEM_MARGEM: "Sem margem",
+  SEM_LIMITE: "Sem limite de crédito no momento",
+  REPRESENTANTE_LEGAL: "Representante legal",
+  BPC_LOAS: "Oportunidade BPC/LOAS",
+  AGUARDANDO_ASSINATURA: "Aguardando assinatura",
+  DESBLOQUEIO: "Desbloqueio",
+  ANUENCIA: "Anuência",
+  PAGO: "Pago",
+  RECUSADO: "Recusado",
+};
+
+export interface Tarefa {
+  id: string;
+  tipo: TipoTarefa;
+  titulo: string;
+  quando: string;            // ISO
+  responsavel: string;
+  setor: Setor;
+  origem: "MOTOR" | "MANUAL" | "PANORAMA";
+  feita: boolean;
+  cliente: { cpf: string; nome: string };
+  statusCaso: StatusCaso;
+}
+
+/** Esteira de produção (16/12): contratos já vendidos, por etapa. Fonte: tarefas EMPRÉSTIMOS do Panorama + motor. */
+export type Etapa =
+  | "VALIDACAO" | "DIGITACAO" | "AUMENTO" | "ASSINATURA" | "ASSINADO" | "TEIMOSINHA" | "DESBLOQUEIO" | "RETORNO_INSS" | "RETORNO_CIP" | "AVERBACAO" | "PORTABILIDADE"
+  | "REFIN_PORTA" | "ANUENCIA" | "PENDENCIA" | "REVERSAO" | "REVISAR" | "PAGO" | "CANCELADO" | "DESISTENCIA" | "RECUSADO";
+export const FINAIS: Etapa[] = ["PAGO", "CANCELADO", "DESISTENCIA", "RECUSADO"];
+/** Fora do trabalho do dia: finais e "Parados para revisar" (sem prazo, não contam no em andamento). */
+export const FORA: Etapa[] = [...FINAIS, "REVISAR"];
+
+/** Próximos status que o time pode marcar (18/12, lógica do Panorama). Igual ao motor; no modo real vem pronto em `proximas`. */
+const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "AUMENTO", "ASSINATURA", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
+const PROXIMAS: Partial<Record<Etapa, Etapa[]>> = {
+  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "AUMENTO", "PENDENCIA"], AUMENTO: ["DIGITACAO", "ASSINATURA", "PENDENCIA"], ASSINATURA: ["ASSINADO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA"],
+  ASSINADO: ["RETORNO_CIP", "RETORNO_INSS", "DESBLOQUEIO", "PENDENCIA"],
+  TEIMOSINHA: ["RETORNO_INSS", "ASSINATURA", "DESBLOQUEIO", "PENDENCIA"],
+  DESBLOQUEIO: ["RETORNO_INSS", "RETORNO_CIP", "PENDENCIA"], RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
+  AVERBACAO: ["ANUENCIA", "PAGO", "PENDENCIA"], PORTABILIDADE: ["ANUENCIA", "PENDENCIA"], ANUENCIA: ["REFIN_PORTA", "PAGO", "PENDENCIA"],
+  REFIN_PORTA: ["PAGO", "PENDENCIA"],
+  PENDENCIA: ABERTAS.filter((k) => k !== "PENDENCIA"), REVERSAO: ["VALIDACAO"],
+};
+export function proximas(et: Etapa): Etapa[] {
+  const p = PROXIMAS[et];
+  return p ? [...p, ...(["CANCELADO", "DESISTENCIA", "RECUSADO"] as Etapa[]).filter((k) => k !== et)] : ABERTAS;
+}
+
+export interface ItemEsteira {
+  chave: string;
+  etapa: Etapa;
+  etapaNome?: string;
+  status: string;          // status original (Panorama ou motor)
+  cpf: string;
+  nome: string;
+  banco: string;
+  tabela: string;
+  valor: number;
+  contrato: string;
+  responsavel: string;
+  desde: string;           // início da etapa
+  horas: number;           // parado há
+  atrasado: boolean;
+  origem: "PANORAMA" | "MOTOR";
+  proximas?: Etapa[];
+  alerta?: string;          // ex.: "Recusa no Panorama em 17/12"
+  faxina?: "RECUSA" | "MOTOR" | "PARADO";
+  marcadoPor?: string;      // status marcado na Mesa (vale até o Panorama trazer tarefa mais nova)
+  pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
+  diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
+  rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
+  previsao?: string;        // AAAA-MM-DD: liberação prevista (Teimosinha IN100, desbloqueio informado no 135)
+  previsaoAviso?: string | null;
+  semPrevisao?: boolean;    // Teimosinha sem data de liberação   // "Libera amanhã", "Libera hoje", "Liberou em dd/mm: conferir"
+}
+
+export interface Faxina { recusados: number; motor: number; revisar: number; alertas: number }
+
+export interface ItemPago extends ItemEsteira { comissaoRecebida: boolean; baixa: { por: string; em: string; obs: string } | null }
+export interface Financeiro { fila: ItemPago[]; baixados: ItemPago[]; totalFila: number }
+
+export interface Esteira {
+  etapas: { id: Etapa; nome: string; total: number; atrasados: number; prazoH?: number | null; prazoDiasUteis?: number | null }[];
+  etapa: Etapa;
+  fila: ItemEsteira[];
+  importadoEm?: string | null;
+  faxina?: Faxina;
+  financeiro?: number;
+  pedidosNovos?: number;     // entraram em Pedido nas últimas 24 h
+  previsoesHoje?: number;    // contratos que liberam hoje ou amanhã
+  pedidosSemDono?: number;
+}
+
+export interface Gestao {
+  etapas: { id: Etapa; nome: string }[];
+  quadro: { responsavel: string; etapas: Partial<Record<Etapa, { total: number; atrasados: number }>>; total: number; atrasados: number }[];
+  fluxo: { id: Etapa; nome: string; entraramHoje: number; entraramSemana: number; sairamHoje: number; sairamSemana: number; tempoMedioH: number | null }[];
+  maisParados: ItemEsteira[];
+  pago: { hojeQtd: number; hojeValor: number; mesQtd: number; mesValor: number };
+  importadoEm?: string | null;
+}
+
+export interface OrigemReversao { motivos: Record<string, string>; assessor?: string; estabelecimento?: string; banco?: string; contratoOrigem?: string }
+
+export interface DocumentoFicha { tipo: string; status: string; leitura: string; em: string }
+
+export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
+
+export interface Ficha {
+  cpf: string;
+  nome: string;
+  nascimento: string;
+  celular: string;
+  email?: string;
+  statusCaso: StatusCaso;
+  responsavel: string;
+  setor: Setor;
+  marcas: { blacklist: boolean; biometriaTse: boolean; temMeuInss: boolean };
+  beneficios: { especie: string; nbFinal: string; margemLivre: number; margemCartao?: number; banco?: string }[];
+  contratos: { banco: string; parcela: number; saldo: number; pagas: number; prazo: number }[];
+  pedidos: { protocolo: string; status: string; valor: number; prazo: number; parceiro?: string }[];
+  linhaDoTempo: EventoFicha[];
+  esteira: ItemEsteira[];
+  documentos: DocumentoFicha[];
+  caixaPreta: {
+    regras: { regra: string; resultado: "OK" | "BLOQUEOU" | "ALERTA"; detalhe: string }[];
+    tabelas: { banco: string; tabela: string; prazo: number; coeficiente: number; taxa?: number | null; valor: number; parcela: number; motivo?: string }[];
+  };
+}
+
+const espera = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+const hoje = (h: number, m = 0, dias = 0) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(h, m, 0, 0); return d.toISOString(); };
+
+const CLIENTES = [
+  { cpf: "23201754404", nome: "Ivanildo Francisco da Silva" },
+  { cpf: "11144477735", nome: "Raquel Souza Lima" },
+  { cpf: "39053344705", nome: "Juscelino Ramos" },
+  { cpf: "52998224725", nome: "Berenice Alves" },
+  { cpf: "12345678909", nome: "Hilda Pereira" },
+  { cpf: "98765432100", nome: "João Martins" },
+];
+const T = (id: number, tipo: TipoTarefa, titulo: string, quando: string, ci: number, statusCaso: StatusCaso, origem: "MOTOR" | "MANUAL" = "MANUAL", setor: Setor = "BACK_OFFICE", responsavel = "Maiara"): Tarefa =>
+  ({ id: `T${id}`, tipo, titulo, quando, responsavel, setor, origem, feita: false, cliente: CLIENTES[ci], statusCaso });
+
+let tarefasExemplo: Tarefa[] = [
+  T(1, "DESBLOQUEIO", "Assinou ontem; falta desbloqueio no Meu INSS", hoje(9, 0, -1), 2, "DESBLOQUEIO", "MOTOR"),
+  T(2, "RETORNO", "Ligar: confirmar portabilidade + refin", hoje(11, 27), 0, "ACEITOU"),
+  T(3, "DOCUMENTO", "Extrato recusado (não é de hoje); pedir novo", hoje(13, 15), 1, "PENDENCIA_DOCUMENTOS", "MOTOR"),
+  T(4, "ANALISE", "Proposta voltou do banco: conferir troco", hoje(14, 6), 3, "ANALISANDO_PROPOSTA", "MOTOR"),
+  T(5, "ANUENCIA", "Averbado; cliente precisa confirmar em \"Confirmar Empréstimo\"", hoje(14, 34), 4, "ANUENCIA", "MOTOR"),
+  T(6, "RETORNO", "Fechamento: ofertar novamente", hoje(20, 1), 5, "NAO_ACEITOU", "MANUAL", "VENDAS", "Ellen"),
+  T(7, "PAGAMENTO", "PG previsto (porta)", hoje(12, 49, 3), 0, "ANUENCIA", "MOTOR"),
+  T(8, "RETORNO", "Ofertar novamente", hoje(14, 22, 5), 1, "SEM_LIMITE", "MANUAL", "VENDAS", "Ellen"),
+  T(9, "ASSINATURA", "Link enviado; cliente não assinou", hoje(10, 26, 1), 3, "AGUARDANDO_ASSINATURA", "MOTOR"),
+];
+
+function fichaExemplo(cpf: string): Ficha {
+  const c = CLIENTES.find((x) => x.cpf === cpf) ?? CLIENTES[0];
+  const st = tarefasExemplo.find((t) => t.cliente.cpf === c.cpf)?.statusCaso ?? "ANALISANDO_PROPOSTA";
+  return {
+    cpf: c.cpf, nome: c.nome, nascimento: "1958-03-05", celular: "41999990000", email: "cliente@exemplo.com",
+    statusCaso: st, responsavel: "Maiara", setor: "BACK_OFFICE",
+    marcas: { ...(marcasExemplo[c.cpf] ?? { blacklist: false, biometriaTse: true, temMeuInss: true }) },
+    beneficios: [{ especie: "Aposentadoria por idade", nbFinal: "4410", margemLivre: 12.4, margemCartao: 70.6, banco: "Caixa" }],
+    contratos: [
+      { banco: "Paraná Banco", parcela: 271.27, saldo: 9120.4, pagas: 38, prazo: 84 },
+      { banco: "Itaú Consignado", parcela: 101, saldo: 4005.94, pagas: 30, prazo: 84 },
+    ],
+    esteira: (() => { const l = itensAtuais().filter((x) => x.cpf === c.cpf); return [...l.filter((x) => x.etapa === "REVERSAO").slice(0, 1),
+      ...l.filter((x) => !FINAIS.includes(x.etapa) && x.etapa !== "REVERSAO").sort((a, b) => Number(!!b.rotina) - Number(!!a.rotina)).slice(0, 2), ...l.filter((x) => FINAIS.includes(x.etapa)).slice(0, 2)]
+      .map((x) => ({ ...x, etapaNome: NOME_ETAPA[x.etapa] })); })(),
+    documentos: [
+      { tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
+      { tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
+    ],
+    pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
+    linhaDoTempo: [
+      { quando: hoje(11, 30, 0), tipo: "MENSAGEM", texto: "Confirmação da portabilidade + refin enviada; cliente respondeu \"Pode mandar\"", quem: "Ellen" },
+      { quando: hoje(10, 47, 0), tipo: "STATUS", texto: "Status: Aceitou empréstimo", quem: "Ellen" },
+      { quando: hoje(16, 20, -1), tipo: "DOCUMENTO", texto: "Extrato INSS lido (titular confere)" },
+      { quando: hoje(15, 2, -1), tipo: "LIGACAO", texto: "Ligação 4 min: cliente quer trocar o banco", quem: "Maiara" },
+    ],
+    caixaPreta: {
+      regras: [
+        { regra: "Titular do extrato", resultado: "OK", detalhe: "CPF e nome do extrato conferem com o cadastro" },
+        { regra: "Margem livre (VAL3)", resultado: "ALERTA", detalhe: "R$ 12,40 livres; novo só com portabilidade" },
+        { regra: "Idade x prazo", resultado: "OK", detalhe: "68 anos: até 84x em todos os bancos da grade" },
+        { regra: "Parcelas pagas para portar (VAL4)", resultado: "BLOQUEOU", detalhe: "Itaú: 30 pagas; BRB exige 36 → contrato fora da porta" },
+      ],
+      tabelas: [
+        { banco: "BRB", tabela: "PORT + REFIN 84", prazo: 84, coeficiente: 0.02268, taxa: 1.65, valor: 7000, parcela: 271.27 },
+        { banco: "FACTA", tabela: "SMART 2", prazo: 96, coeficiente: 0.02227, taxa: 1.66, valor: 6950, parcela: 271.27 },
+        { banco: "PAN", tabela: "PORT 84", prazo: 84, coeficiente: 0.0231, taxa: 1.72, valor: 0, parcela: 271.27, motivo: "Idade acima do limite da tabela (66)" },
+      ],
+    },
+  };
+}
+const marcasExemplo: Record<string, Ficha["marcas"]> = {};
+
+const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["AUMENTO", "Aumento (margem complementar)"], ["ASSINATURA", "Assinatura"], ["ASSINADO", "Assinado, aguardando CIP"], ["TEIMOSINHA", "Teimosinha IN100"],
+  ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
+  ["REFIN_PORTA", "Refin da portabilidade"], ["ANUENCIA", "Anuência"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
+  ["REVISAR", "Parados para revisar"], ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];
+export const NOME_ETAPA = Object.fromEntries(ETAPAS_NOMES) as Record<Etapa, string>;
+const BANCOS_EX = ["BRB", "FACTA", "C6", "PAN", "Daycoval"];
+const STATUS_EX: Record<Etapa, string[]> = {
+  VALIDACAO: ["VALIDAÇÃO"], DIGITACAO: ["DIGITAÇÃO CONSIGNADO DIGITAL", "DIGITADO EM ANDAMENTO DIGITAL"],
+  ASSINATURA: ["AGUARDANDO ASSINATURA DIGITAL", "ASSINATURA PENDENTE 2"], ASSINADO: ["ASSINADO, AG IR PARA CIP"], AUMENTO: ["MARGEM COMPLEMENTAR (DIGITAL)"], TEIMOSINHA: ["DIGITADO TEIMOSINHA IN 100 OU 60 DIAS"], DESBLOQUEIO: ["PENDENCIA DESBLOQUEIO", "AGUARDANDO RESULTADO DESBLOQUEIO"],
+  RETORNO_INSS: ["AGUARDANDO RETORNO INSS DIGITAL"], RETORNO_CIP: ["AGUARDANDO RETORNO DA CIP DIGITAL"], AVERBACAO: ["CONTRATO AVERBADO DIGITAL"],
+  PORTABILIDADE: ["PORTABILIDADE", "AGUARDANDO AVERBAÇÃO DA PORTABILIDADE DIGITAL"], REFIN_PORTA: ["AGUARDANDO AVERBAÇÃO DA REFIN DA PORTABILIDAD"],
+  ANUENCIA: ["FORMALIZADO"], PENDENCIA: ["PENDENCIA DE DOCUMENTOS", "DADOS CADASTRAIS DIVIRGENTES"], REVERSAO: ["RE-ANALISE / REVERSÃO"],
+  REVISAR: ["DIGITADO TEIMOSINHA IN 100 OU 60 DIAS"],
+  PAGO: ["PAGO DIGITAL"], CANCELADO: ["CANCELADO"], DESISTENCIA: ["DESISTENCIA"], RECUSADO: ["Recusa no Panorama em 23/10 (DIGITADO TEIMOSINHA IN 100 OU 60 DIAS)"],
+};
+const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = { RETORNO_INSS: ["desbloqueado"], RETORNO_CIP: ["desbloqueado", "anuencia"],
+  AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"],
+  TEIMOSINHA: ["desbloqueado", "anuencia"], AUMENTO: ["desbloqueado", "anuencia"] };
+const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
+const previsaoExemplo: Record<string, string> = {};
+function avisoPrevisao(data: string): string | null {
+  const h = new Date(); h.setHours(0, 0, 0, 0);
+  const falta = Math.round((new Date(data + "T00:00").getTime() - h.getTime()) / 864e5);
+  return falta === 1 ? "Libera amanhã" : falta === 0 ? "Libera hoje" : falta < 0 ? `Liberou em ${data.slice(8, 10)}/${data.slice(5, 7)}: conferir` : null;
+}
+const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
+  Array.from({ length: [5, 9, 3, 7, 2, 4, 4, 2, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
+    const c = CLIENTES[(i + j) % CLIENTES.length];
+    const horas = et === "REVISAR" ? 24 * (95 + j * 20) : ((i * 7 + j * 13) % 60) + 0.5;
+    return { chave: `E${i}-${j}`, etapa: et, status: STATUS_EX[et][j % STATUS_EX[et].length], cpf: c.cpf, nome: c.nome,
+      banco: BANCOS_EX[(i + j) % BANCOS_EX.length], tabela: j % 2 ? "PORT + REFIN 84" : "NOVO 96", valor: 3500 + ((i * 1300 + j * 700) % 9000),
+      contrato: `${700000 + i * 100 + j}`, responsavel: et === "VALIDACAO" && j < 3 ? "" : ["Maiara", "Ellen", "Rafael"][(i + j) % 3], desde: new Date(Date.now() - horas * 3600e3).toISOString(),
+      horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || et === "AUMENTO" || undefined, origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
+      proximas: proximas(et), ...(ROTINA_EX[et] ? { rotina: Object.fromEntries(ROTINA_EX[et]!.map((k) => [k, rotinaExemplo[`E${i}-${j}`]?.[k] ?? false])) } : {}),
+      ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "DESBLOQUEIO" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
+      faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined } as ItemEsteira;
+  }));
+const baixasExemplo: Record<string, { por: string; em: string; obs: string }> = {};
+const marcadosExemplo: Record<string, { etapa: Etapa; motivo: string }> = {};
+const pegosExemplo: Record<string, string> = {};
+function comMarcas(it: ItemEsteira): ItemEsteira {
+  if (previsaoExemplo[it.chave] !== undefined) {
+    const pv = previsaoExemplo[it.chave];
+    it = pv ? { ...it, previsao: pv, previsaoAviso: avisoPrevisao(pv), semPrevisao: undefined, atrasado: avisoPrevisao(pv) ? it.atrasado : false }
+      : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || it.etapa === "AUMENTO" || undefined };
+  }
+  if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
+  const m = marcadosExemplo[it.chave];
+  const dono = pegosExemplo[it.chave];
+  if (dono !== undefined) it = { ...it, responsavel: dono, pegoNaMesa: !!dono };
+  if (!m) return it;
+  return { ...it, etapa: m.etapa, status: `${NOME_ETAPA[m.etapa]} (marcado na Mesa${m.motivo ? `, ${m.motivo}` : ""})`, horas: 0, atrasado: false,
+    alerta: undefined, marcadoPor: "Você", proximas: proximas(m.etapa), etapaNome: NOME_ETAPA[m.etapa] };
+}
+const itensAtuais = () => itensExemplo.map(comMarcas);
+
+function gestaoExemplo(): Gestao {
+  const itensExemplo = itensAtuais();
+  const abertos = itensExemplo.filter((x) => !FORA.includes(x.etapa));
+  const quadro = new Map<string, Gestao["quadro"][number]>();
+  for (const it of abertos) {
+    const q = quadro.get(it.responsavel) ?? { responsavel: it.responsavel, etapas: {}, total: 0, atrasados: 0 };
+    const c = q.etapas[it.etapa] ?? { total: 0, atrasados: 0 };
+    c.total++; c.atrasados += it.atrasado ? 1 : 0; q.etapas[it.etapa] = c; q.total++; q.atrasados += it.atrasado ? 1 : 0;
+    quadro.set(it.responsavel, q);
+  }
+  const pagos = itensExemplo.filter((x) => x.etapa === "PAGO");
+  return {
+    etapas: ETAPAS_NOMES.filter(([k]) => !FORA.includes(k)).map(([id, nome]) => ({ id, nome })),
+    quadro: [...quadro.values()].sort((a, b) => b.total - a.total),
+    fluxo: ETAPAS_NOMES.filter(([k]) => !FORA.includes(k)).map(([id, nome], i) => {
+      const l = abertos.filter((x) => x.etapa === id);
+      return { id, nome, entraramHoje: (i * 3) % 5, entraramSemana: 6 + i * 2, sairamHoje: (i * 2) % 4, sairamSemana: 5 + i,
+        tempoMedioH: l.length ? Math.round((l.reduce((s, x) => s + x.horas, 0) / l.length) * 10) / 10 : null };
+    }),
+    maisParados: [...abertos].sort((a, b) => b.horas - a.horas).slice(0, 10).map((x) => ({ ...x, etapaNome: ETAPAS_NOMES.find(([k]) => k === x.etapa)?.[1] })),
+    pago: { hojeQtd: 3, hojeValor: pagos.slice(0, 3).reduce((s, x) => s + x.valor, 0), mesQtd: pagos.length, mesValor: pagos.reduce((s, x) => s + x.valor, 0) },
+    importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
+  };
+}
+
+function esteiraExemplo(etapa?: Etapa): Esteira {
+  const itensExemplo = itensAtuais();
+  const etapas = ETAPAS_NOMES.map(([id, nome]) => {
+    const l = itensExemplo.filter((x) => x.etapa === id);
+    const uteis = id === "RETORNO_INSS" ? 1 : id === "RETORNO_CIP" ? 5 : id === "ASSINADO" ? 2 : null;
+    return { id, nome, total: l.length, atrasados: l.filter((x) => x.atrasado).length, prazoH: FORA.includes(id) || uteis || id === "TEIMOSINHA" || id === "AUMENTO" ? null : 24, prazoDiasUteis: uteis };
+  });
+  const e = etapa ?? [...etapas].filter((x) => !FORA.includes(x.id)).sort((a, b) => b.atrasados - a.atrasados || b.total - a.total)[0].id;
+  const fila = itensExemplo.filter((x) => x.etapa === e).sort((a, b) => (FINAIS.includes(e) ? a.horas - b.horas : b.horas - a.horas));
+  return { etapas, etapa: e, fila, importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
+    faxina: { recusados: 15, motor: 1, revisar: 8, alertas: 8 }, financeiro: financeiroExemplo().fila.length,
+    previsoesHoje: itensExemplo.filter((x) => x.previsaoAviso === "Libera amanhã" || x.previsaoAviso === "Libera hoje").length,
+    pedidosNovos: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && x.horas < 24).length,
+    pedidosSemDono: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && !x.responsavel).length };
+}
+
+function financeiroExemplo(): Financeiro {
+  const pagos: ItemPago[] = itensAtuais().filter((x) => x.etapa === "PAGO").map((x, i) => ({ ...x, comissaoRecebida: i % 4 === 3, baixa: baixasExemplo[x.chave] ?? null }));
+  const fila = pagos.filter((p) => !p.comissaoRecebida && !p.baixa).sort((a, b) => b.horas - a.horas);
+  return { fila, baixados: pagos.filter((p) => p.comissaoRecebida || p.baixa), totalFila: fila.reduce((s, p) => s + p.valor, 0) };
+}
+
+const exemplo = {
+  async tarefas(): Promise<Tarefa[]> { await espera(); return tarefasExemplo.map((t) => ({ ...t })); },
+  async ficha(cpf: string): Promise<Ficha> { await espera(); return fichaExemplo(cpf); },
+  async concluir(id: string) { await espera(150); tarefasExemplo = tarefasExemplo.map((t) => (t.id === id ? { ...t, feita: true } : t)); return { ok: true }; },
+  async agendar(t: { cpf: string; tipo: TipoTarefa; titulo: string; quando: string }) {
+    await espera(150);
+    const c = CLIENTES.find((x) => x.cpf === t.cpf) ?? { cpf: t.cpf, nome: "Cliente" };
+    tarefasExemplo = [...tarefasExemplo, { id: `T${Date.now()}`, tipo: t.tipo, titulo: t.titulo, quando: t.quando, responsavel: "Maiara",
+      setor: "BACK_OFFICE", origem: "MANUAL", feita: false, cliente: c, statusCaso: tarefasExemplo.find((x) => x.cliente.cpf === t.cpf)?.statusCaso ?? "ANALISANDO_PROPOSTA" }];
+    return { ok: true };
+  },
+  async marcar(cpf: string, marcas: Ficha["marcas"]) { await espera(150); marcasExemplo[cpf] = marcas; return { ok: true }; },
+  async mudarStatus(cpf: string, status: StatusCaso) {
+    await espera(150); tarefasExemplo = tarefasExemplo.map((t) => (t.cliente.cpf === cpf ? { ...t, statusCaso: status } : t)); return { ok: true };
+  },
+  async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
+  async esteira(etapa?: Etapa): Promise<Esteira> { await espera(); return esteiraExemplo(etapa); },
+  async marcarStatus(chave: string, etapa: Etapa, motivo: string) { await espera(150); marcadosExemplo[chave] = { etapa, motivo }; return { ok: true }; },
+  async previsao(chave: string, data: string) { await espera(150); previsaoExemplo[chave] = data; return { ok: true }; },
+  async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
+  async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
+  async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
+  async baixa(chave: string, obs: string) { await espera(150); baixasExemplo[chave] = { por: "Você", em: new Date().toISOString(), obs }; return { ok: true }; },
+  async origemReversao(_cpf: string, _contrato: string): Promise<OrigemReversao> {
+    await espera(200);
+    return { motivos: { POLITICA_CREDITO: "política de crédito", NAO_ME_PERTURBE: "Não Me Perturbe", SRCC: "SRCC", OUTRA_TRAVA: "outra trava cadastral" },
+      assessor: "ELLEN", estabelecimento: "LOJA CENTRO", banco: "BRB" };
+  },
+  async gestao(): Promise<Gestao> { await espera(); return gestaoExemplo(); },
+  async anexar(_cpf: string, _tipo: string, _arquivos: ArquivoEnvio[]): Promise<{ ok: boolean; mensagem?: string }> { await espera(600); return { ok: true }; },
+  async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
+};
+
+async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
+  const r = await fetch(`/api/portal/mesa${caminho}`, {
+    method: corpo !== undefined ? "POST" : "GET", credentials: "same-origin", cache: "no-store",
+    headers: corpo !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+  });
+  if (!r.ok) throw new Error("Não foi possível concluir agora.");
+  return (await r.json()) as T;
+}
+
+const real: typeof exemplo = {
+  tarefas: () => chamar("/tarefas"),
+  ficha: (cpf) => chamar(`/ficha/${cpf}`),
+  concluir: (id) => chamar(`/tarefas/${id}/concluir`, {}),
+  agendar: (t) => chamar("/tarefas", t),
+  marcar: (cpf, marcas) => chamar(`/ficha/${cpf}/marcas`, marcas),
+  mudarStatus: (cpf, status) => chamar(`/ficha/${cpf}/status`, { status }),
+  registrar: (cpf, tipo, texto) => chamar(`/ficha/${cpf}/eventos`, { tipo, texto }),
+  busca: (q) => chamar(`/busca?q=${encodeURIComponent(q)}`),
+  esteira: (etapa) => chamar(`/esteira${etapa ? `?etapa=${etapa}` : ""}`),
+  marcarStatus: (chave, etapa, motivo) => chamar("/esteira/status", { chave, etapa, motivo }),
+  financeiro: () => chamar("/financeiro"),
+  pegar: (chave, soltar = false) => chamar("/esteira/pegar", { chave, soltar }),
+  rotina: (chave, marcas) => chamar("/esteira/rotina", { chave, ...marcas }),
+  previsao: (chave, data) => chamar("/esteira/previsao", { chave, data }),
+  baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
+  gestao: () => chamar("/gestao"),
+  origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),
+  anexar: async (cpf, tipo, arquivos) => chamar(`/ficha/${cpf}/documentos`, { tipo, arquivos: await Promise.all(arquivos.map(paraBase64)) }),
+};
+
+export const apiMesa = MODO_REAL ? real : exemplo;
+
+/** Sala de vídeo do atendimento (16/12): Google Meet da conta paga do time, que grava na nuvem.
+ *  meet.google.com/new cria a reunião na conta logada no navegador de quem atende; nenhum dado do cliente vai na URL. */
+export function salaVideo() {
+  return "https://meet.google.com/new";
+}

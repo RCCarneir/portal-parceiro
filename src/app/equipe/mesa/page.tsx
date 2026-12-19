@@ -170,8 +170,8 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
               <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}
             </p>
           )}
-          {it.rotina && Object.values(it.rotina).some((v) => !v) && (
-            <p className="mt-1 text-[11px] font-semibold text-alerta-texto">Conferir: {[it.rotina.desbloqueado === false && "benefício desbloqueado", it.rotina.anuencia === false && "anuência"].filter(Boolean).join(" e ")}</p>
+          {it.rotinaCobrar && it.rotina && (
+            <p className="mt-1 text-[11px] font-semibold text-erro">Cobrar (passou de 1 dia): {[it.rotina.desbloqueado === false && "benefício desbloqueado", it.rotina.anuencia === false && "anuência"].filter(Boolean).join(" e ")}</p>
           )}
           {e.etapa === "VALIDACAO" && pegar && (
             <span className="mt-2 flex items-center gap-2">
@@ -491,6 +491,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
               {k === "desbloqueado" ? "Benefício desbloqueado" : "Anuência feita"}
             </label>
           ))}
+          {it.rotinaCobrar && <span className="text-[11px] font-semibold text-erro">Passou de 1 dia na etapa sem a marcação: cobrar.</span>}
           {(it.etapa === "RETORNO_CIP" || it.etapa === "PORTABILIDADE") && Object.values(it.rotina).some((v) => !v) && (
             <span className="text-[11px] text-alerta-texto">Sem desbloqueio e anuência, o saldo volta e a portabilidade cancela.</span>
           )}

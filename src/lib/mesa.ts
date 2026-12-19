@@ -103,6 +103,7 @@ export interface ItemEsteira {
   pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
+  rotinaCobrar?: boolean;   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
   previsao?: string;        // AAAA-MM-DD: liberação prevista (Teimosinha IN100, desbloqueio informado no 135)
   previsaoAviso?: string | null;
   semPrevisao?: boolean;    // Teimosinha sem data de liberação   // "Libera amanhã", "Libera hoje", "Liberou em dd/mm: conferir"
@@ -246,9 +247,11 @@ const STATUS_EX: Record<Etapa, string[]> = {
   REVISAR: ["DIGITADO TEIMOSINHA IN 100 OU 60 DIAS"],
   PAGO: ["PAGO DIGITAL"], CANCELADO: ["CANCELADO"], DESISTENCIA: ["DESISTENCIA"], RECUSADO: ["Recusa no Panorama em 23/10 (DIGITADO TEIMOSINHA IN 100 OU 60 DIAS)"],
 };
-const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = { RETORNO_INSS: ["desbloqueado"], RETORNO_CIP: ["desbloqueado", "anuencia"],
-  AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"],
-  TEIMOSINHA: ["desbloqueado", "anuencia"], AUMENTO: ["desbloqueado", "anuencia"] };
+// rotina (19/12): opção geral em toda etapa aberta depois do Pedido; cobrança D+1 só nas etapas de retorno em diante
+const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = Object.fromEntries(
+  ABERTAS.filter((e) => e !== "VALIDACAO" && e !== "REVERSAO").map((e) => [e, ["desbloqueado", "anuencia"]]));
+const ROTINA_COBRAR: Etapa[] = ["RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "ANUENCIA", "REFIN_PORTA"];
+const cobrarRotina = (it: ItemEsteira) => !!it.rotina && ROTINA_COBRAR.includes(it.etapa) && it.horas >= 24 && Object.values(it.rotina).some((v) => !v);
 const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
 const previsaoExemplo: Record<string, string> = {};
 function avisoPrevisao(data: string): string | null {
@@ -278,6 +281,7 @@ function comMarcas(it: ItemEsteira): ItemEsteira {
       : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || it.etapa === "AUMENTO" || undefined };
   }
   if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
+  if (it.rotina) it = { ...it, rotinaCobrar: cobrarRotina(it) || undefined };
   const m = marcadosExemplo[it.chave];
   const dono = pegosExemplo[it.chave];
   if (dono !== undefined) it = { ...it, responsavel: dono, pegoNaMesa: !!dono };

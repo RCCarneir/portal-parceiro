@@ -104,7 +104,7 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
         return (
           <div key={x.id} className="flex items-stretch gap-1.5">
             {fim && !FORA.includes(e.etapas[i - 1]?.id) && <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />}
-            <button type="button" onClick={() => escolher(x.id)} title={x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
+            <button type="button" onClick={() => escolher(x.id)} title={x.prazoDiasUteis ? `Prazo da etapa: ${x.prazoDiasUteis} ${x.prazoDiasUteis === 1 ? "dia útil" : "dias úteis"}` : x.prazoH ? `Prazo da etapa: ${x.prazoH} h` : x.id === "REVISAR" ? "Mais de 90 dias sem movimento: confirme o status" : "Últimos 30 dias"}
               className={cn("min-w-[96px] rounded-xl border px-2 py-1.5 text-left",
                 ativa === x.id ? "border-marca bg-marca text-white" : fim ? "border-borda bg-bloco text-titulo hover:border-marca/40"
                   : x.id === "VALIDACAO" && (e.pedidosSemDono ?? 0) > 0 ? "border-destaque bg-destaque-suave text-titulo ring-2 ring-destaque/40" : "border-borda bg-white text-titulo hover:border-marca/40")}>
@@ -136,7 +136,8 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-bold uppercase tracking-wide text-titulo">{et?.nome} · {lista.length}</p>
-        {et?.prazoH ? <p className="text-[11px] text-texto/70">prazo {et.prazoH} h</p> : null}
+        {et?.prazoDiasUteis ? <p className="text-[11px] text-texto/70">prazo {et.prazoDiasUteis} {et.prazoDiasUteis === 1 ? "dia útil" : "dias úteis"}</p>
+          : et?.prazoH ? <p className="text-[11px] text-texto/70">prazo {et.prazoH} h</p> : null}
       </div>
       <div className="flex gap-2">
         <select value={resp} onChange={(ev) => setResp(ev.target.value)} className="h-9 min-w-0 flex-1 rounded-xl border border-borda bg-white px-2 text-sm">
@@ -156,12 +157,15 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold leading-tight text-titulo">{it.nome || mascaraCpf(it.cpf)}</p>
             <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}>
-              <Clock className="h-3.5 w-3.5" /> {parado(it.horas)}
+              <Clock className="h-3.5 w-3.5" /> {it.diasUteis != null ? `${it.diasUteis} ${it.diasUteis === 1 ? "dia útil" : "dias úteis"}` : parado(it.horas)}
             </span>
           </div>
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
+          {it.rotina && Object.values(it.rotina).some((v) => !v) && (
+            <p className="mt-1 text-[11px] font-semibold text-alerta-texto">Conferir: {[it.rotina.desbloqueado === false && "benefício desbloqueado", it.rotina.anuencia === false && "anuência"].filter(Boolean).join(" e ")}</p>
+          )}
           {e.etapa === "VALIDACAO" && pegar && (
             <span className="mt-2 flex items-center gap-2">
               {!it.responsavel ? <span role="button" tabIndex={0} onClick={(ev) => { ev.stopPropagation(); pegar(it, false); }} onKeyDown={(ev) => { if (ev.key === "Enter") { ev.stopPropagation(); pegar(it, false); } }}
@@ -447,7 +451,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
         <b className="text-titulo">{[it.banco, it.tabela].filter(Boolean).join(" · ") || it.contrato}</b>
         {it.valor ? <span>{moeda(it.valor)}</span> : null}
         <span className="text-texto/70">{it.status}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</span>
-        {!fim && <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {parado(it.horas)}</span>}
+        {!fim && <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {it.diasUteis != null ? `${it.diasUteis} ${it.diasUteis === 1 ? "dia útil" : "dias úteis"}` : parado(it.horas)}</span>}
         {it.etapa === "REVERSAO" && reverter && (
           <button type="button" onClick={reverter}
             className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</button>
@@ -457,6 +461,22 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
         </button>
       </div>
+      {it.rotina && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold text-titulo">Rotina:</span>
+          {(["desbloqueado", "anuencia"] as const).filter((k) => it.rotina![k] !== undefined).map((k) => (
+            <label key={k} className={cn("flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 font-semibold",
+              it.rotina![k] ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-destaque/50 bg-destaque-suave text-alerta-texto")}>
+              <input type="checkbox" className="h-3.5 w-3.5 accent-marca" checked={!!it.rotina![k]}
+                onChange={(ev) => apiMesa.rotina(it.chave, { [k]: ev.target.checked }).then(recarregar).catch(() => setErro("Não foi possível marcar agora."))} />
+              {k === "desbloqueado" ? "Benefício desbloqueado" : "Anuência feita"}
+            </label>
+          ))}
+          {(it.etapa === "RETORNO_CIP" || it.etapa === "PORTABILIDADE") && Object.values(it.rotina).some((v) => !v) && (
+            <span className="text-[11px] text-alerta-texto">Sem desbloqueio e anuência, o saldo volta e a portabilidade cancela.</span>
+          )}
+        </div>
+      )}
       {it.alerta && (
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</span>

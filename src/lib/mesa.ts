@@ -58,18 +58,19 @@ export interface Tarefa {
 
 /** Esteira de produção (16/12): contratos já vendidos, por etapa. Fonte: tarefas EMPRÉSTIMOS do Panorama + motor. */
 export type Etapa =
-  | "VALIDACAO" | "DIGITACAO" | "ASSINATURA" | "DESBLOQUEIO" | "RETORNO" | "AVERBACAO" | "PORTABILIDADE"
+  | "VALIDACAO" | "DIGITACAO" | "ASSINATURA" | "DESBLOQUEIO" | "RETORNO_INSS" | "RETORNO_CIP" | "AVERBACAO" | "PORTABILIDADE"
   | "REFIN_PORTA" | "ANUENCIA" | "PENDENCIA" | "REVERSAO" | "REVISAR" | "PAGO" | "CANCELADO" | "DESISTENCIA" | "RECUSADO";
 export const FINAIS: Etapa[] = ["PAGO", "CANCELADO", "DESISTENCIA", "RECUSADO"];
 /** Fora do trabalho do dia: finais e "Parados para revisar" (sem prazo, não contam no em andamento). */
 export const FORA: Etapa[] = [...FINAIS, "REVISAR"];
 
 /** Próximos status que o time pode marcar (18/12, lógica do Panorama). Igual ao motor; no modo real vem pronto em `proximas`. */
-const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "DESBLOQUEIO", "RETORNO", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
+const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
 const PROXIMAS: Partial<Record<Etapa, Etapa[]>> = {
-  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "PENDENCIA"], ASSINATURA: ["RETORNO", "DESBLOQUEIO", "PENDENCIA"],
-  DESBLOQUEIO: ["RETORNO", "PENDENCIA"], RETORNO: ["AVERBACAO", "PORTABILIDADE", "PENDENCIA"], PORTABILIDADE: ["REFIN_PORTA", "PENDENCIA"],
-  REFIN_PORTA: ["ANUENCIA", "PAGO", "PENDENCIA"], AVERBACAO: ["PAGO", "PENDENCIA"], ANUENCIA: ["PAGO", "PENDENCIA"],
+  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "PENDENCIA"], ASSINATURA: ["RETORNO_INSS", "RETORNO_CIP", "DESBLOQUEIO", "PENDENCIA"],
+  DESBLOQUEIO: ["RETORNO_INSS", "RETORNO_CIP", "PENDENCIA"], RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
+  AVERBACAO: ["ANUENCIA", "PAGO", "PENDENCIA"], PORTABILIDADE: ["ANUENCIA", "PENDENCIA"], ANUENCIA: ["REFIN_PORTA", "PAGO", "PENDENCIA"],
+  REFIN_PORTA: ["PAGO", "PENDENCIA"],
   PENDENCIA: ABERTAS.filter((k) => k !== "PENDENCIA"), REVERSAO: ["VALIDACAO"],
 };
 export function proximas(et: Etapa): Etapa[] {
@@ -98,6 +99,8 @@ export interface ItemEsteira {
   faxina?: "RECUSA" | "MOTOR" | "PARADO";
   marcadoPor?: string;      // status marcado na Mesa (vale até o Panorama trazer tarefa mais nova)
   pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
+  diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
+  rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
 }
 
 export interface Faxina { recusados: number; motor: number; revisar: number; alertas: number }
@@ -106,7 +109,7 @@ export interface ItemPago extends ItemEsteira { comissaoRecebida: boolean; baixa
 export interface Financeiro { fila: ItemPago[]; baixados: ItemPago[]; totalFila: number }
 
 export interface Esteira {
-  etapas: { id: Etapa; nome: string; total: number; atrasados: number; prazoH?: number | null }[];
+  etapas: { id: Etapa; nome: string; total: number; atrasados: number; prazoH?: number | null; prazoDiasUteis?: number | null }[];
   etapa: Etapa;
   fila: ItemEsteira[];
   importadoEm?: string | null;
@@ -192,7 +195,7 @@ function fichaExemplo(cpf: string): Ficha {
       { banco: "Itaú Consignado", parcela: 101, saldo: 4005.94, pagas: 30, prazo: 84 },
     ],
     esteira: (() => { const l = itensAtuais().filter((x) => x.cpf === c.cpf); return [...l.filter((x) => x.etapa === "REVERSAO").slice(0, 1),
-      ...l.filter((x) => !FINAIS.includes(x.etapa) && x.etapa !== "REVERSAO").slice(0, 2), ...l.filter((x) => FINAIS.includes(x.etapa)).slice(0, 2)]
+      ...l.filter((x) => !FINAIS.includes(x.etapa) && x.etapa !== "REVERSAO").sort((a, b) => Number(!!b.rotina) - Number(!!a.rotina)).slice(0, 2), ...l.filter((x) => FINAIS.includes(x.etapa)).slice(0, 2)]
       .map((x) => ({ ...x, etapaNome: NOME_ETAPA[x.etapa] })); })(),
     documentos: [
       { tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
@@ -223,7 +226,7 @@ function fichaExemplo(cpf: string): Ficha {
 const marcasExemplo: Record<string, Ficha["marcas"]> = {};
 
 const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["ASSINATURA", "Assinatura"],
-  ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO", "Retorno INSS/CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Portabilidade"],
+  ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
   ["REFIN_PORTA", "Refin da portabilidade"], ["ANUENCIA", "Anuência"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
   ["REVISAR", "Parados para revisar"], ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];
 export const NOME_ETAPA = Object.fromEntries(ETAPAS_NOMES) as Record<Etapa, string>;
@@ -231,27 +234,32 @@ const BANCOS_EX = ["BRB", "FACTA", "C6", "PAN", "Daycoval"];
 const STATUS_EX: Record<Etapa, string[]> = {
   VALIDACAO: ["VALIDAÇÃO"], DIGITACAO: ["DIGITAÇÃO CONSIGNADO DIGITAL", "DIGITADO EM ANDAMENTO DIGITAL"],
   ASSINATURA: ["AGUARDANDO ASSINATURA DIGITAL", "ASSINATURA PENDENTE 2"], DESBLOQUEIO: ["PENDENCIA DESBLOQUEIO", "AGUARDANDO RESULTADO DESBLOQUEIO"],
-  RETORNO: ["AGUARDANDO RETORNO INSS DIGITAL", "AGUARDANDO RETORNO DA CIP DIGITAL"], AVERBACAO: ["CONTRATO AVERBADO DIGITAL"],
+  RETORNO_INSS: ["AGUARDANDO RETORNO INSS DIGITAL"], RETORNO_CIP: ["AGUARDANDO RETORNO DA CIP DIGITAL"], AVERBACAO: ["CONTRATO AVERBADO DIGITAL"],
   PORTABILIDADE: ["PORTABILIDADE", "AGUARDANDO AVERBAÇÃO DA PORTABILIDADE DIGITAL"], REFIN_PORTA: ["AGUARDANDO AVERBAÇÃO DA REFIN DA PORTABILIDAD"],
   ANUENCIA: ["FORMALIZADO"], PENDENCIA: ["PENDENCIA DE DOCUMENTOS", "DADOS CADASTRAIS DIVIRGENTES"], REVERSAO: ["RE-ANALISE / REVERSÃO"],
   REVISAR: ["DIGITADO TEIMOSINHA IN 100 OU 60 DIAS"],
   PAGO: ["PAGO DIGITAL"], CANCELADO: ["CANCELADO"], DESISTENCIA: ["DESISTENCIA"], RECUSADO: ["Recusa no Panorama em 23/10 (DIGITADO TEIMOSINHA IN 100 OU 60 DIAS)"],
 };
+const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = { RETORNO_INSS: ["desbloqueado"], RETORNO_CIP: ["desbloqueado", "anuencia"],
+  AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"] };
+const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
 const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
-  Array.from({ length: [5, 9, 7, 4, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
+  Array.from({ length: [5, 9, 7, 4, 2, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
     const c = CLIENTES[(i + j) % CLIENTES.length];
     const horas = et === "REVISAR" ? 24 * (95 + j * 20) : ((i * 7 + j * 13) % 60) + 0.5;
     return { chave: `E${i}-${j}`, etapa: et, status: STATUS_EX[et][j % STATUS_EX[et].length], cpf: c.cpf, nome: c.nome,
       banco: BANCOS_EX[(i + j) % BANCOS_EX.length], tabela: j % 2 ? "PORT + REFIN 84" : "NOVO 96", valor: 3500 + ((i * 1300 + j * 700) % 9000),
       contrato: `${700000 + i * 100 + j}`, responsavel: et === "VALIDACAO" && j < 3 ? "" : ["Maiara", "Ellen", "Rafael"][(i + j) % 3], desde: new Date(Date.now() - horas * 3600e3).toISOString(),
       horas, atrasado: !FORA.includes(et) && horas > 24, origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
-      proximas: proximas(et), alerta: et === "DESBLOQUEIO" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
+      proximas: proximas(et), ...(ROTINA_EX[et] ? { rotina: Object.fromEntries(ROTINA_EX[et]!.map((k) => [k, rotinaExemplo[`E${i}-${j}`]?.[k] ?? false])) } : {}),
+      ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "DESBLOQUEIO" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
       faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined } as ItemEsteira;
   }));
 const baixasExemplo: Record<string, { por: string; em: string; obs: string }> = {};
 const marcadosExemplo: Record<string, { etapa: Etapa; motivo: string }> = {};
 const pegosExemplo: Record<string, string> = {};
 function comMarcas(it: ItemEsteira): ItemEsteira {
+  if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
   const m = marcadosExemplo[it.chave];
   const dono = pegosExemplo[it.chave];
   if (dono !== undefined) it = { ...it, responsavel: dono, pegoNaMesa: !!dono };
@@ -290,7 +298,8 @@ function esteiraExemplo(etapa?: Etapa): Esteira {
   const itensExemplo = itensAtuais();
   const etapas = ETAPAS_NOMES.map(([id, nome]) => {
     const l = itensExemplo.filter((x) => x.etapa === id);
-    return { id, nome, total: l.length, atrasados: l.filter((x) => x.atrasado).length, prazoH: FORA.includes(id) ? null : 24 };
+    const uteis = id === "RETORNO_INSS" ? 1 : id === "RETORNO_CIP" ? 5 : null;
+    return { id, nome, total: l.length, atrasados: l.filter((x) => x.atrasado).length, prazoH: FORA.includes(id) || uteis ? null : 24, prazoDiasUteis: uteis };
   });
   const e = etapa ?? [...etapas].filter((x) => !FORA.includes(x.id)).sort((a, b) => b.atrasados - a.atrasados || b.total - a.total)[0].id;
   const fila = itensExemplo.filter((x) => x.etapa === e).sort((a, b) => (FINAIS.includes(e) ? a.horas - b.horas : b.horas - a.horas));
@@ -324,6 +333,7 @@ const exemplo = {
   async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
   async esteira(etapa?: Etapa): Promise<Esteira> { await espera(); return esteiraExemplo(etapa); },
   async marcarStatus(chave: string, etapa: Etapa, motivo: string) { await espera(150); marcadosExemplo[chave] = { etapa, motivo }; return { ok: true }; },
+  async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
   async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
   async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
   async baixa(chave: string, obs: string) { await espera(150); baixasExemplo[chave] = { por: "Você", em: new Date().toISOString(), obs }; return { ok: true }; },
@@ -360,6 +370,7 @@ const real: typeof exemplo = {
   marcarStatus: (chave, etapa, motivo) => chamar("/esteira/status", { chave, etapa, motivo }),
   financeiro: () => chamar("/financeiro"),
   pegar: (chave, soltar = false) => chamar("/esteira/pegar", { chave, soltar }),
+  rotina: (chave, marcas) => chamar("/esteira/rotina", { chave, ...marcas }),
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),

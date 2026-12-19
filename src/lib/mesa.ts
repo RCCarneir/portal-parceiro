@@ -138,7 +138,7 @@ export interface Gestao {
 
 export interface OrigemReversao { motivos: Record<string, string>; assessor?: string; estabelecimento?: string; banco?: string; contratoOrigem?: string }
 
-export interface DocumentoFicha { id?: number; tipo: string; status: string; leitura: string; em: string }
+export interface DocumentoFicha { id?: number; arquivo?: boolean; tipo: string; status: string; leitura: string; em: string }
 
 /** Dados para digitação (19/12): escondidos até o clique; cada abertura fica registrada na linha do tempo. */
 export interface DadosDigitacao { grupos: { titulo: string; campos: { rotulo: string; valor: string }[] }[] }
@@ -209,8 +209,8 @@ function fichaExemplo(cpf: string): Ficha {
       ...l.filter((x) => !FINAIS.includes(x.etapa) && x.etapa !== "REVERSAO").sort((a, b) => Number(!!b.rotina) - Number(!!a.rotina)).slice(0, 2), ...l.filter((x) => FINAIS.includes(x.etapa)).slice(0, 2)]
       .map((x) => ({ ...x, etapaNome: NOME_ETAPA[x.etapa] })); })(),
     documentos: [
-      { id: 1, tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
-      { id: 2, tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
+      { id: 1, arquivo: true, tipo: "EXTRATO", status: "OCR_OK", leitura: "OK", em: hoje(16, 20, -1) },
+      { id: 2, arquivo: true, tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [

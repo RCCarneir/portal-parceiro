@@ -359,7 +359,7 @@ function DocumentosFicha({ f, recarregar }: { f: Ficha; recarregar: () => void }
             <li key={i} className="flex items-center gap-2 text-sm"><FileText className="h-4 w-4 shrink-0 text-marca" />
               <b className="text-titulo">{d.tipo}</b> · {d.status.toLowerCase()}{d.leitura ? ` · leitura ${d.leitura.toLowerCase()}` : ""}
               <span className="ml-auto text-xs text-texto/70">{dia(d.em)} {hora(d.em)}</span>
-              {d.id && urlDocumentoMesa(f.cpf, d.id) ? (
+              {d.id && d.arquivo === false ? <span className="text-xs text-texto/50">sem arquivo no cofre</span> : d.id && urlDocumentoMesa(f.cpf, d.id) ? (
                 <a href={urlDocumentoMesa(f.cpf, d.id)} target="_blank" rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-lg border border-borda bg-white px-2 py-0.5 text-xs font-semibold text-marca hover:border-marca/40">
                   <ExternalLink className="h-3.5 w-3.5" /> Abrir</a>

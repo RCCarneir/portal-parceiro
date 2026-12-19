@@ -418,8 +418,8 @@ function Marca3({ rotulo, valor, perigo, onMudar }: { rotulo: string; valor: boo
 
 /** Motivos de um clique para os finais (o time ainda pode escrever outro). */
 const MOTIVOS: Partial<Record<Etapa, string[]>> = {
-  CANCELADO: ["Cliente não assina", "Sem contato com o cliente", "Pedido duplicado", "Banco cancelou"],
-  DESISTENCIA: ["Cliente desistiu", "Cliente não assina", "Achou condição melhor"],
+  CANCELADO: ["Cliente não assina", "Não enviou o cartão do benefício", "Sem contato com o cliente", "Pedido duplicado", "Banco cancelou"],
+  DESISTENCIA: ["Cliente desistiu", "Cliente não assina", "Não enviou o cartão do benefício", "Achou condição melhor"],
   RECUSADO: ["Banco recusou", "Sem margem", "Dados divergentes"],
 };
 

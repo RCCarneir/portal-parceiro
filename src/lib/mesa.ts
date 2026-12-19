@@ -247,7 +247,8 @@ const STATUS_EX: Record<Etapa, string[]> = {
   PAGO: ["PAGO DIGITAL"], CANCELADO: ["CANCELADO"], DESISTENCIA: ["DESISTENCIA"], RECUSADO: ["Recusa no Panorama em 23/10 (DIGITADO TEIMOSINHA IN 100 OU 60 DIAS)"],
 };
 const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = { RETORNO_INSS: ["desbloqueado"], RETORNO_CIP: ["desbloqueado", "anuencia"],
-  AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"] };
+  AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"],
+  TEIMOSINHA: ["desbloqueado", "anuencia"], AUMENTO: ["desbloqueado", "anuencia"] };
 const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
 const previsaoExemplo: Record<string, string> = {};
 function avisoPrevisao(data: string): string | null {

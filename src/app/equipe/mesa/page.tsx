@@ -416,6 +416,13 @@ function Marca3({ rotulo, valor, perigo, onMudar }: { rotulo: string; valor: boo
   );
 }
 
+/** Motivos de um clique para os finais (o time ainda pode escrever outro). */
+const MOTIVOS: Partial<Record<Etapa, string[]>> = {
+  CANCELADO: ["Cliente não assina", "Sem contato com o cliente", "Pedido duplicado", "Banco cancelou"],
+  DESISTENCIA: ["Cliente desistiu", "Cliente não assina", "Achou condição melhor"],
+  RECUSADO: ["Banco recusou", "Sem margem", "Dados divergentes"],
+};
+
 /** Um contrato na ficha, com o botão de status (próximos status pela lógica do Panorama; final e reabrir pedem motivo). */
 function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarregar: () => void; reverter?: () => void }) {
   const [aberto, setAberto] = useState(false);
@@ -470,10 +477,18 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
               </button>
             ))}
           </div>
+          {etapa && MOTIVOS[etapa] && (
+            <div className="flex flex-wrap gap-1.5">
+              {MOTIVOS[etapa]!.map((m) => (
+                <button key={m} type="button" onClick={() => setMotivo(m)}
+                  className={cn("rounded-full border px-2 py-0.5 text-[11px] font-semibold", motivo === m ? "border-marca bg-gelo text-marca" : "border-borda bg-white text-titulo hover:border-marca/40")}>{m}</button>
+              ))}
+            </div>
+          )}
           {etapa && (
             <div className="flex flex-wrap gap-2">
               <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200}
-                placeholder={pedeMotivo ? "Motivo (obrigatório)" : "Observação (opcional)"} className="h-9 min-w-0 flex-1 rounded-xl border border-borda bg-white px-3 text-sm" />
+                placeholder={pedeMotivo ? "Motivo (obrigatório): escolha acima ou escreva" : "Observação (opcional)"} className="h-9 min-w-0 flex-1 rounded-xl border border-borda bg-white px-3 text-sm" />
               <Button className="h-9 text-sm" disabled={salvando || (pedeMotivo && motivo.trim().length < 3)} onClick={salvar}>
                 {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Marcar {NOME_ETAPA[etapa]}
               </Button>
@@ -555,8 +570,8 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-xl font-bold text-titulo">{f.nome}</p>
-            <p className="text-sm">CPF {mascaraCpf(f.cpf)} · nasc. {new Date(f.nascimento + "T12:00").toLocaleDateString("pt-BR")} · {f.email ?? "sem e-mail"}</p>
-            <p className="text-sm">{SETORES[f.setor]} · {f.responsavel}</p>
+            <p className="text-sm">CPF {mascaraCpf(f.cpf)} · nasc. {f.nascimento && !isNaN(new Date(f.nascimento + "T12:00").getTime()) ? new Date(f.nascimento + "T12:00").toLocaleDateString("pt-BR") : "não informado"} · {f.email ?? "sem e-mail"}</p>
+            <p className="text-sm">{SETORES[f.setor]} · {f.responsavel || "sem responsável"}</p>
           </div>
         </div>
         {f.esteira.filter((x) => !FINAIS.includes(x.etapa)).length > 0 && (

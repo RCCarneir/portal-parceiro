@@ -103,6 +103,7 @@ export interface ItemEsteira {
   pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
+  previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
   rotinaCobrar?: boolean;   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
   previsao?: string;        // AAAA-MM-DD: liberação prevista (Teimosinha IN100, desbloqueio informado no 135)
   previsaoAviso?: string | null;
@@ -259,6 +260,7 @@ function avisoPrevisao(data: string): string | null {
   const falta = Math.round((new Date(data + "T00:00").getTime() - h.getTime()) / 864e5);
   return falta === 1 ? "Libera amanhã" : falta === 0 ? "Libera hoje" : falta < 0 ? `Liberou em ${data.slice(8, 10)}/${data.slice(5, 7)}: conferir` : null;
 }
+const AUMENTO_EX = `${new Date().getMonth() === 0 && new Date().getDate() <= 20 ? new Date().getFullYear() : new Date().getFullYear() + 1}-01-20`;
 const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
   Array.from({ length: [5, 9, 3, 7, 2, 4, 4, 2, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
     const c = CLIENTES[(i + j) % CLIENTES.length];
@@ -266,7 +268,7 @@ const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
     return { chave: `E${i}-${j}`, etapa: et, status: STATUS_EX[et][j % STATUS_EX[et].length], cpf: c.cpf, nome: c.nome,
       banco: BANCOS_EX[(i + j) % BANCOS_EX.length], tabela: j % 2 ? "PORT + REFIN 84" : "NOVO 96", valor: 3500 + ((i * 1300 + j * 700) % 9000),
       contrato: `${700000 + i * 100 + j}`, responsavel: et === "VALIDACAO" && j < 3 ? "" : ["Maiara", "Ellen", "Rafael"][(i + j) % 3], desde: new Date(Date.now() - horas * 3600e3).toISOString(),
-      horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || et === "AUMENTO" || undefined, origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
+      horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || undefined, ...(et === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true, previsaoAviso: avisoPrevisao(AUMENTO_EX) } : {}), origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
       proximas: proximas(et), ...(ROTINA_EX[et] ? { rotina: Object.fromEntries(ROTINA_EX[et]!.map((k) => [k, rotinaExemplo[`E${i}-${j}`]?.[k] ?? false])) } : {}),
       ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "DESBLOQUEIO" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
       faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined } as ItemEsteira;
@@ -277,8 +279,8 @@ const pegosExemplo: Record<string, string> = {};
 function comMarcas(it: ItemEsteira): ItemEsteira {
   if (previsaoExemplo[it.chave] !== undefined) {
     const pv = previsaoExemplo[it.chave];
-    it = pv ? { ...it, previsao: pv, previsaoAviso: avisoPrevisao(pv), semPrevisao: undefined, atrasado: avisoPrevisao(pv) ? it.atrasado : false }
-      : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || it.etapa === "AUMENTO" || undefined };
+    it = pv ? { ...it, previsaoPadrao: undefined, previsao: pv, previsaoAviso: avisoPrevisao(pv), semPrevisao: undefined, atrasado: avisoPrevisao(pv) ? it.atrasado : false }
+      : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || undefined, ...(it.etapa === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true } : {}) };
   }
   if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
   if (it.rotina) it = { ...it, rotinaCobrar: cobrarRotina(it) || undefined };

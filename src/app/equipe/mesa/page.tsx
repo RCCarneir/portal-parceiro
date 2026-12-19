@@ -164,7 +164,7 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
-          {it.semPrevisao && <p className="mt-1 text-[11px] font-semibold text-alerta-texto">{it.etapa === "AUMENTO" ? "Retido: coloque a previsão de liberação quando souber" : "Sem previsão: coloque a data de liberação (DDB + 91 dias)"}</p>}
+          {it.semPrevisao && <p className="mt-1 text-[11px] font-semibold text-alerta-texto">{it.etapa === "AUMENTO" ? "Retido: libera a partir de 20/01" : "Sem previsão: coloque a data de liberação (DDB + 91 dias)"}</p>}
           {it.previsao && (
             <p className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", it.previsaoAviso ? "bg-destaque-suave text-alerta-texto" : "bg-gelo text-marca")}>
               <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}
@@ -474,8 +474,9 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           <input type="date" defaultValue={it.previsao ?? ""} key={it.previsao ?? "vazio"}
             onChange={(ev) => { const v = ev.target.value; if (v && v.length === 10) apiMesa.previsao(it.chave, v).then(recarregar).catch(() => setErro("Não foi possível salvar a data.")); }}
             className="h-8 rounded-lg border border-borda bg-white px-2 text-xs" />
-          {it.previsao && <button type="button" onClick={() => apiMesa.previsao(it.chave, "").then(recarregar).catch(() => undefined)} className="font-semibold text-marca hover:underline">Apagar</button>}
+          {it.previsao && !it.previsaoPadrao && <button type="button" onClick={() => apiMesa.previsao(it.chave, "").then(recarregar).catch(() => undefined)} className="font-semibold text-marca hover:underline">Apagar</button>}
           {it.previsaoAviso ? <span className="rounded-full bg-destaque-suave px-2 py-0.5 font-semibold text-alerta-texto">{it.previsaoAviso}</span>
+            : it.previsaoPadrao ? <span className="text-texto/70">Aumento libera a partir de 20/01 · sem prazo vermelho até a véspera</span>
             : it.previsao ? <span className="text-texto/70">sem prazo vermelho até a véspera</span>
             : <span className="text-texto/60">Teimosinha: 91 dias do DDB · desbloqueio: data que o INSS informa no 135</span>}
         </div>

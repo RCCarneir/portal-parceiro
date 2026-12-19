@@ -417,10 +417,10 @@ function Agenda({ tarefas, abrir }: { tarefas: Tarefa[]; abrir: (t: Tarefa) => v
   );
 }
 
-function Marca3({ rotulo, valor, perigo, onMudar }: { rotulo: string; valor: boolean; perigo?: boolean; onMudar: (v: boolean) => void }) {
+function Marca3({ rotulo, valor, perigo, pendente, onMudar }: { rotulo: string; valor: boolean; perigo?: boolean; pendente?: boolean; onMudar: (v: boolean) => void }) {
   return (
     <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm font-semibold",
-      valor ? (perigo ? "border-erro bg-erro-suave text-erro" : "border-marca bg-gelo text-marca") : "border-borda bg-white text-titulo")}>
+      valor ? (perigo ? "border-erro bg-erro-suave text-erro" : "border-marca bg-gelo text-marca") : pendente ? "border-destaque/50 bg-destaque-suave text-alerta-texto" : "border-borda bg-white text-titulo")}>
       <input type="checkbox" className="h-4 w-4 accent-marca" checked={valor} onChange={(e) => onMudar(e.target.checked)} />
       {rotulo}
     </label>
@@ -480,16 +480,11 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
             : <span className="text-texto/60">Teimosinha: 91 dias do DDB · desbloqueio: data que o INSS informa no 135</span>}
         </div>
       )}
-      {it.rotina && (
+      {it.rotina && !fim && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-titulo">Rotina:</span>
-          {(["desbloqueado", "anuencia"] as const).filter((k) => it.rotina![k] !== undefined).map((k) => (
-            <label key={k} className={cn("flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 font-semibold",
-              it.rotina![k] ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-destaque/50 bg-destaque-suave text-alerta-texto")}>
-              <input type="checkbox" className="h-3.5 w-3.5 accent-marca" checked={!!it.rotina![k]}
-                onChange={(ev) => apiMesa.rotina(it.chave, { [k]: ev.target.checked }).then(recarregar).catch(() => setErro("Não foi possível marcar agora."))} />
-              {k === "desbloqueado" ? "Benefício desbloqueado" : "Anuência feita"}
-            </label>
+          {(["desbloqueado", "anuencia"] as const).map((k) => (
+            <Marca3 key={k} rotulo={k === "desbloqueado" ? "Benefício desbloqueado" : "Anuência feita"} pendente valor={!!it.rotina![k]}
+              onMudar={(v) => apiMesa.rotina(it.chave, { [k]: v }).then(recarregar).catch(() => setErro("Não foi possível marcar agora."))} />
           ))}
           {it.rotinaCobrar && <span className="text-[11px] font-semibold text-erro">Passou de 1 dia na etapa sem a marcação: cobrar.</span>}
           {(it.etapa === "RETORNO_CIP" || it.etapa === "PORTABILIDADE") && Object.values(it.rotina).some((v) => !v) && (

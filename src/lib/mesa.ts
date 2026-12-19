@@ -65,13 +65,13 @@ export const FINAIS: Etapa[] = ["PAGO", "CANCELADO", "DESISTENCIA", "RECUSADO"];
 export const FORA: Etapa[] = [...FINAIS, "REVISAR"];
 
 /** Próximos status que o time pode marcar (18/12, lógica do Panorama). Igual ao motor; no modo real vem pronto em `proximas`. */
-const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "AUMENTO", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "ANUENCIA", "PENDENCIA", "REVERSAO"];
+const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "AUMENTO", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "PENDENCIA", "REVERSAO"];
 const PROXIMAS: Partial<Record<Etapa, Etapa[]>> = {
   VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "PENDENCIA"], AUMENTO: ["RETORNO_INSS", "AVERBACAO", "DESBLOQUEIO", "PENDENCIA"], ASSINATURA: ["ASSINADO", "AUMENTO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA"],
   ASSINADO: ["RETORNO_CIP", "RETORNO_INSS", "DESBLOQUEIO", "PENDENCIA"],
   TEIMOSINHA: ["RETORNO_INSS", "ASSINATURA", "DESBLOQUEIO", "PENDENCIA"],
   DESBLOQUEIO: ["RETORNO_INSS", "RETORNO_CIP", "PENDENCIA"], RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
-  AVERBACAO: ["ANUENCIA", "PAGO", "PENDENCIA"], PORTABILIDADE: ["ANUENCIA", "PENDENCIA"], ANUENCIA: ["REFIN_PORTA", "PAGO", "PENDENCIA"],
+  AVERBACAO: ["PAGO", "PENDENCIA"], PORTABILIDADE: ["REFIN_PORTA", "PENDENCIA"],
   REFIN_PORTA: ["PAGO", "PENDENCIA"],
   PENDENCIA: ABERTAS.filter((k) => k !== "PENDENCIA"), REVERSAO: ["VALIDACAO"],
 };
@@ -104,7 +104,8 @@ export interface ItemEsteira {
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
   previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
-  rotinaCobrar?: boolean;   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
+  rotinaCobrar?: boolean;
+  rotinaConferir?: boolean;   // etapa de retorno em diante com marcação faltando (conta no alerta da etapa)   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
   previsao?: string;        // AAAA-MM-DD: liberação prevista (Teimosinha IN100, desbloqueio informado no 135)
   previsaoAviso?: string | null;
   semPrevisao?: boolean;    // Teimosinha sem data de liberação   // "Libera amanhã", "Libera hoje", "Liberou em dd/mm: conferir"
@@ -116,7 +117,8 @@ export interface ItemPago extends ItemEsteira { comissaoRecebida: boolean; baixa
 export interface Financeiro { fila: ItemPago[]; baixados: ItemPago[]; totalFila: number }
 
 export interface Esteira {
-  etapas: { id: Etapa; nome: string; total: number; atrasados: number; prazoH?: number | null; prazoDiasUteis?: number | null }[];
+  etapas: { id: Etapa; nome: string; total: number; atrasados: number; prazoH?: number | null; prazoDiasUteis?: number | null;
+    semDesbloqueio?: number; semAnuencia?: number }[];   // 19/12: alerta da etapa (marcações que faltam)
   etapa: Etapa;
   fila: ItemEsteira[];
   importadoEm?: string | null;
@@ -238,8 +240,8 @@ const marcasExemplo: Record<string, Ficha["marcas"]> = {};
 
 const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["ASSINATURA", "Assinatura"], ["AUMENTO", "Aumento (margem complementar)"], ["ASSINADO", "Assinado, aguardando CIP"], ["TEIMOSINHA", "Teimosinha IN100"],
   ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
-  ["REFIN_PORTA", "Refin da portabilidade"], ["ANUENCIA", "Anuência"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
-  ["REVISAR", "Parados para revisar"], ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];
+  ["REFIN_PORTA", "Refin da portabilidade"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
+  ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];
 export const NOME_ETAPA = Object.fromEntries(ETAPAS_NOMES) as Record<Etapa, string>;
 const BANCOS_EX = ["BRB", "FACTA", "C6", "PAN", "Daycoval"];
 const STATUS_EX: Record<Etapa, string[]> = {
@@ -254,7 +256,7 @@ const STATUS_EX: Record<Etapa, string[]> = {
 // rotina (19/12): opção geral em toda etapa aberta depois do Pedido; cobrança D+1 só nas etapas de retorno em diante
 const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = Object.fromEntries(
   ABERTAS.filter((e) => e !== "VALIDACAO" && e !== "REVERSAO").map((e) => [e, ["desbloqueado", "anuencia"]]));
-const ROTINA_COBRAR: Etapa[] = ["RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "ANUENCIA", "REFIN_PORTA"];
+const ROTINA_COBRAR: Etapa[] = ["RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA"];
 const cobrarRotina = (it: ItemEsteira) => !!it.rotina && ROTINA_COBRAR.includes(it.etapa) && it.horas >= 24 && Object.values(it.rotina).some((v) => !v);
 const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
 const previsaoExemplo: Record<string, string> = {};
@@ -265,7 +267,7 @@ function avisoPrevisao(data: string): string | null {
 }
 const AUMENTO_EX = `${new Date().getMonth() === 0 && new Date().getDate() <= 20 ? new Date().getFullYear() : new Date().getFullYear() + 1}-01-20`;
 const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
-  Array.from({ length: [5, 9, 3, 7, 2, 4, 4, 2, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
+  Array.from({ length: [5, 9, 3, 7, 2, 4, 4, 2, 3, 2, 3, 3, 2, 3, 12, 4, 1, 2][i] }, (_, j) => {
     const c = CLIENTES[(i + j) % CLIENTES.length];
     const horas = et === "REVISAR" ? 24 * (95 + j * 20) : ((i * 7 + j * 13) % 60) + 0.5;
     return { chave: `E${i}-${j}`, etapa: et, status: STATUS_EX[et][j % STATUS_EX[et].length], cpf: c.cpf, nome: c.nome,
@@ -286,7 +288,8 @@ function comMarcas(it: ItemEsteira): ItemEsteira {
       : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || undefined, ...(it.etapa === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true } : {}) };
   }
   if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
-  if (it.rotina) it = { ...it, rotinaCobrar: cobrarRotina(it) || undefined };
+  if (it.rotina) it = { ...it, rotinaCobrar: cobrarRotina(it) || undefined,
+    rotinaConferir: (ROTINA_COBRAR.includes(it.etapa) && Object.values(it.rotina).some((v) => !v)) || undefined };
   const m = marcadosExemplo[it.chave];
   const dono = pegosExemplo[it.chave];
   if (dono !== undefined) it = { ...it, responsavel: dono, pegoNaMesa: !!dono };
@@ -326,12 +329,14 @@ function esteiraExemplo(etapa?: Etapa): Esteira {
   const etapas = ETAPAS_NOMES.map(([id, nome]) => {
     const l = itensExemplo.filter((x) => x.etapa === id);
     const uteis = id === "RETORNO_INSS" ? 1 : id === "RETORNO_CIP" ? 5 : id === "ASSINADO" ? 2 : null;
-    return { id, nome, total: l.length, atrasados: l.filter((x) => x.atrasado).length, prazoH: FORA.includes(id) || uteis || id === "TEIMOSINHA" || id === "AUMENTO" ? null : 24, prazoDiasUteis: uteis };
+    const conf = l.filter((x) => x.rotinaConferir);
+    return { id, nome, total: l.length, atrasados: l.filter((x) => x.atrasado).length,
+      ...(conf.length ? { semDesbloqueio: conf.filter((x) => !x.rotina?.desbloqueado).length, semAnuencia: conf.filter((x) => !x.rotina?.anuencia).length } : {}), prazoH: FORA.includes(id) || uteis || id === "TEIMOSINHA" || id === "AUMENTO" ? null : 24, prazoDiasUteis: uteis };
   });
   const e = etapa ?? [...etapas].filter((x) => !FORA.includes(x.id)).sort((a, b) => b.atrasados - a.atrasados || b.total - a.total)[0].id;
   const fila = itensExemplo.filter((x) => x.etapa === e).sort((a, b) => (FINAIS.includes(e) ? a.horas - b.horas : b.horas - a.horas));
   return { etapas, etapa: e, fila, importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
-    faxina: { recusados: 15, motor: 1, revisar: 8, alertas: 8 }, financeiro: financeiroExemplo().fila.length,
+    faxina: { recusados: 15, motor: 1, revisar: 0, alertas: 8 }, financeiro: financeiroExemplo().fila.length,
     previsoesHoje: itensExemplo.filter((x) => x.previsaoAviso === "Libera amanhã" || x.previsaoAviso === "Libera hoje").length,
     pedidosNovos: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && x.horas < 24).length,
     pedidosSemDono: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && !x.responsavel).length };

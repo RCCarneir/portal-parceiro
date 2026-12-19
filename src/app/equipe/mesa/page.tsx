@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const mesmoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 /** "parado há": 5 h, 2 d 3 h */
 const parado = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} d ${Math.floor(h % 24)} h`);
@@ -163,6 +164,11 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
+          {it.previsao && (
+            <p className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", it.previsaoAviso ? "bg-destaque-suave text-alerta-texto" : "bg-gelo text-marca")}>
+              <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}
+            </p>
+          )}
           {it.rotina && Object.values(it.rotina).some((v) => !v) && (
             <p className="mt-1 text-[11px] font-semibold text-alerta-texto">Conferir: {[it.rotina.desbloqueado === false && "benefício desbloqueado", it.rotina.anuencia === false && "anuência"].filter(Boolean).join(" e ")}</p>
           )}
@@ -461,6 +467,18 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
         </button>
       </div>
+      {!fim && (it.previsao || ["DIGITACAO", "DESBLOQUEIO", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold text-titulo">Previsão de liberação:</span>
+          <input type="date" defaultValue={it.previsao ?? ""} key={it.previsao ?? "vazio"}
+            onChange={(ev) => { const v = ev.target.value; if (v && v.length === 10) apiMesa.previsao(it.chave, v).then(recarregar).catch(() => setErro("Não foi possível salvar a data.")); }}
+            className="h-8 rounded-lg border border-borda bg-white px-2 text-xs" />
+          {it.previsao && <button type="button" onClick={() => apiMesa.previsao(it.chave, "").then(recarregar).catch(() => undefined)} className="font-semibold text-marca hover:underline">Apagar</button>}
+          {it.previsaoAviso ? <span className="rounded-full bg-destaque-suave px-2 py-0.5 font-semibold text-alerta-texto">{it.previsaoAviso}</span>
+            : it.previsao ? <span className="text-texto/70">sem prazo vermelho até a véspera</span>
+            : <span className="text-texto/60">Teimosinha: 91 dias do DDB · desbloqueio: data que o INSS informa no 135</span>}
+        </div>
+      )}
       {it.rotina && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-titulo">Rotina:</span>
@@ -805,6 +823,11 @@ export default function Mesa() {
           </nav>
         </div>
         <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setRespFila(""); setAba("esteira"); setVisao("operacao"); }} />
+        {(esteira?.previsoesHoje ?? 0) > 0 && (
+          <p className="-mt-1 mx-4 mb-2 inline-flex items-center gap-1.5 rounded-lg bg-destaque-suave px-2.5 py-1 text-xs font-semibold text-alerta-texto">
+            <CalendarDays className="h-3.5 w-3.5" /> {esteira!.previsoesHoje} {esteira!.previsoesHoje === 1 ? "contrato libera" : "contratos liberam"} hoje ou amanhã: confira na etapa (selo laranja no card)
+          </p>
+        )}
         {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
             <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira; {esteira.faxina.revisar} parados há mais de 90 dias em &ldquo;Parados para revisar&rdquo;{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>

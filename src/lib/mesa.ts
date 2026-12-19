@@ -101,6 +101,8 @@ export interface ItemEsteira {
   pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
+  previsao?: string;        // AAAA-MM-DD: liberação prevista (Teimosinha IN100, desbloqueio informado no 135)
+  previsaoAviso?: string | null;   // "Libera amanhã", "Libera hoje", "Liberou em dd/mm: conferir"
 }
 
 export interface Faxina { recusados: number; motor: number; revisar: number; alertas: number }
@@ -116,6 +118,7 @@ export interface Esteira {
   faxina?: Faxina;
   financeiro?: number;
   pedidosNovos?: number;     // entraram em Pedido nas últimas 24 h
+  previsoesHoje?: number;    // contratos que liberam hoje ou amanhã
   pedidosSemDono?: number;
 }
 
@@ -243,6 +246,12 @@ const STATUS_EX: Record<Etapa, string[]> = {
 const ROTINA_EX: Partial<Record<Etapa, ("desbloqueado" | "anuencia")[]>> = { RETORNO_INSS: ["desbloqueado"], RETORNO_CIP: ["desbloqueado", "anuencia"],
   AVERBACAO: ["desbloqueado", "anuencia"], PORTABILIDADE: ["desbloqueado", "anuencia"], ANUENCIA: ["anuencia"] };
 const rotinaExemplo: Record<string, { desbloqueado?: boolean; anuencia?: boolean }> = {};
+const previsaoExemplo: Record<string, string> = {};
+function avisoPrevisao(data: string): string | null {
+  const h = new Date(); h.setHours(0, 0, 0, 0);
+  const falta = Math.round((new Date(data + "T00:00").getTime() - h.getTime()) / 864e5);
+  return falta === 1 ? "Libera amanhã" : falta === 0 ? "Libera hoje" : falta < 0 ? `Liberou em ${data.slice(8, 10)}/${data.slice(5, 7)}: conferir` : null;
+}
 const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
   Array.from({ length: [5, 9, 7, 4, 2, 3, 2, 3, 1, 2, 2, 3, 2, 12, 4, 1, 2][i] }, (_, j) => {
     const c = CLIENTES[(i + j) % CLIENTES.length];
@@ -259,6 +268,10 @@ const baixasExemplo: Record<string, { por: string; em: string; obs: string }> = 
 const marcadosExemplo: Record<string, { etapa: Etapa; motivo: string }> = {};
 const pegosExemplo: Record<string, string> = {};
 function comMarcas(it: ItemEsteira): ItemEsteira {
+  if (previsaoExemplo[it.chave] !== undefined) {
+    const pv = previsaoExemplo[it.chave];
+    it = pv ? { ...it, previsao: pv, previsaoAviso: avisoPrevisao(pv), atrasado: avisoPrevisao(pv) ? it.atrasado : false } : { ...it, previsao: undefined, previsaoAviso: undefined };
+  }
   if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
   const m = marcadosExemplo[it.chave];
   const dono = pegosExemplo[it.chave];
@@ -305,6 +318,7 @@ function esteiraExemplo(etapa?: Etapa): Esteira {
   const fila = itensExemplo.filter((x) => x.etapa === e).sort((a, b) => (FINAIS.includes(e) ? a.horas - b.horas : b.horas - a.horas));
   return { etapas, etapa: e, fila, importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
     faxina: { recusados: 15, motor: 1, revisar: 8, alertas: 8 }, financeiro: financeiroExemplo().fila.length,
+    previsoesHoje: itensExemplo.filter((x) => x.previsaoAviso === "Libera amanhã" || x.previsaoAviso === "Libera hoje").length,
     pedidosNovos: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && x.horas < 24).length,
     pedidosSemDono: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && !x.responsavel).length };
 }
@@ -333,6 +347,7 @@ const exemplo = {
   async registrar(_cpf: string, _tipo: EventoFicha["tipo"], _texto: string) { await espera(100); return { ok: true }; },
   async esteira(etapa?: Etapa): Promise<Esteira> { await espera(); return esteiraExemplo(etapa); },
   async marcarStatus(chave: string, etapa: Etapa, motivo: string) { await espera(150); marcadosExemplo[chave] = { etapa, motivo }; return { ok: true }; },
+  async previsao(chave: string, data: string) { await espera(150); previsaoExemplo[chave] = data; return { ok: true }; },
   async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
   async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
   async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
@@ -371,6 +386,7 @@ const real: typeof exemplo = {
   financeiro: () => chamar("/financeiro"),
   pegar: (chave, soltar = false) => chamar("/esteira/pegar", { chave, soltar }),
   rotina: (chave, marcas) => chamar("/esteira/rotina", { chave, ...marcas }),
+  previsao: (chave, data) => chamar("/esteira/previsao", { chave, data }),
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),

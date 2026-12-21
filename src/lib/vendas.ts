@@ -233,7 +233,7 @@ const exemplo = {
       { quando: ha(200), tipo: "MENSAGEM", texto: "Enviada: Olá! Sou a assistente da Carrera Carneiro. Posso simular seu empréstimo?", quem: it?.canal },
     ];
   },
-  async kanban(dias = 3): Promise<Kanban> {
+  async kanban(dias = 3, _fresco = false): Promise<Kanban> {
     await espera();
     return { colunas: COLS, itens: exKanban.map((x) => ({ ...x })), total: exKanban.length, dias, minutos: 30,
       equipe: ["Carrera", "Ana", "Bruno"], atendentesSemNome: ["9", "11"], regraTime: { paradoMin: 60, valorMin: 3000 } };
@@ -273,7 +273,7 @@ async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
 const real: typeof exemplo = {
   fila: () => chamar("/fila"),
   conversa: (chave) => chamar(`/conversa/${chave}`),
-  kanban: (dias = 3) => chamar(`/kanban?dias=${dias}`),
+  kanban: (dias = 3, fresco = false) => chamar(`/kanban?dias=${dias}${fresco ? "&fresco=1" : ""}`),
   abandonados: () => chamar("/abandonados"),
   card: (d) => chamar("/card", d),
   atendente: (d) => chamar("/atendente", d),

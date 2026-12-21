@@ -374,7 +374,7 @@ export default function MinhaMesa() {
     setPegando(c.chave);
     try {
       // confere na hora: se alguém já pegou, não passa por cima
-      const atual = (await apiVendas.kanban(7)).itens.find((x) => x.chave === c.chave);
+      const atual = (await apiVendas.kanban(7, true)).itens.find((x) => x.chave === c.chave);
       if (atual && !aguardaTime(atual) && !pegarBack(atual) && atual.responsavel !== eu) setFalha(`${atual.responsavel} já assumiu este cliente.`);
       else { await apiVendas.card({ chave: c.chave, responsavel: eu }); setSel(c.chave); setCpfAvulso(undefined); setAba("esteira"); setFiltro(""); }
       carregar();

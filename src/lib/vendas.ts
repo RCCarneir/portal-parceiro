@@ -162,7 +162,7 @@ let exKanban: CardKanban[] = [
       horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
   { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 48h"], ultima: "", ultimaEm: ha(60 * 60), oportunidadeId: 56, calor: 0, calorRotulo: "Frio", campanha: true },
-  { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", cpf: "16144469800", canal: "LP_6805", ticket: "119288",
+  { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", cpf: "16144469802", canal: "LP_6805", ticket: "119288",
     atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta"],
     ultima: "Pode mandar que eu vejo com meu filho", ultimaEm: ha(42), ultimaDirecao: "IN", semRespostaMin: 42, calor: 2, calorRotulo: "Quente" },
   { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",

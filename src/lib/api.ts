@@ -211,6 +211,21 @@ const exemplo = {
             { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "2290", margem: 105.35,
               novo: { prazo: 96, parcela: 105.35, valorLiberado: 4460.02, taxaMensal: 1.85, banco: "FACTA" } }] },
       } : {}),
+      // CPF terminado em 02: 7 contratos para portar num benefício e 1 no outro (Minha mesa: portabilidade recolhível)
+      ...(d.endsWith("02") ? {
+        ofertas: [{ prazo: 84, parcela: 26.83, valorLiberado: 1183.33, taxaMensal: 1.85, banco: "HAPPY" }, { prazo: 72, parcela: 26.83, valorLiberado: 1078.92, taxaMensal: 1.85, banco: "HAPPY" }],
+        margemDisponivel: 26.83,
+        analise: { caminho: "PORTABILIDADE" as const, perfil: "ENDIVIDADO", precisaExtrato: true, refin: null, margem: 26.83,
+          portabilidade: { banco: "QI TECH", troco: 28619.69, saldo: 60000, contratos: [
+            ...[[393.16, 42, 42, 12349.61, 4974.79, "Banco Paraná"], [363.41, 42, 42, 11415.13, 4598.35, "Banrisul"], [257.92, 42, 42, 8101.56, 3263.56, "C6"],
+              [249.23, 42, 42, 7828.6, 3153.6, "Pan"], [238, 46, 38, 5617.27, 4870.08, "Itaú"], [179.02, 42, 42, 5623.22, 2265.21, "Daycoval"], [151.4, 50, 34, 3980.1, 2747.05, "BMG"]]
+              .map(([p, pg, ab, sd, tr, b], i) => ({ id: `p${i}`, beneficio: "REF", bancoAtual: b as string, parcelaAtual: p as number, parcelasPagas: pg as number, parcelasEmAberto: ab as number,
+                saldo: sd as number, troco: tr as number, novoPrazo: 108, valorCredito: (sd as number) + (tr as number) })),
+            { id: "s0", beneficio: "SEC", bancoAtual: "Mercantil", parcelaAtual: 105.35, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2747.05, novoPrazo: 108, valorCredito: 6752.99 }] },
+          margemComplementar: { ano: 2027, valor: 1483.69, parcela: 33.64, prazo: 108, banco: "HAPPY" },
+          beneficios: [{ chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "1548", margem: 26.83, novo: null },
+            { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por idade", nbFinal: "3190", margem: 0, novo: null }] },
+      } : {}),
       // CPF terminado em 01: endividado sem nenhuma oferta hoje, só o aumento do reajuste
       ...(d.endsWith("01") ? {
         ofertas: [], margemDisponivel: 0,

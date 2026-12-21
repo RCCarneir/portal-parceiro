@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, IdCard, Landmark, Smartphone, Check } from "lucide-react";
+import { Check, ChevronDown, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { PassosDepoisDoPedido } from "@/components/passos-depois";
 import { ComoFazer } from "@/components/como-fazer";
 import { PortabilidadeERefin, SemEmprestimoNovo } from "@/components/sem-emprestimo-novo";
@@ -43,11 +43,12 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const alvo = lerValor(alvoTxt);
   const linhas = sim.ofertas.map((o) => ajustarOferta(o, modo, alvo));
 
-  const alternar = (set: Set<string>, fn: (s: Set<string>) => void) => (id: string) => {
-    const n = new Set(set);
+  // atualização pelo valor anterior: "marcar o benefício" alterna vários contratos de uma vez
+  const alternar = (_set: Set<string>, fn: React.Dispatch<React.SetStateAction<Set<string>>>) => (id: string) => fn((atual) => {
+    const n = new Set(atual);
     if (n.has(id)) n.delete(id); else n.add(id);
-    fn(n);
-  };
+    return n;
+  });
 
   function pedirAnalise() {
     sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
@@ -128,14 +129,12 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   }
   // o total é o que o cliente recebe hoje; o aumento aparece à parte
   const totalPedido = resumo.filter((r) => r.tipo !== "AUMENTO").reduce((t, r) => t + r.valor, 0);
-  // Na tela, cada portabilidade é uma linha (um contrato, uma jornada), como na composição da Mesa; o pedido segue igual.
-  // Parceiro: uma linha por benefício, como sempre. Minha mesa (embutido): uma linha por contrato.
-  const resumoTela = resumo.filter((r) => r.tipo !== "AUMENTO").flatMap((r) => r.tipo !== "PORTABILIDADE" || !embutido
-    ? [{ ...r, chave: `${r.tipo}-${r.beneficio}` }]
-    : contratos.filter((c) => (c.beneficio ?? chaveUnica) === r.beneficio && contratosMarcados.has(c.id)).map((c) => ({
-        ...r, chave: `PORT-${c.id}`, rotulo: `Portabilidade · ${c.bancoAtual ?? "contrato"}`, valor: c.troco,
-        detalhe: `${c.parcelasPagas}/${c.parcelasEmAberto} pagas · saldo ${moeda(c.saldo)}${c.novoPrazo ? ` · novo prazo ${c.novoPrazo}x` : ""} · troco${bens.length > 1 ? ` · ${rotuloBen(r.beneficio).replace("Benefício ", "")}` : ""}`,
-      })));
+  // Minha mesa (embutido): a linha da portabilidade abre na seta e mostra cada contrato (um contrato, uma jornada), como na
+  // composição da Mesa. O pedido segue igual: uma linha de portabilidade por benefício, com os contratos marcados.
+  const resumoTela = resumo.filter((r) => r.tipo !== "AUMENTO").map((r) => ({
+    ...r, chave: `${r.tipo}-${r.beneficio}`,
+    contratos: r.tipo === "PORTABILIDADE" && embutido ? contratos.filter((c) => (c.beneficio ?? chaveUnica) === r.beneficio && contratosMarcados.has(c.id)) : [],
+  }));
   const usaLinhas = multi || pedido.some((l) => l.tipo !== "NOVO");
 
   const emitir = () => {
@@ -399,7 +398,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
             )}
             </>)}
             <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)}
-              aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x) }} />
+              aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x) }} recolhivel={embutido} />
             <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
           </div>
 
@@ -409,7 +408,29 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
               {resumo.length ? (
                 <>
                   <ul className="divide-y divide-borda text-sm">
-                    {resumoTela.map((r) => (
+                    {resumoTela.map((r) => r.contratos.length ? (
+                      <li key={r.chave} className="py-2">
+                        <details className="group">
+                          <summary className="flex cursor-pointer list-none items-start justify-between gap-3">
+                            <span>
+                              <span className="block font-semibold text-titulo">{r.rotulo}</span>
+                              <span className="block text-xs">{r.detalhe}</span>
+                            </span>
+                            <span className="flex items-center gap-1 font-semibold tabular-nums text-titulo">{moeda(r.valor)}
+                              <ChevronDown className="h-4 w-4 text-marca transition-transform group-open:rotate-180" /></span>
+                          </summary>
+                          <ul className="mt-2 space-y-1.5 border-l-2 border-borda pl-3">
+                            {r.contratos.map((c) => (
+                              <li key={c.id} className="flex items-start justify-between gap-3 text-xs">
+                                <span><span className="block font-semibold text-titulo">{c.bancoAtual ?? "Contrato"}</span>
+                                  {c.parcelasPagas}/{c.parcelasEmAberto} pagas · saldo {moeda(c.saldo)}{c.novoPrazo ? ` · ${c.novoPrazo}x` : ""}</span>
+                                <span className="font-semibold tabular-nums text-titulo">{moeda(c.troco)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      </li>
+                    ) : (
                       <li key={r.chave} className="flex items-start justify-between gap-3 py-2">
                         <span>
                           <span className="block font-semibold text-titulo">{r.rotulo}</span>

@@ -1,13 +1,13 @@
 "use client";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, LayoutGrid, Pencil, Plus, UserPlus, XCircle } from "lucide-react";
+import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, IdCard, LayoutGrid, Pencil, Plus, Trash2, UserPlus, XCircle } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { CaixaLinkSenha } from "@/components/caixa-link-senha";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
-import { apiAcessos, urlDocumento, type Aba, type Cadastro, type LinkSenha, type ListaUsuarios, type OrgAcesso, type UsuarioAcesso } from "@/lib/acessos";
-import { apiComissoes, type Perfil, type Pessoa } from "@/lib/comissoes";
+import { apiAcessos, DOCS_TIME, urlDocTime, urlDocumento, type Aba, type DadosTime, type TipoDocTime, type Cadastro, type LinkSenha, type ListaUsuarios, type OrgAcesso, type UsuarioAcesso } from "@/lib/acessos";
+import { apiComissoes, refDe, type Perfil, type Pessoa } from "@/lib/comissoes";
 import { dataHora, mascaraCelular, mascaraCnpj, mascaraCpf } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -368,6 +368,12 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao, pessoas }
                       <LayoutGrid className="h-3.5 w-3.5" /> Abas{u.abasPersonalizadas ? "*" : ""}
                     </button>
                   )}
+                  {u.equipe && catalogo && (
+                    <button onClick={() => alternar(`d${chave(u)}`)} title="Nome completo, CPF, nascimento, celular e documentos"
+                      className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo", editando === `d${chave(u)}` && "bg-gelo")}>
+                      <IdCard className="h-3.5 w-3.5" /> Dados
+                    </button>
+                  )}
                   <button onClick={() => fazer(async () => setLiberado({ ...(await apiAcessos.novoLink(u.id)), nome: u.nome }))} disabled={!u.ativo}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo disabled:opacity-40">
                     <KeyRound className="h-3.5 w-3.5" /> Link de senha
@@ -377,6 +383,11 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao, pessoas }
               {editando === `a${chave(u)}` && catalogo && (
                 <tr><td colSpan={mostrarEmpresa ? 7 : 6} className="bg-bloco p-3">
                   <EditorAbas u={u} catalogo={catalogo} padrao={padrao?.[u.perfil ?? ""]} salvo={() => { setEditando(undefined); mudou(); }} />
+                </td></tr>
+              )}
+              {editando === `d${chave(u)}` && (
+                <tr><td colSpan={mostrarEmpresa ? 7 : 6} className="bg-bloco p-3">
+                  <EditorDados u={u} />
                 </td></tr>
               )}
               {editando === `p${chave(u)}` && pessoas && (
@@ -425,24 +436,36 @@ function EditorAbas({ u, catalogo, padrao, salvo }: { u: UsuarioAcesso; catalogo
   );
 }
 
-/** 21/12: perfil direto em Acessos. Grava a pessoa de Comissões (nome no Panorama + perfil) ligada a este usuário. */
+/** 21/12: perfil direto em Acessos. Grava a pessoa de Comissões (nome no Panorama + perfil) ligada a este usuário.
+ *  O nome no Panorama pode ser trocado: sugere os nomes do ciclo atual ainda sem cadastro e as pessoas sem usuário. */
 function EditorPerfil({ u, pessoas, catalogo, padrao, salvo }: {
   u: UsuarioAcesso; pessoas: Pessoa[]; catalogo?: { chave: Aba; rotulo: string }[]; padrao?: Record<string, Aba[]>; salvo: () => void;
 }) {
   const minha = pessoas.find((p) => p.usuario_id === u.id && p.ativo);
-  const livres = pessoas.filter((p) => !p.usuario_id && p.ativo);
   const [perfil, setPerfil] = useState<Perfil>((minha?.perfil ?? (u.perfil as Perfil | undefined)) || "VENDAS");
-  const [escolha, setEscolha] = useState<string>(minha ? minha.nome_panorama : "");
-  const [outro, setOutro] = useState(u.nome.toUpperCase());
+  const [nome, setNome] = useState(minha?.nome_panorama ?? "");
+  const [doCiclo, setDoCiclo] = useState<string[]>([]);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const nomePanorama = minha ? minha.nome_panorama : escolha || outro.trim();
+  useEffect(() => {
+    apiComissoes.ciclo(refDe()).then((c) => setDoCiclo(c.pessoas.filter((p) => !p.cadastrada).map((p) => p.pessoa))).catch(() => setDoCiclo([]));
+  }, []);
+  const livres = pessoas.filter((p) => !p.usuario_id && p.ativo).map((p) => p.nome_panorama);
+  const sugestoes = [...new Set([...doCiclo, ...livres])].sort();
   const abasDoPerfil = (padrao?.[perfil] ?? []).map((a) => catalogo?.find((c) => c.chave === a)?.rotulo ?? a).join(", ");
+  const novoNome = nome.trim().toUpperCase();
   async function gravar() {
-    if (!nomePanorama) { setErro("Informe o nome da pessoa no Panorama."); return; }
+    if (!novoNome) { setErro("Informe o nome da pessoa no Panorama (como aparece nos contratos)."); return; }
     setErro(""); setOcupado(true);
-    try { await apiComissoes.salvarPessoa({ nome_panorama: nomePanorama, perfil, usuario_id: u.id, ativo: true }); salvo(); }
-    catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
+    try {
+      // trocou o nome: o cadastro antigo fica sem usuário (não some da comissão), o novo passa a ser desta pessoa
+      if (minha && minha.nome_panorama !== novoNome) {
+        await apiComissoes.salvarPessoa({ nome_panorama: minha.nome_panorama, perfil: minha.perfil, usuario_id: null, ativo: !!minha.ativo });
+      }
+      const existente = pessoas.find((p) => p.nome_panorama === novoNome);
+      await apiComissoes.salvarPessoa({ nome_panorama: existente?.nome_panorama ?? novoNome, perfil, usuario_id: u.id, ativo: true });
+      salvo();
+    } catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
   }
   return (
     <div className="space-y-3 text-sm">
@@ -456,24 +479,86 @@ function EditorPerfil({ u, pessoas, catalogo, padrao, salvo }: {
         ))}
       </div>
       {abasDoPerfil && <p className="text-xs text-texto/80">Abas de {PERFIL_NOME[perfil]}: {abasDoPerfil}.{u.abasPersonalizadas ? " Esta pessoa tem abas personalizadas, que continuam valendo até você voltar ao padrão em Abas." : ""}</p>}
-      {minha ? (
-        <p className="text-xs text-texto/80">Nome no Panorama: <b>{minha.nome_panorama}</b></p>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1">
-            <span className="text-xs font-semibold text-titulo">Nome no Panorama (para a comissão)</span>
-            <select value={escolha} onChange={(e) => setEscolha(e.target.value)} className="h-10 rounded-lg border border-borda bg-white px-2">
-              <option value="">Outro nome…</option>
-              {livres.map((p) => <option key={p.id} value={p.nome_panorama}>{p.nome_panorama} ({PERFIL_NOME[p.perfil] ?? p.perfil})</option>)}
-            </select>
-          </label>
-          {!escolha && (
-            <input value={outro} onChange={(e) => setOutro(e.target.value)} aria-label="Nome no Panorama"
-              className="h-10 min-w-56 rounded-lg border border-borda bg-white px-3" placeholder="Ex.: SHEILA.OGRODOVSKI" />
-          )}
-        </div>
-      )}
+      <label className="grid max-w-md gap-1">
+        <span className="text-xs font-semibold text-titulo">Nome no Panorama (como aparece nos contratos, para a comissão)</span>
+        <input value={nome} onChange={(e) => setNome(e.target.value)} list={`panorama-${u.id}`} autoComplete="off"
+          className="h-10 rounded-lg border border-borda bg-white px-3" placeholder="Digite ou escolha da lista" />
+        <datalist id={`panorama-${u.id}`}>{sugestoes.map((n) => <option key={n} value={n} />)}</datalist>
+        <span className="text-xs text-texto/80">
+          {sugestoes.length ? `Sugestões: nomes do ciclo atual ainda sem cadastro e pessoas sem usuário (${sugestoes.length}).` : "Sem sugestões no ciclo atual: digite o nome como está no Panorama."}
+          {minha && minha.nome_panorama !== novoNome && novoNome ? ` "${minha.nome_panorama}" fica sem usuário em Comissões.` : ""}
+        </span>
+      </label>
       <Button className="h-10 text-sm" carregando={ocupado} onClick={gravar}>Salvar perfil</Button>
+      {erro && <p className="text-erro">{erro}</p>}
+    </div>
+  );
+}
+
+/** 21/12: dados básicos de quem é do time. Só gestão (Acessos + Financeiro) vê; o motor recusa os demais. */
+function EditorDados({ u }: { u: UsuarioAcesso }) {
+  const [d, setD] = useState<DadosTime>();
+  const [f, setF] = useState({ nomeCompleto: "", cpf: "", nascimento: "", celular: "" });
+  const [tipo, setTipo] = useState<TipoDocTime>("RG_CNH");
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const aplicar = (x: DadosTime) => {
+    setD(x);
+    setF({ nomeCompleto: x.nomeCompleto || u.nome, cpf: x.cpf ? mascaraCpf(x.cpf) : "", nascimento: x.nascimento, celular: x.celular ? mascaraCelular(x.celular) : "" });
+  };
+  useEffect(() => { apiAcessos.dadosTime(u.id).then(aplicar).catch((e) => setErro(msg(e))); }, [u.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function fazer(fn: () => Promise<DadosTime>, ok = "") {
+    setErro(""); setAviso(""); setOcupado(true);
+    try { aplicar(await fn()); setAviso(ok); } catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
+  }
+  async function anexar(arq?: File) {
+    if (!arq) return;
+    if (arq.size > 8 * 1024 * 1024) { setErro("Cada arquivo pode ter até 8 MB."); return; }
+    const base64 = await new Promise<string>((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => falha(new Error("x")); r.readAsDataURL(arq); });
+    await fazer(() => apiAcessos.anexarDocTime(u.id, { tipo, nome: arq.name, mime: arq.type || "application/octet-stream", base64 }), "Documento anexado.");
+  }
+  if (!d) return <p className="text-sm">{erro || "Carregando…"}</p>;
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-titulo">Dados de <b>{u.nome.split(" ")[0]}</b>. Só a gestão vê estas informações.</p>
+      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => { e.preventDefault(); fazer(() => apiAcessos.gravarDadosTime(u.id, f), "Dados salvos."); }}>
+        <div className="sm:col-span-2"><Campo rotulo="Nome completo" name="nomeCompleto" value={f.nomeCompleto} onChange={(e) => setF({ ...f, nomeCompleto: e.target.value })} /></div>
+        <Campo rotulo="CPF" name="cpf" inputMode="numeric" value={f.cpf} onChange={(e) => setF({ ...f, cpf: mascaraCpf(e.target.value) })} placeholder="000.000.000-00" />
+        <Campo rotulo="Data de nascimento" name="nascimento" type="date" value={f.nascimento} onChange={(e) => setF({ ...f, nascimento: e.target.value })} />
+        <Campo rotulo="Celular" name="celular" inputMode="tel" value={f.celular} onChange={(e) => setF({ ...f, celular: mascaraCelular(e.target.value) })} placeholder="(41) 99999-9999" />
+        <div className="flex items-end"><Button type="submit" className="h-11 w-full text-sm" carregando={ocupado}>Salvar dados</Button></div>
+      </form>
+      {d.atualizadoPor && <p className="text-xs text-texto/80">Atualizado por {d.atualizadoPor}{d.atualizadoEm ? ` em ${dataHora(d.atualizadoEm)}` : ""}.</p>}
+      <div className="space-y-2">
+        <p className="font-semibold text-titulo">Documentos</p>
+        {d.documentos.length === 0 && <p className="text-xs text-texto/80">Nenhum documento ainda.</p>}
+        <ul className="space-y-1.5">
+          {d.documentos.map((x) => (
+            <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-borda bg-white px-3 py-2">
+              <FileText className="h-4 w-4 text-marca" />
+              <a href={urlDocTime(u.id, x.id)} target="_blank" rel="noopener noreferrer" className="font-medium text-marca hover:underline">{x.rotulo}</a>
+              <span className="text-xs text-texto/80">{x.nome} · {Math.max(1, Math.round(x.tamanho / 1024))} KB · {dataHora(x.criadoEm)}</span>
+              <button type="button" disabled={ocupado} onClick={() => fazer(() => apiAcessos.excluirDocTime(u.id, x.id), "Documento excluído.")}
+                className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-erro hover:bg-erro-suave disabled:opacity-40">
+                <Trash2 className="h-3.5 w-3.5" /> Excluir
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDocTime)} aria-label="Tipo do documento" className="h-10 rounded-lg border border-borda bg-white px-2">
+            {DOCS_TIME.map((t) => <option key={t.tipo} value={t.tipo}>{t.rotulo}</option>)}
+          </select>
+          <label className={cn("inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-marca bg-white px-3 font-semibold text-marca hover:bg-gelo", ocupado && "pointer-events-none opacity-50")}>
+            <Plus className="h-4 w-4" /> Anexar arquivo
+            <input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,image/heif"
+              onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+          <span className="text-xs text-texto/80">PDF ou foto, até 8 MB.</span>
+        </div>
+      </div>
+      {aviso && <p className="text-sucesso-texto">{aviso}</p>}
       {erro && <p className="text-erro">{erro}</p>}
     </div>
   );

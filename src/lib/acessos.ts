@@ -14,6 +14,17 @@ export const DOCS_PARCEIRO: { tipo: TipoDocParceiro; rotulo: string; obrigatorio
 ];
 
 export interface DocEnvio { tipo: TipoDocParceiro; nome: string; mime: string; base64: string }
+
+/** Dados básicos do time (21/12). Só gestão vê (Acessos + Financeiro). */
+export type TipoDocTime = "RG_CNH" | "COMPROVANTE" | "CONTRATO" | "OUTRO";
+export const DOCS_TIME: { tipo: TipoDocTime; rotulo: string }[] = [
+  { tipo: "RG_CNH", rotulo: "RG ou CNH" }, { tipo: "COMPROVANTE", rotulo: "Comprovante de residência" },
+  { tipo: "CONTRATO", rotulo: "Contrato" }, { tipo: "OUTRO", rotulo: "Outro" }];
+export interface DocTime { id: number; tipo: TipoDocTime; rotulo: string; nome: string; mime: string; tamanho: number; enviadoPor?: string | null; criadoEm: string }
+export interface DadosTime {
+  nomeCompleto: string; cpf: string; nascimento: string; celular: string;
+  atualizadoPor?: string | null; atualizadoEm?: string | null; documentos: DocTime[];
+}
 export interface NovoCadastro {
   nome: string; cpf: string; nascimento: string; nomeMae: string; email: string; celular: string;
   cnpj: string; razaoSocial: string; nomeFantasia: string; cidadeUf: string;
@@ -75,6 +86,11 @@ const MENSAGENS: Record<string, string> = {
   limite_de_agentes: "Limite de 30 pessoas por empresa. Fale com a Carrera Carneiro.",
   nao_tira_o_proprio_acesso: "Você não pode tirar a aba Acessos de você mesmo.",
   sem_acesso_a_aba: "Seu perfil não tem acesso a esta aba.",
+  nome_completo_invalido: "Informe o nome completo (nome e sobrenome).",
+  tipo_de_documento_invalido: "Escolha o tipo do documento.",
+  arquivo_invalido: "Não consegui ler o arquivo.",
+  documentos_demais: "Limite de 12 documentos por pessoa. Exclua algum antes.",
+  usuario_nao_encontrado: "Usuário não encontrado.",
   cadastro_ja_analisado: "Este cadastro já foi analisado por outra pessoa. Atualize a tela.",
 };
 
@@ -114,6 +130,7 @@ export function lerArquivo(tipo: TipoDocParceiro, arquivo: File): Promise<DocEnv
 
 /** Link para abrir o documento do cadastro (o motor devolve o arquivo; o Apache repassa o cookie). */
 export const urlDocumento = (cid: number, did: number) => `/api/portal/acessos/cadastros/${cid}/documentos/${did}`;
+export const urlDocTime = (uid: number, did: number) => `/api/portal/acessos/usuarios/${uid}/documentos/${did}`;
 
 /** Mensagem pronta para mandar o link de senha pelo WhatsApp. */
 export function linkWhatsapp(celular: string | undefined, nome: string | undefined, link: string) {
@@ -146,6 +163,10 @@ const real = {
   convidar: (nome: string, email: string) => chamar<LinkSenha>("/parceiro/equipe", { nome, email }),
   linkAgente: (uid: number) => chamar<LinkSenha>(`/parceiro/equipe/${uid}/link`, {}),
   ativarAgente: (uid: number, ativo: boolean) => chamar<{ ok: boolean }>(`/parceiro/equipe/${uid}/ativo`, { ativo }),
+  dadosTime: (uid: number) => chamar<DadosTime>(`/acessos/usuarios/${uid}/dados`),
+  gravarDadosTime: (uid: number, d: { nomeCompleto: string; cpf: string; nascimento: string; celular: string }) => chamar<DadosTime>(`/acessos/usuarios/${uid}/dados`, d),
+  anexarDocTime: (uid: number, d: { tipo: TipoDocTime; nome: string; mime: string; base64: string }) => chamar<DadosTime>(`/acessos/usuarios/${uid}/documentos`, d),
+  excluirDocTime: (uid: number, did: number) => chamar<DadosTime>(`/acessos/usuarios/${uid}/documentos/${did}/excluir`, {}),
 };
 
 // ------------------------------------------------------------------ exemplo
@@ -183,6 +204,11 @@ let equipeEx: MembroEquipe[] = [
   { id: 3, nome: "Paulo Lima", email: "paulo@oticacentral.com.br", papel: "GESTOR", ativo: true, ultimoAcesso: agora(), eu: true },
   { id: 4, nome: "Joana Reis", email: "joana@oticacentral.com.br", papel: "AGENTE", ativo: true, ultimoAcesso: null, eu: false },
 ];
+
+const dadosEx: Record<number, DadosTime> = {
+  2: { nomeCompleto: "Maiara Back da Silva", cpf: "52998224725", nascimento: "1995-03-12", celular: "41999998888", atualizadoPor: "Robson", atualizadoEm: "2026-12-20T10:00:00",
+    documentos: [{ id: 1, tipo: "RG_CNH", rotulo: "RG ou CNH", nome: "cnh_maiara.pdf", mime: "application/pdf", tamanho: 230000, enviadoPor: "Robson", criadoEm: "2026-12-20T10:01:00" }] },
+};
 
 const exemplo: typeof real = {
   termo: async () => ({ versao: "exemplo", texto: "TERMO DE PARCERIA E RESPONSABILIDADE (exemplo)\n\n1. As informações enviadas são verdadeiras.\n\n2. Só simula com autorização do cliente (LGPD).\n\n3. Responde pelos atos da sua equipe no portal." }),
@@ -226,6 +252,19 @@ const exemplo: typeof real = {
   convidar: async (nome, email) => { await espera(); equipeEx = [...equipeEx, { id: Date.now(), nome, email, papel: "AGENTE", ativo: true, ultimoAcesso: null, eu: false }]; return { link: LINK, validoHoras: 72, nome }; },
   linkAgente: async () => { await espera(); return { link: LINK, validoHoras: 72 }; },
   ativarAgente: async (uid, ativo) => { await espera(); equipeEx = equipeEx.map((m) => m.id === uid ? { ...m, ativo } : m); return { ok: true }; },
+  dadosTime: async (uid) => { await espera(); return dadosEx[uid] ?? { nomeCompleto: "", cpf: "", nascimento: "", celular: "", documentos: [] }; },
+  gravarDadosTime: async (uid, d) => {
+    await espera(); const cpf = d.cpf.replace(/\D/g, "");
+    if (cpf && cpf.length !== 11) throw new ErroAcesso(422, "cpf_invalido");
+    dadosEx[uid] = { ...(dadosEx[uid] ?? { documentos: [] }), ...d, cpf, celular: d.celular.replace(/\D/g, ""), atualizadoPor: "Você", atualizadoEm: agora() };
+    return dadosEx[uid];
+  },
+  anexarDocTime: async (uid, d) => {
+    await espera(); const atual = dadosEx[uid] ?? { nomeCompleto: "", cpf: "", nascimento: "", celular: "", documentos: [] };
+    dadosEx[uid] = { ...atual, documentos: [...atual.documentos, { id: Date.now(), tipo: d.tipo, rotulo: DOCS_TIME.find((x) => x.tipo === d.tipo)?.rotulo ?? d.tipo, nome: d.nome, mime: d.mime, tamanho: Math.round(d.base64.length * 0.75), enviadoPor: "Você", criadoEm: agora() }] };
+    return dadosEx[uid];
+  },
+  excluirDocTime: async (uid, did) => { await espera(); dadosEx[uid] = { ...dadosEx[uid], documentos: dadosEx[uid].documentos.filter((x) => x.id !== did) }; return dadosEx[uid]; },
 };
 
 export const apiAcessos = MODO_REAL ? real : exemplo;

@@ -1,12 +1,13 @@
 "use client";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, LayoutGrid, Plus, UserPlus, XCircle } from "lucide-react";
+import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, LayoutGrid, Pencil, Plus, UserPlus, XCircle } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { CaixaLinkSenha } from "@/components/caixa-link-senha";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
 import { apiAcessos, urlDocumento, type Aba, type Cadastro, type LinkSenha, type ListaUsuarios, type OrgAcesso, type UsuarioAcesso } from "@/lib/acessos";
+import { apiComissoes, type Perfil, type Pessoa } from "@/lib/comissoes";
 import { dataHora, mascaraCelular, mascaraCnpj, mascaraCpf } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -269,9 +270,16 @@ function Usuarios() {
   const [f, setF] = useState({ nome: "", email: "" });
   const [liberado, setLiberado] = useState<LinkSenha>();
   const [erro, setErro] = useState("");
-  const carregar = useCallback(() => { apiAcessos.usuarios().then(setDados).catch((e) => setErro(msg(e))); }, []);
+  const [pessoas, setPessoas] = useState<Pessoa[]>();
+  const carregar = useCallback(() => {
+    apiAcessos.usuarios().then(setDados).catch((e) => setErro(msg(e)));
+    apiComissoes.pessoas().then((r) => setPessoas(r.pessoas)).catch(() => setPessoas(undefined));
+  }, []);
   useEffect(() => { carregar(); }, [carregar]);
-  const us = dados?.usuarios.filter((u) => (filtro === "equipe" ? u.equipe : !u.equipe)) ?? [];
+  // 21/12: quem tem mais de um vínculo vinha repetido; no time cada pessoa aparece uma vez
+  const us = (dados?.usuarios ?? []).filter((u, i, todos) => (filtro === "equipe"
+    ? u.equipe && todos.findIndex((x) => x.id === u.id) === i
+    : !u.equipe));
 
   return (
     <div className="space-y-3">
@@ -302,22 +310,25 @@ function Usuarios() {
       {erro && <p className="text-sm text-erro">{erro}</p>}
       {filtro === "equipe" && (
         <p className="text-xs text-texto/80">
-          As abas seguem o perfil da pessoa em Comissões (Vendas, Back office, Supervisão, Financeiro, Gestor). Em &quot;Abas&quot; você muda só para uma pessoa.
+          Clique no perfil para trocar (Vendas, Back office, Supervisão, Financeiro, Gestor). O perfil define as abas e a comissão. Em &quot;Abas&quot; você soma ou tira abas só para uma pessoa.
         </p>
       )}
-      <Card><TabelaUsuarios us={us} mudou={carregar} mostrarEmpresa={filtro === "parceiros"} catalogo={dados?.catalogoAbas} padrao={dados?.padraoPerfil} /></Card>
+      <Card><TabelaUsuarios us={us} mudou={carregar} mostrarEmpresa={filtro === "parceiros"} catalogo={dados?.catalogoAbas} padrao={dados?.padraoPerfil} pessoas={pessoas} /></Card>
     </div>
   );
 }
 
 const PERFIL_NOME: Record<string, string> = { VENDAS: "Vendas", BACK: "Back office", SUPERVISAO: "Supervisão", FINANCEIRO: "Financeiro", GESTOR: "Gestor" };
+const PERFIS_TIME: Perfil[] = ["VENDAS", "BACK", "SUPERVISAO", "FINANCEIRO", "GESTOR"];
+const chave = (u: UsuarioAcesso) => `${u.id}-${u.organizacaoId ?? 0}`;
 
-function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao }: {
+function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao, pessoas }: {
   us: UsuarioAcesso[]; mudou: () => void; mostrarEmpresa: boolean;
-  catalogo?: { chave: Aba; rotulo: string }[]; padrao?: Record<string, Aba[]>;
+  catalogo?: { chave: Aba; rotulo: string }[]; padrao?: Record<string, Aba[]>; pessoas?: Pessoa[];
 }) {
   const [liberado, setLiberado] = useState<LinkSenha>();
-  const [editando, setEditando] = useState<number>();
+  const [editando, setEditando] = useState<string>();
+  const alternar = (k: string) => setEditando(editando === k ? undefined : k);
   const [erro, setErro] = useState("");
   async function fazer(fn: () => Promise<unknown>) { setErro(""); try { await fn(); } catch (e) { setErro(msg(e)); } }
   if (!us.length) return <p className="text-sm text-texto/80">Ninguém aqui ainda.</p>;
@@ -331,12 +342,19 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao }: {
           </thead>
           <tbody className="divide-y divide-borda">
             {us.map((u) => (
-              <Fragment key={u.id}>
+              <Fragment key={chave(u)}>
               <tr className={cn(!u.ativo && "opacity-60")}>
                 <td className="py-2.5 font-medium text-titulo">{u.nome}</td>
                 <td className="break-all">{u.email}</td>
                 {mostrarEmpresa && <td>{u.organizacao ?? "-"}</td>}
-                <td>{u.equipe ? (u.perfil ? PERFIL_NOME[u.perfil] ?? u.perfil : <span className="text-alerta-texto">sem perfil</span>) : u.papel === "GESTOR" ? "Gestor" : "Agente"}</td>
+                <td>{u.equipe ? (
+                  pessoas ? (
+                    <button onClick={() => alternar(`p${chave(u)}`)} title="Trocar o perfil"
+                      className={cn("-ml-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 font-medium hover:bg-gelo", u.perfil ? "text-titulo" : "text-alerta-texto", editando === `p${chave(u)}` && "bg-gelo")}>
+                      {u.perfil ? PERFIL_NOME[u.perfil] ?? u.perfil : "sem perfil"} <Pencil className="h-3 w-3 text-marca" />
+                    </button>
+                  ) : u.perfil ? PERFIL_NOME[u.perfil] ?? u.perfil : <span className="text-alerta-texto">sem perfil</span>
+                ) : u.papel === "GESTOR" ? "Gestor" : "Agente"}</td>
                 <td>{u.ultimoAcesso ? dataHora(u.ultimoAcesso) : u.aguardandoSenha ? <span className="text-alerta-texto">aguardando senha</span> : "nunca"}</td>
                 <td>
                   <button onClick={() => fazer(async () => { await apiAcessos.ativar(u.id, !u.ativo); mudou(); })}
@@ -345,8 +363,8 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao }: {
                 </td>
                 <td className="whitespace-nowrap text-right">
                   {u.equipe && catalogo && (
-                    <button onClick={() => setEditando(editando === u.id ? undefined : u.id)}
-                      className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo", editando === u.id && "bg-gelo")}>
+                    <button onClick={() => alternar(`a${chave(u)}`)}
+                      className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo", editando === `a${chave(u)}` && "bg-gelo")}>
                       <LayoutGrid className="h-3.5 w-3.5" /> Abas{u.abasPersonalizadas ? "*" : ""}
                     </button>
                   )}
@@ -356,9 +374,14 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao }: {
                   </button>
                 </td>
               </tr>
-              {editando === u.id && catalogo && (
+              {editando === `a${chave(u)}` && catalogo && (
                 <tr><td colSpan={mostrarEmpresa ? 7 : 6} className="bg-bloco p-3">
                   <EditorAbas u={u} catalogo={catalogo} padrao={padrao?.[u.perfil ?? ""]} salvo={() => { setEditando(undefined); mudou(); }} />
+                </td></tr>
+              )}
+              {editando === `p${chave(u)}` && pessoas && (
+                <tr><td colSpan={mostrarEmpresa ? 7 : 6} className="bg-bloco p-3">
+                  <EditorPerfil u={u} pessoas={pessoas} catalogo={catalogo} padrao={padrao} salvo={() => { setEditando(undefined); mudou(); }} />
                 </td></tr>
               )}
               </Fragment>
@@ -398,6 +421,60 @@ function EditorAbas({ u, catalogo, padrao, salvo }: { u: UsuarioAcesso; catalogo
         {u.abasPersonalizadas && <Button variante="secundario" className="h-10 text-sm" disabled={ocupado} onClick={() => gravar(null)}>Voltar ao padrão do perfil</Button>}
       </div>
       {erro && <p className="text-sm text-erro">{erro}</p>}
+    </div>
+  );
+}
+
+/** 21/12: perfil direto em Acessos. Grava a pessoa de Comissões (nome no Panorama + perfil) ligada a este usuário. */
+function EditorPerfil({ u, pessoas, catalogo, padrao, salvo }: {
+  u: UsuarioAcesso; pessoas: Pessoa[]; catalogo?: { chave: Aba; rotulo: string }[]; padrao?: Record<string, Aba[]>; salvo: () => void;
+}) {
+  const minha = pessoas.find((p) => p.usuario_id === u.id && p.ativo);
+  const livres = pessoas.filter((p) => !p.usuario_id && p.ativo);
+  const [perfil, setPerfil] = useState<Perfil>((minha?.perfil ?? (u.perfil as Perfil | undefined)) || "VENDAS");
+  const [escolha, setEscolha] = useState<string>(minha ? minha.nome_panorama : "");
+  const [outro, setOutro] = useState(u.nome.toUpperCase());
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const nomePanorama = minha ? minha.nome_panorama : escolha || outro.trim();
+  const abasDoPerfil = (padrao?.[perfil] ?? []).map((a) => catalogo?.find((c) => c.chave === a)?.rotulo ?? a).join(", ");
+  async function gravar() {
+    if (!nomePanorama) { setErro("Informe o nome da pessoa no Panorama."); return; }
+    setErro(""); setOcupado(true);
+    try { await apiComissoes.salvarPessoa({ nome_panorama: nomePanorama, perfil, usuario_id: u.id, ativo: true }); salvo(); }
+    catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
+  }
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-titulo">Perfil de <b>{u.nome.split(" ")[0]}</b>. Cada pessoa tem um perfil, que define as abas e a regra de comissão.</p>
+      <div className="flex flex-wrap gap-2">
+        {PERFIS_TIME.map((p) => (
+          <label key={p} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", perfil === p ? "border-marca bg-white text-marca" : "border-borda bg-white")}>
+            <input type="radio" name={`perfil-${u.id}`} checked={perfil === p} onChange={() => setPerfil(p)} />
+            {p === "BACK" ? "Back office (operação)" : PERFIL_NOME[p]}
+          </label>
+        ))}
+      </div>
+      {abasDoPerfil && <p className="text-xs text-texto/80">Abas de {PERFIL_NOME[perfil]}: {abasDoPerfil}.{u.abasPersonalizadas ? " Esta pessoa tem abas personalizadas, que continuam valendo até você voltar ao padrão em Abas." : ""}</p>}
+      {minha ? (
+        <p className="text-xs text-texto/80">Nome no Panorama: <b>{minha.nome_panorama}</b></p>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1">
+            <span className="text-xs font-semibold text-titulo">Nome no Panorama (para a comissão)</span>
+            <select value={escolha} onChange={(e) => setEscolha(e.target.value)} className="h-10 rounded-lg border border-borda bg-white px-2">
+              <option value="">Outro nome…</option>
+              {livres.map((p) => <option key={p.id} value={p.nome_panorama}>{p.nome_panorama} ({PERFIL_NOME[p.perfil] ?? p.perfil})</option>)}
+            </select>
+          </label>
+          {!escolha && (
+            <input value={outro} onChange={(e) => setOutro(e.target.value)} aria-label="Nome no Panorama"
+              className="h-10 min-w-56 rounded-lg border border-borda bg-white px-3" placeholder="Ex.: SHEILA.OGRODOVSKI" />
+          )}
+        </div>
+      )}
+      <Button className="h-10 text-sm" carregando={ocupado} onClick={gravar}>Salvar perfil</Button>
+      {erro && <p className="text-erro">{erro}</p>}
     </div>
   );
 }

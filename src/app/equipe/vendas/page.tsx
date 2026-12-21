@@ -96,7 +96,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
   const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
-  const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "NEGOCIACAO");
+  const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "EXTRATO" || c.coluna === "NEGOCIACAO");
   return (
     <button type="button" onClick={abrir}
       className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>

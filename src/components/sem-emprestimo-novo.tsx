@@ -1,4 +1,5 @@
-import { ArrowRightLeft, FileText, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { ArrowRightLeft, ChevronDown, FileText, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { moeda } from "@/lib/formato";
@@ -94,8 +95,105 @@ export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?:
 }
 
 /** Portabilidade por benefício: os contratos de cada benefício, com escolha por contrato. Refin e reajuste embaixo. */
-export function PortabilidadeERefin({ analise, marcados, alternar, aumento }: {
+type ContratoPort = NonNullable<AnaliseMotor["portabilidade"]>["contratos"][number];
+
+/**
+ * Portabilidade recolhível (Minha mesa, 21/12): um quadro só, uma linha por benefício com a soma do troco
+ * e a seta para abrir os contratos. Pensado para o cliente com muitos contratos (já vimos 7 num benefício).
+ */
+function PortabilidadeRecolhivel({ banco, grupos, marcados, alternar }: {
+  banco?: string | null; marcados: Set<string>; alternar: (id: string) => void;
+  grupos: { chave: string; beneficio?: { especie: string; nbFinal?: string | null }; contratos: ContratoPort[] }[];
+}) {
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const total = grupos.flatMap((g) => g.contratos).filter((c) => marcados.has(c.id)).reduce((t, c) => t + c.troco, 0);
+  const abrir = (k: string) => setAbertos((a) => { const n = new Set(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  return (
+    <Card className="p-0">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-borda px-4 py-3">
+        <div>
+          <p className="flex items-center gap-2 font-bold text-titulo"><ArrowRightLeft className="h-5 w-5 text-marca" /> Portabilidade</p>
+          <p className="text-sm">Troco por benefício. Na seta, os contratos de cada um. Banco da proposta: {banco ?? "o da proposta"}.</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs">Troco dos marcados</p>
+          <p className="text-xl font-bold text-titulo">{moeda(total)}</p>
+        </div>
+      </div>
+      {grupos.map((g) => {
+        const k = g.chave || "x";
+        const on = g.contratos.filter((c) => marcados.has(c.id));
+        const todos = on.length === g.contratos.length;
+        const aberto = abertos.has(k);
+        // marcar o benefício marca todos os contratos dele; desmarcar tira todos
+        const alternarTodos = () => g.contratos.filter((c) => (todos ? marcados.has(c.id) : !marcados.has(c.id))).forEach((c) => alternar(c.id));
+        return (
+          <div key={k} className="border-b border-borda last:border-0">
+            <div className={cn("flex items-center gap-3 px-4 py-3", on.length ? "bg-gelo" : "bg-white")}>
+              <input type="checkbox" aria-label="Incluir todos os contratos do benefício" className="h-5 w-5 accent-marca" checked={on.length > 0}
+                ref={(el) => { if (el) el.indeterminate = on.length > 0 && !todos; }} onChange={alternarTodos} />
+              <button type="button" onClick={() => abrir(k)} aria-expanded={aberto} className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
+                <span className="min-w-0">
+                  <span className="block font-bold text-titulo">{g.beneficio ? `${g.beneficio.especie}${g.beneficio.nbFinal ? ` · final ${g.beneficio.nbFinal}` : ""}` : "Contratos"}</span>
+                  <span className="block text-xs">{on.length} de {g.contratos.length} contrato{g.contratos.length > 1 ? "s" : ""} marcado{g.contratos.length > 1 ? "s" : ""}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="text-lg font-bold tabular-nums text-titulo">{moeda(on.reduce((t, c) => t + c.troco, 0))}</span>
+                  <ChevronDown className={cn("h-5 w-5 text-marca transition-transform", aberto && "rotate-180")} />
+                </span>
+              </button>
+            </div>
+            {aberto && <TabelaContratos contratos={g.contratos} marcados={marcados} alternar={alternar} />}
+          </div>
+        );
+      })}
+      <p className="border-t border-borda px-4 py-3 text-xs text-texto/80">Valores da consulta; o extrato de cada benefício confirma saldo e parcela.</p>
+    </Card>
+  );
+}
+
+function TabelaContratos({ contratos, marcados, alternar }: { contratos: ContratoPort[]; marcados: Set<string>; alternar: (id: string) => void }) {
+  return (
+    <div className="overflow-x-auto px-1">
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs uppercase tracking-wide">
+          <tr className="border-b border-borda">
+            <th className="w-10 px-3 py-2" />
+            <th className="px-3 py-2">Banco atual</th>
+            <th className="px-3 py-2">Parcela hoje</th>
+            <th className="px-3 py-2">Pagas / abertas</th>
+            <th className="px-3 py-2">Saldo</th>
+            <th className="px-3 py-2">Novo prazo</th>
+            <th className="px-3 py-2 text-right">Troco</th>
+          </tr>
+        </thead>
+        <tbody>
+          {contratos.map((c) => {
+            const on = marcados.has(c.id);
+            return (
+              <tr key={c.id} onClick={() => alternar(c.id)} className={cn("cursor-pointer border-b border-borda last:border-0", on ? "bg-marca/5" : "text-texto/60 hover:bg-gelo")}>
+                <td className="px-3 py-2">
+                  <input type="checkbox" aria-label="Incluir contrato" className="h-5 w-5 accent-marca" checked={on} onChange={() => alternar(c.id)} onClick={(e) => e.stopPropagation()} />
+                </td>
+                <td className="px-3 py-2">{c.bancoAtual ?? "-"}</td>
+                <td className="px-3 py-2">{c.parcelaAtual ? moeda(c.parcelaAtual) : "-"}</td>
+                <td className="px-3 py-2">{c.parcelasPagas} / {c.parcelasEmAberto}</td>
+                <td className="px-3 py-2">{moeda(c.saldo)}</td>
+                <td className="px-3 py-2">{c.novoPrazo ? `${c.novoPrazo}x` : "-"}</td>
+                <td className="px-3 py-2 text-right font-semibold text-titulo">{moeda(c.troco)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function PortabilidadeERefin({ analise, marcados, alternar, aumento, recolhivel }: {
   analise?: AnaliseMotor; marcados: Set<string>; alternar: (id: string) => void;
+  /** Minha mesa: um quadro com uma linha por benefício e a seta para abrir os contratos */
+  recolhivel?: boolean;
   /** pré-digitação do aumento junto com o pedido de hoje (opcional, desmarcada) */
   aumento?: { marcado: boolean; alternar: () => void };
 }) {
@@ -107,7 +205,8 @@ export function PortabilidadeERefin({ analise, marcados, alternar, aumento }: {
   })) : [];
   return (
     <>
-      {p && grupos.map((g) => {
+      {p && recolhivel && <PortabilidadeRecolhivel banco={p.banco} grupos={grupos} marcados={marcados} alternar={alternar} />}
+      {p && !recolhivel && grupos.map((g) => {
         const troco = g.contratos.filter((c) => marcados.has(c.id)).reduce((t, c) => t + c.troco, 0);
         return (
           <Card key={g.chave || "x"} className="space-y-3 p-0">

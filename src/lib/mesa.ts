@@ -195,6 +195,8 @@ let tarefasExemplo: Tarefa[] = [
   T(6, "RETORNO", "Fechamento: ofertar novamente", hoje(20, 1), 5, "NAO_ACEITOU", "MANUAL", "VENDAS", "Ellen"),
   T(7, "PAGAMENTO", "PG previsto (porta)", hoje(12, 49, 3), 0, "ANUENCIA", "MOTOR"),
   T(8, "RETORNO", "Ofertar novamente", hoje(14, 22, 5), 1, "SEM_LIMITE", "MANUAL", "VENDAS", "Ellen"),
+  T(10, "RETORNO", "Ligar depois das 15h: fechar com o filho", hoje(15, 30), 3, "ANALISANDO_PROPOSTA", "MANUAL", "VENDAS", "Juliana Scopel"),
+  T(11, "RETORNO", "Ofertar novamente o aumento", hoje(10, 0, 1), 5, "NAO_ACEITOU", "MANUAL", "VENDAS", "Juliana Scopel"),
   T(9, "ASSINATURA", "Link enviado; cliente não assinou", hoje(10, 26, 1), 3, "AGUARDANDO_ASSINATURA", "MOTOR"),
 ];
 
@@ -371,11 +373,11 @@ const exemplo = {
   async tarefas(): Promise<Tarefa[]> { await espera(); return tarefasExemplo.map((t) => ({ ...t })); },
   async ficha(cpf: string): Promise<Ficha> { await espera(); return fichaExemplo(cpf); },
   async concluir(id: string) { await espera(150); tarefasExemplo = tarefasExemplo.map((t) => (t.id === id ? { ...t, feita: true } : t)); return { ok: true }; },
-  async agendar(t: { cpf: string; tipo: TipoTarefa; titulo: string; quando: string }) {
+  async agendar(t: { cpf: string; tipo: TipoTarefa; titulo: string; quando: string; setor?: Setor; responsavel?: string }) {
     await espera(150);
     const c = CLIENTES.find((x) => x.cpf === t.cpf) ?? { cpf: t.cpf, nome: "Cliente" };
-    tarefasExemplo = [...tarefasExemplo, { id: `T${Date.now()}`, tipo: t.tipo, titulo: t.titulo, quando: t.quando, responsavel: "Maiara",
-      setor: "BACK_OFFICE", origem: "MANUAL", feita: false, cliente: c, statusCaso: tarefasExemplo.find((x) => x.cliente.cpf === t.cpf)?.statusCaso ?? "ANALISANDO_PROPOSTA" }];
+    tarefasExemplo = [...tarefasExemplo, { id: `T${Date.now()}`, tipo: t.tipo, titulo: t.titulo, quando: t.quando, responsavel: t.responsavel ?? "Maiara",
+      setor: t.setor ?? "BACK_OFFICE", origem: "MANUAL", feita: false, cliente: c, statusCaso: tarefasExemplo.find((x) => x.cliente.cpf === t.cpf)?.statusCaso ?? "ANALISANDO_PROPOSTA" }];
     return { ok: true };
   },
   async marcar(cpf: string, marcas: Ficha["marcas"]) { await espera(150); marcasExemplo[cpf] = marcas; return { ok: true }; },

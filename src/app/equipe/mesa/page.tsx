@@ -925,7 +925,8 @@ export default function Mesa() {
                 <Banknote className="h-4 w-4" /> Financeiro{esteira?.financeiro ? <span className={cn("rounded-full px-1.5 text-[11px] font-bold", visao === "financeiro" ? "bg-white text-marca" : "bg-marca text-white")}>{esteira.financeiro}</span> : null}
               </button>
             )}
-            {abas.has("vendas") && <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>}
+            {abas.has("vendas") && <Link href="/equipe/minha-mesa" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>}
+            {(abas.has("vendas") || abas.has("gestao")) && <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Gestão de vendas</Link>}
             {abas.has("funil") && <Link href="/equipe/funil" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Funil</Link>}
             {abas.has("minha_producao") && <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>}
             {abas.has("comissoes") && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}

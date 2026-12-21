@@ -475,9 +475,9 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
               </Card>
             )}
             {!embutido && <>
-            <Card className="space-y-3">
+            <Card className="space-y-4 md:p-5">
               <p className="font-bold text-titulo">Para emitir, tenha em mãos</p>
-              <ul className="space-y-3 text-sm">
+              <ul className="space-y-4 text-sm">
                 {[
                   [IdCard, "Documento com foto", "RG, CIN ou CNH, frente e verso"],
                   [FileText, "Extrato do benefício", "Extrato INSS de hoje, um por benefício"],
@@ -488,15 +488,15 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                   const I = Icone as typeof IdCard;
                   return (
                     <li key={t as string} className="flex gap-3">
-                      <I className="mt-0.5 h-5 w-5 shrink-0 text-marca" />
-                      <span className="min-w-0 flex-1"><span className="block font-medium text-titulo">{t as string}</span>{d as string}
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destaque-suave text-acao"><I className="h-[18px] w-[18px]" /></span>
+                      <span className="min-w-0 flex-1 pt-0.5"><span className="block font-semibold text-titulo">{t as string}</span>{d as string}
                         {t === "Extrato do benefício" && <ComoFazer tema="extrato" className="mt-1.5" />}</span>
                     </li>
                   );
                 })}
               </ul>
             </Card>
-            <Card>
+            <Card className="md:p-5">
               <PassosDepoisDoPedido />
             </Card>
             </>}

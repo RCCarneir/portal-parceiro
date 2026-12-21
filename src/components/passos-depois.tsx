@@ -47,7 +47,7 @@ export function PassosDepoisDoPedido({ variante = "lista", titulo = "Depois do p
   }
   return (
     <div className="space-y-3 text-sm">
-      <p className="font-bold text-titulo">{titulo}</p>
+      <p className="text-base font-bold text-titulo">{titulo}</p>
       <ol>
         {PASSOS.map((p, i) => (
           <li key={p.titulo} className="relative flex gap-3 pb-4 last:pb-0">

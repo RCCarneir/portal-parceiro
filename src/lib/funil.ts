@@ -16,6 +16,8 @@ export interface Regua { nome: string; disparos: number; hoje: number; responder
 export interface Origem { canal: string; tipo: string; movimento: number; novos: number; responderam: number; extrato: number; pedido: number }
 export interface Funil {
   periodo: { dias: Periodo; inicio: string; agora: string; calculadoEm?: string };
+  /** true: a conta nova ainda está rodando no servidor e estes números são da última conta pronta. */
+  atualizando?: boolean;
   novos: number;
   resumo: EtapaResumo[];
   aparte?: { id: string; nome: string; total: number; pct: number | null }[];

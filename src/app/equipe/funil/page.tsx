@@ -171,6 +171,12 @@ export default function FunilPage() {
     const t = setTimeout(carregar, 30_000);
     return () => clearTimeout(t);
   }, [falha, carregar]);
+  // o servidor devolveu a última conta e ainda está fazendo a nova: pede de novo em 20 s
+  useEffect(() => {
+    if (!f?.atualizando) return;
+    const t = setTimeout(carregar, 20_000);
+    return () => clearTimeout(t);
+  }, [f, carregar]);
   const pedido = f?.aparte?.find((x) => x.id === "PEDIDO_TOTAL") ?? f?.resumo.find((x) => x.id === "PEDIDO");
   const mov = f?.resumo[0];
 
@@ -186,7 +192,9 @@ export default function FunilPage() {
             ))}
           </div>
           <div className="flex items-center gap-2 text-xs text-texto/70">
-            {f && <span>{f.periodo.dias === 1 ? "Ao vivo, atualizado" : "Conta do dia, calculada"} {hora(f.periodo.calculadoEm ?? f.periodo.agora)}</span>}
+            {f && (f.atualizando
+              ? <span className="font-semibold text-amber-700">Atualizando… mostrando a conta de {hora(f.periodo.calculadoEm ?? f.periodo.agora)}</span>
+              : <span>{f.periodo.dias === 1 ? "Ao vivo, atualizado" : "Conta do dia, calculada"} {hora(f.periodo.calculadoEm ?? f.periodo.agora)}</span>)}
             <button type="button" onClick={carregar} aria-label="Atualizar" className="rounded-lg p-2 hover:bg-gelo"><RefreshCw className={cn("h-4 w-4", carregando && "animate-spin")} /></button>
           </div>
         </div>

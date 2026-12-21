@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ErroPortal } from "@/lib/api";
 
 /**
  * Confere a sessão ao abrir a área logada. Sem sessão (401), a camada de dados já leva para /entrar.
@@ -14,7 +14,14 @@ export function GuardaSessao({ children }: { children: React.ReactNode }) {
     if (ok) return;
     let vivo = true;
     const t = setTimeout(() => {
-      api.eu().then(() => vivo && setOk(true)).catch(() => vivo && setFalhou((n) => n + 1));
+      api.eu().then(() => vivo && setOk(true)).catch((e) => {
+        // 21/12: sessão aberta numa empresa da qual a pessoa saiu (vínculo removido): sai e entra de novo, sem travar aqui
+        if (e instanceof ErroPortal && e.status === 403 && e.codigo === "acesso_suspenso") {
+          api.sair().finally(() => { window.location.href = "/entrar/"; });
+          return;
+        }
+        if (vivo) setFalhou((n) => n + 1);
+      });
     }, falhou ? 5000 : 0);
     return () => { vivo = false; clearTimeout(t); };
   }, [ok, falhou]);

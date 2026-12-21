@@ -222,14 +222,14 @@ function fichaExemplo(cpf: string): Ficha {
         { rotulo: "Coleta pela LLM", valor: "ABERTA · faltam: FORMATO:orgao_emissor" }, { rotulo: "Banco · tabela", valor: "FACTA · FACTA INSS NOVO > SMART 2 > DIGITAL" },
         { rotulo: "Valor", valor: "R$ 6.094,97" }, { rotulo: "Prazo", valor: "96x" }, { rotulo: "Parcela", valor: "R$ 143,25" }, { rotulo: "Taxa a.m.", valor: "1.85%" },
         { rotulo: "Cliente pediu", valor: "R$ 6.000,00 em 96x" }] },
-      { titulo: "Portabilidade com troco · QI TECH", campos: [{ rotulo: "Banco proponente · tabela", valor: "QI TECH · NOSSA FINTECH INSS > PORT + REFIN - 1,85%" },
-        { rotulo: "Taxa a.m.", valor: "1.85%" }, { rotulo: "Contratos", valor: "2" }, { rotulo: "Troco total", valor: "R$ 8.912,10" }, { rotulo: "Saldo total de quitação", valor: "R$ 14.380,20" }],
-        linhas: [
-          { titulo: "Contrato 1 · 041 BANRISUL", campos: [{ rotulo: "Contrato", valor: "00000000000011747158" }, { rotulo: "Saldo", valor: "R$ 10.508,63" }, { rotulo: "Parcela", valor: "R$ 424,10" },
-            { rotulo: "Pagas/aberto", valor: "51/33" }, { rotulo: "Novo prazo", valor: "84x" }, { rotulo: "Crédito", valor: "R$ 17.138,12" }, { rotulo: "Troco", valor: "R$ 6.629,49" }, { rotulo: "Benefício", valor: "2000765526" }] },
-          { titulo: "Contrato 2 · 254 PARANÁ BANCO", campos: [{ rotulo: "Contrato", valor: "254879631" }, { rotulo: "Saldo", valor: "R$ 3.871,57" }, { rotulo: "Parcela", valor: "R$ 121,27" },
-            { rotulo: "Pagas/aberto", valor: "38/46" }, { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Crédito", valor: "R$ 6.154,18" }, { rotulo: "Troco", valor: "R$ 2.282,61" }, { rotulo: "Benefício", valor: "2000765526" }] },
-        ] },
+      { titulo: "Portabilidade 1 · 041 BANRISUL → QI TECH", campos: [{ rotulo: "Banco proponente · tabela", valor: "QI TECH · NOSSA FINTECH INSS > PORT + REFIN - 1,85%" },
+        { rotulo: "Taxa a.m.", valor: "1.85%" }, { rotulo: "Contrato portado", valor: "00000000000011747158" }, { rotulo: "Banco portado", valor: "041 BANRISUL" },
+        { rotulo: "Saldo de quitação", valor: "R$ 10.508,63" }, { rotulo: "Parcela atual", valor: "R$ 424,10" }, { rotulo: "Pagas / em aberto", valor: "51 / 33" },
+        { rotulo: "Novo prazo", valor: "84x" }, { rotulo: "Valor do crédito", valor: "R$ 17.138,12" }, { rotulo: "Troco", valor: "R$ 6.629,49" }, { rotulo: "Benefício", valor: "2000765526" }] },
+      { titulo: "Portabilidade 2 · 254 PARANÁ BANCO → QI TECH", campos: [{ rotulo: "Banco proponente · tabela", valor: "QI TECH · NOSSA FINTECH INSS > PORT + REFIN - 1,85%" },
+        { rotulo: "Taxa a.m.", valor: "1.85%" }, { rotulo: "Contrato portado", valor: "254879631" }, { rotulo: "Banco portado", valor: "254 PARANÁ BANCO" },
+        { rotulo: "Saldo de quitação", valor: "R$ 3.871,57" }, { rotulo: "Parcela atual", valor: "R$ 121,27" }, { rotulo: "Pagas / em aberto", valor: "38 / 46" },
+        { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Valor do crédito", valor: "R$ 6.154,18" }, { rotulo: "Troco", valor: "R$ 2.282,61" }, { rotulo: "Benefício", valor: "2000765526" }] },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [
@@ -295,7 +295,7 @@ const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
       ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "RETORNO_INSS" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
       faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined,
       ...(et === "VALIDACAO" && j === 0 ? { status: "PEDIDO_RECEBIDO · Composicao", origem: "MOTOR", banco: "FACTA", tabela: "FACTA INSS NOVO > SMART 2 > DIGITAL", valor: 15007.07,
-        resumo: "Novo FACTA R$ 6.094,97 + Portabilidade QI TECH (2 contratos) troco R$ 8.912,10 = R$ 15.007,07" } : {}) } as ItemEsteira;
+        resumo: "Novo FACTA R$ 6.094,97 + Portabilidade BANRISUL troco R$ 6.629,49 + Portabilidade PARANÁ BANCO troco R$ 2.282,61 = R$ 15.007,07" } : {}) } as ItemEsteira;
   }));
 const baixasExemplo: Record<string, { por: string; em: string; obs: string }> = {};
 const marcadosExemplo: Record<string, { etapa: Etapa; motivo: string }> = {};

@@ -21,8 +21,8 @@ import { apiMesa, type EventoFicha, type Ficha, type Tarefa, type TipoTarefa, TI
 import type { Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import {
-  aguardaTime, apiVendas, comStatus, pegarBack, statusDoCard, STATUS_VENDEDOR,
-  type CardKanban, type Kanban, type StatusVendedor,
+  aguardaTime, apiVendas, comStatus, estacionado, etiquetaDeStatus, motivoDoCard, pegarBack, REGRA_STATUS, statusDoCard,
+  STATUS_ATIVOS, STATUS_ESTACIONADOS, faseDoCard as fase, temPedido, voltaDoCard, type CardKanban, type Fase, type Kanban, type StatusVendedor,
 } from "@/lib/vendas";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -35,20 +35,102 @@ const fone = (t: string) => {
 const mesmoDia = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
 const COR_STATUS: Record<StatusVendedor, string> = {
+  "Em negociação": "bg-gelo text-marca",
   "Analisando proposta": "bg-gelo text-marca",
-  Retorno: "bg-bloco text-titulo",
+  "Aguardando documentos": "bg-gelo text-marca",
   "Ajuste interno": "bg-destaque-suave text-alerta-texto",
-  "Aguardando extrato": "bg-sucesso-suave text-sucesso-texto",
+  "Aceitou, emitir pedido": "bg-sucesso-suave text-sucesso-texto",
+  "Sem limite no momento": "bg-bloco text-titulo",
+  "Não aceitou": "bg-bloco text-titulo",
+  "Não responde": "bg-bloco text-titulo",
+  "Fora do perfil": "bg-bloco text-texto/70",
+  Perdido: "bg-erro-suave text-erro",
 };
-// filtros do topo: os status do vendedor, os sem status (novos), os que já têm pedido/contrato e os sem resposta
-type Filtro = "" | StatusVendedor | "SEM_STATUS" | "PEDIDO" | "SEM_RESPOSTA";
-const temPedido = (c: CardKanban) => c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO";
+// Filtro do topo. "" = a esteira do dia: em atendimento + estacionados cuja data de volta chegou.
+type Filtro = "" | StatusVendedor | "NOVO" | "PEDIDO" | "SEM_RESPOSTA";
+const curta = (d: Date) => d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+/** Voltou: estacionado cuja data chegou (Perdido e Fora do perfil não voltam). */
+const voltou = (c: CardKanban, agora = new Date()) => { const st = statusDoCard(c); const v = voltaDoCard(c); return estacionado(st) && !!v && v <= agora; };
+const naEsteira = (c: CardKanban) => !estacionado(statusDoCard(c)) || voltou(c);
 
 function SeloStatus({ c }: { c: CardKanban }) {
   const st = statusDoCard(c);
-  if (st) return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", COR_STATUS[st])}>{st}</span>;
+  if (st && fase(c) !== "PEDIDO") return <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", COR_STATUS[st])}>{voltou(c) ? `Voltou · ${st}` : st}</span>;
   if (temPedido(c)) return <span className="rounded-full bg-sucesso-suave px-2 py-0.5 text-[11px] font-semibold text-sucesso-texto">{c.naEsteira || "Pedido"}</span>;
   return <span className="rounded-full bg-bloco px-2 py-0.5 text-[11px] font-semibold text-texto/80">Novo / a contatar</span>;
+}
+
+// nomes curtos só na linha do topo (a linha cabe numa tela de notebook)
+const CURTO: Partial<Record<StatusVendedor, string>> = { "Aguardando documentos": "Aguardando docs", "Aceitou, emitir pedido": "Aceitou", "Sem limite no momento": "Sem limite" };
+/** Linha do topo, como a da Mesa: um quadro por status com o total; em vermelho, os que passaram da data. */
+function StatusTopo({ meus, filtro, escolher, minutos }: { meus: CardKanban[]; filtro: Filtro; escolher: (f: Filtro) => void; minutos: number }) {
+  const agora = new Date();
+  const caixa = (f: Filtro, nome: string, l: CardKanban[], extra?: React.ReactNode, cor?: string) => (
+    <button key={f || "dia"} type="button" onClick={() => escolher(f)}
+      className={cn("min-w-[84px] shrink-0 rounded-xl border px-2 py-1.5 text-left", filtro === f ? "border-marca bg-marca text-white" : cor ?? "border-borda bg-white text-titulo hover:border-marca/40")}>
+      <span className="block whitespace-nowrap text-[11px] font-semibold leading-tight">{nome}</span>
+      <span className="flex items-baseline gap-1.5"><b className="text-xl leading-tight">{l.length}</b>{extra}</span>
+    </button>
+  );
+  const atrasados = (l: CardKanban[]) => l.filter((c) => { const v = voltaDoCard(c); return !!v && v <= agora; }).length;
+  const selo = (n: number, rotulo: string, ativo: boolean, tom = "erro") => n > 0 &&
+    <span className={cn("whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold", ativo ? "bg-white text-erro" : tom === "erro" ? "bg-erro-suave text-erro" : "bg-destaque-suave text-alerta-texto")}>{n} {rotulo}</span>;
+  const de = (st: Fase) => meus.filter((c) => fase(c) === st);
+  const semResp = meus.filter((c) => naEsteira(c) && c.semRespostaMin !== null && c.semRespostaMin >= minutos);
+  return (
+    <div className="flex flex-wrap items-stretch gap-1.5 px-4 py-2">
+      {caixa("", "Esteira do dia", meus.filter(naEsteira), selo(meus.filter((c) => voltou(c)).length, "voltaram", filtro === "", "alerta"), filtro === "" ? undefined : "border-marca/40 bg-gelo text-titulo hover:border-marca")}
+      <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />
+      {caixa("NOVO", "Novo / a contatar", de("NOVO"))}
+      {STATUS_ATIVOS.map((st) => caixa(st, CURTO[st] ?? st, de(st), selo(atrasados(de(st)), "na data", filtro === st)))}
+      {caixa("PEDIDO", "Pedido / contrato", de("PEDIDO"))}
+      {caixa("SEM_RESPOSTA", `Sem resposta +${minutos}min`, semResp, undefined, filtro === "SEM_RESPOSTA" ? undefined : semResp.length ? "border-erro/40 bg-erro-suave text-erro" : undefined)}
+      <span className="mx-1 w-px self-stretch bg-borda" aria-hidden />
+      {STATUS_ESTACIONADOS.map((st) => caixa(st, CURTO[st] ?? st, de(st), REGRA_STATUS[st].data !== "sem" && selo(atrasados(de(st)), "voltaram", filtro === st, "alerta"),
+        filtro === st ? undefined : "border-borda bg-bloco text-titulo hover:border-marca/40"))}
+    </div>
+  );
+}
+
+/** Mudar o status: pede a data de volta (obrigatória em alguns) e o motivo; com CPF, a volta entra na agenda da Mesa. */
+function MudarStatus({ c, para, sugestaoDias, salvar, cancelar, gravando }: {
+  c: CardKanban; para: StatusVendedor | ""; sugestaoDias?: number; gravando: boolean; cancelar: () => void;
+  salvar: (d: { status: StatusVendedor | ""; volta: Date | null; motivo: string; nota: string }) => void;
+}) {
+  const regra = para ? REGRA_STATUS[para] : undefined;
+  const padrao = () => {
+    const dias = sugestaoDias ?? regra?.dias;
+    if (!dias) return "";
+    const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(10, 0, 0, 0);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T10:00`;
+  };
+  const [quando, setQuando] = useState(padrao);
+  const [motivo, setMotivo] = useState("");
+  const [nota, setNota] = useState("");
+  const falta = (regra?.data === "obrigatoria" && !quando) || (!!regra?.motivos && !motivo);
+  return (
+    <form className="space-y-2 rounded-xl border border-marca/40 bg-gelo p-3 text-sm"
+      onSubmit={(e) => { e.preventDefault(); if (!falta) salvar({ status: para, volta: regra?.data !== "sem" && quando ? new Date(quando) : null, motivo, nota: nota.trim() }); }}>
+      <p className="font-semibold text-titulo">Mudar para &ldquo;{para || "Novo / a contatar"}&rdquo;{regra ? <span className="font-normal text-texto/80"> · {regra.dica}</span> : null}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        {regra?.motivos && (
+          <label className="text-xs font-semibold text-texto/80">Motivo
+            <select value={motivo} onChange={(e) => setMotivo(e.target.value)} className="mt-0.5 block h-10 rounded-xl border border-borda bg-white px-2 text-sm font-normal text-titulo">
+              <option value="">Escolha</option>{regra.motivos.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select></label>)}
+        {regra && regra.data !== "sem" && (
+          <label className="text-xs font-semibold text-texto/80">{estacionado(para) ? "Volta para a esteira em" : "Falar de novo em"}{regra.data === "obrigatoria" ? " *" : " (opcional)"}
+            <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="mt-0.5 block h-10 rounded-xl border border-borda bg-white px-2 text-sm font-normal text-titulo" /></label>)}
+        <label className="min-w-48 flex-1 text-xs font-semibold text-texto/80">Anotação (opcional)
+          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={150} placeholder={c.cpf ? "Vai para o histórico do cliente" : "Fica no histórico quando tiver CPF"}
+            className="mt-0.5 block h-10 w-full rounded-xl border border-borda bg-white px-2 text-sm font-normal" /></label>
+        <Button className="h-10 text-sm" disabled={falta} carregando={gravando}>Salvar</Button>
+        <Button type="button" variante="fantasma" className="h-10 text-sm" onClick={cancelar}>Cancelar</Button>
+      </div>
+      {!c.cpf && regra?.data !== "sem" && <p className="text-xs text-texto/70">Sem CPF, a data fica no card (a esteira mostra quando chegar); com CPF, entra também em Meu dia e na Agenda.</p>}
+    </form>
+  );
 }
 
 function CardEsteira({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
@@ -66,6 +148,9 @@ function CardEsteira({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: num
       </div>
       <p className="mt-1.5 line-clamp-1 font-bold text-titulo">{c.nome || "Sem nome"}</p>
       <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.cpf ? "" : " · sem CPF"}</p>
+      {(() => { const v = voltaDoCard(c); const m = motivoDoCard(c); return v || m ? (
+        <p className={cn("mt-1 text-xs font-semibold", v && v <= new Date() ? "text-erro" : "text-titulo")}>
+          {v && <><CalendarDays className="mr-1 inline h-3 w-3" />{curta(v)}</>}{v && m ? " · " : ""}{m}</p>) : null; })()}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultimaDirecao === "OUT" ? "Você/robô: " : ""}{c.ultima}</p>}
     </button>
   );
@@ -241,6 +326,7 @@ export default function MinhaMesa() {
   const [cpfDigitado, setCpfDigitado] = useState<Record<string, string>>({});   // CPF que o vendedor digitou num lead sem CPF
   const [pegando, setPegando] = useState("");
   const [gravando, setGravando] = useState(false);
+  const [mudando, setMudando] = useState<{ chave: string; para: StatusVendedor | "" }>();
 
   useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); }, []);
   useEffect(() => { apiComissoes.eu().then((e) => setPerfil(e.perfil)).catch(() => setPerfil(null)); }, []);
@@ -252,13 +338,16 @@ export default function MinhaMesa() {
 
   const meus = useMemo(() => (k?.itens ?? []).filter((c) => !!eu && c.responsavel === eu), [k, eu]);
   const minutos = k?.minutos ?? 30;
-  const conta = (f: Filtro) => meus.filter((c) => passa(c, f, minutos)).length;
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase(); const qd = soDigitos(busca);
     return meus.filter((c) => passa(c, filtro, minutos)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.cpf.includes(qd) || (c.ticket ?? "").includes(qd)))))
-      // cliente esperando resposta primeiro (há mais tempo no topo); depois o que mexeu por último
-      .sort((a, b) => (b.semRespostaMin ?? -1) - (a.semRespostaMin ?? -1) || (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
+      // primeiro o que passou da data (mais antigo no topo), depois o cliente esperando resposta, depois o que mexeu por último
+      .sort((a, b) => {
+        const agora = Date.now(); const va = voltaDoCard(a)?.getTime() ?? Infinity; const vb = voltaDoCard(b)?.getTime() ?? Infinity;
+        const da = va <= agora ? va : Infinity; const db = vb <= agora ? vb : Infinity;
+        return (da === db ? 0 : da < db ? -1 : 1) || (b.semRespostaMin ?? -1) - (a.semRespostaMin ?? -1) || (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "");
+      });
   }, [meus, filtro, busca, minutos]);
 
   // fila "Para pegar": as mesmas regras do kanban. Vendas vê a de vendas; back office a do back; sem perfil, as duas.
@@ -310,32 +399,38 @@ export default function MinhaMesa() {
     setGravando(true);
     try { await apiVendas.card({ chave: card.chave, ...d }); await carregar(); } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setGravando(false); }
   }
+  async function salvarStatus(d: { status: StatusVendedor | ""; volta: Date | null; motivo: string; nota: string }) {
+    if (!card) return;
+    await gravarCard({ etiquetas: comStatus(card.manuais, d.status, { volta: d.volta, motivo: d.motivo }) });
+    if (cpf) {
+      const texto = `Vendas: ${d.status || "Novo / a contatar"}${d.motivo ? ` (${d.motivo})` : ""}${d.volta ? `, volta ${curta(d.volta)}` : ""}${d.nota ? `. ${d.nota}` : ""}`;
+      await apiMesa.registrar(cpf, "STATUS", texto).catch(() => undefined);
+      if (d.volta && d.status) await apiMesa.agendar({ cpf, tipo: d.status === "Analisando proposta" ? "ANALISE" : d.status === "Aguardando documentos" ? "DOCUMENTO" : "RETORNO",
+        titulo: `${d.status}${d.motivo ? ` (${d.motivo})` : ""}${d.nota ? `: ${d.nota}` : ""}`.slice(0, 200), quando: d.volta.toISOString(), setor: "VENDAS", responsavel: eu || undefined }).catch(() => undefined);
+      carregarTarefas(); lerFicha();
+    }
+    setMudando(undefined);
+  }
   const passar = (quem: string) => { if (quem && confirmarSaida(card, quem)) { gravarCard({ responsavel: quem }); setSel(undefined); } };
 
-  const chip = (f: Filtro, rotulo: string, cor?: string) => (
-    <button key={f || "todos"} type="button" onClick={() => setFiltro(filtro === f ? "" : f)}
-      className={cn("rounded-full px-3 py-1 text-xs font-semibold", filtro === f ? "bg-marca text-white" : cor ?? "bg-bloco text-titulo")}>{rotulo} · {f ? conta(f) : meus.length}</button>
-  );
   const nome = card?.nome || ficha?.nome || "";
   const st = card ? statusDoCard(card) : "";
 
   return (
     <div className="min-h-dvh">
       <AbasEquipe area="Vendas" />
-      <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
-        <span className="mr-1 text-xs font-bold uppercase tracking-wide text-texto/80">Meus clientes</span>
-        {chip("", "Todos")}
-        {chip("SEM_STATUS", "Novo / a contatar")}
-        {STATUS_VENDEDOR.map((s) => chip(s, s, s === "Ajuste interno" ? "bg-destaque-suave text-alerta-texto" : undefined))}
-        {chip("PEDIDO", "Pedido / contrato", "bg-sucesso-suave text-sucesso-texto")}
-        {chip("SEM_RESPOSTA", `Sem resposta há +${minutos} min`, "bg-erro-suave text-erro")}
-        <div className="ml-auto flex items-center gap-2">
-          <div className="relative">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-texto/60" />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, CPF ou ticket" className="h-9 w-56 rounded-xl border border-borda pl-8 pr-2 text-sm" />
+      <div className="border-b border-borda bg-white">
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-texto/80">Meus clientes · {meus.length}</span>
+          <div className="ml-auto flex items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-texto/60" />
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, celular, CPF ou ticket" className="h-9 w-56 rounded-xl border border-borda pl-8 pr-2 text-sm" />
+            </div>
+            <Button variante="secundario" className="h-9 text-sm" onClick={() => { carregar(); carregarTarefas(); }}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
           </div>
-          <Button variante="secundario" className="h-9 text-sm" onClick={() => { carregar(); carregarTarefas(); }}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
         </div>
+        <StatusTopo meus={meus} filtro={filtro} minutos={minutos} escolher={(f) => { setFiltro(f); setAba("esteira"); }} />
       </div>
       {faixas.map((fx) => (
         <div key={fx.titulo} className={cn("border-b border-borda px-4 py-2", fx.lista.length ? "bg-destaque-suave" : "bg-white")}>
@@ -368,7 +463,7 @@ export default function MinhaMesa() {
           </div>
           {aba === "esteira" ? (
             <div className="space-y-2">
-              <p className="flex justify-between text-xs font-bold uppercase tracking-wide text-texto/80"><span>Meus atendimentos · {lista.length}</span><span className="font-normal normal-case">quem espera primeiro</span></p>
+              <p className="flex justify-between text-xs font-bold uppercase tracking-wide text-texto/80"><span>{filtro === "" ? "Esteira do dia" : filtro === "NOVO" ? "Novo / a contatar" : filtro === "PEDIDO" ? "Pedido / contrato" : filtro === "SEM_RESPOSTA" ? "Sem resposta" : filtro} · {lista.length}</span><span className="font-normal normal-case">data vencida primeiro</span></p>
               {!k ? <p className="text-sm">Carregando…</p> : !eu ? <p className="text-sm">Entre com seu login para ver os seus atendimentos.</p>
                 : lista.length === 0 ? <p className="rounded-xl border border-dashed border-borda p-4 text-sm text-texto/70">{filtro || busca ? "Nenhum atendimento neste filtro." : "Nenhum atendimento com você agora. Assuma um da fila \"Para pegar\" acima."}</p>
                 : lista.map((c) => <CardEsteira key={c.chave} c={c} minutos={minutos} ativo={c.chave === sel} abrir={() => { setSel(c.chave); setCpfAvulso(undefined); }} />)}
@@ -395,14 +490,21 @@ export default function MinhaMesa() {
                 {card && (
                   <label className="text-sm">
                     <span className="mb-1 block text-xs font-semibold text-texto/80">Status na minha lista</span>
-                    <select value={st} disabled={gravando} onChange={(e) => gravarCard({ etiquetas: comStatus(card.manuais, e.target.value as StatusVendedor | "") })}
-                      className="h-10 w-56 rounded-xl border border-borda bg-white px-2 text-sm">
+                    <select value={mudando?.chave === card.chave ? mudando.para : st} disabled={gravando}
+                      onChange={(e) => setMudando({ chave: card.chave, para: e.target.value as StatusVendedor | "" })}
+                      className="h-10 w-60 rounded-xl border border-borda bg-white px-2 text-sm">
                       <option value="">Novo / a contatar</option>
-                      {STATUS_VENDEDOR.map((s) => <option key={s} value={s}>{s}</option>)}
+                      <optgroup label="Em atendimento">{STATUS_ATIVOS.map((x) => <option key={x} value={x}>{x}</option>)}</optgroup>
+                      <optgroup label="Sai da esteira (volta na data)">{STATUS_ESTACIONADOS.map((x) => <option key={x} value={x}>{x}</option>)}</optgroup>
                     </select>
+                    {(voltaDoCard(card) || motivoDoCard(card)) && <span className="mt-1 block text-xs text-texto/80">{voltaDoCard(card) ? `Volta ${curta(voltaDoCard(card)!)}` : ""}{voltaDoCard(card) && motivoDoCard(card) ? " · " : ""}{motivoDoCard(card)}</span>}
                   </label>
                 )}
               </div>
+              {card && mudando?.chave === card.chave && (
+                <MudarStatus key={`${card.chave}-${mudando.para}`} c={card} para={mudando.para} gravando={gravando} cancelar={() => setMudando(undefined)} salvar={salvarStatus}
+                  sugestaoDias={mudando.para === "Sem limite no momento" && cpf && sims[cpf]?.analise?.margemComplementar ? diasAte2001() : undefined} />
+              )}
               {card && (
                 <div className="flex flex-wrap items-center gap-2">
                   {card.telefone && <a href={`tel:${soDigitos(card.telefone)}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><Phone className="h-4 w-4" /> Ligar</a>}
@@ -413,7 +515,7 @@ export default function MinhaMesa() {
                   </select>
                   <button type="button" disabled={gravando} onClick={() => { if (confirmarSaida(card, "")) { gravarCard({ responsavel: "" }); setSel(undefined); } }}
                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><Undo2 className="h-4 w-4" /> Soltar o lead</button>
-                  {card.manuais.filter((t) => !(STATUS_VENDEDOR as readonly string[]).includes(t)).map((t) => <span key={t} className="rounded-full bg-destaque-suave px-2 py-0.5 text-xs text-alerta-texto">{t}</span>)}
+                  {card.manuais.filter((t) => !etiquetaDeStatus(t)).map((t) => <span key={t} className="rounded-full bg-destaque-suave px-2 py-0.5 text-xs text-alerta-texto">{t}</span>)}
                 </div>
               )}
             </Card>
@@ -469,11 +571,15 @@ export default function MinhaMesa() {
 }
 
 function passa(c: CardKanban, f: Filtro, minutos: number) {
-  if (!f) return true;
-  if (f === "SEM_STATUS") return !statusDoCard(c) && !temPedido(c);
-  if (f === "PEDIDO") return temPedido(c);
-  if (f === "SEM_RESPOSTA") return c.semRespostaMin !== null && c.semRespostaMin >= minutos;
-  return statusDoCard(c) === f;
+  if (!f) return naEsteira(c);
+  if (f === "SEM_RESPOSTA") return naEsteira(c) && c.semRespostaMin !== null && c.semRespostaMin >= minutos;
+  return fase(c) === f;
+}
+
+/** Dias até o próximo 20/01 (aumento no reajuste libera a partir daí). */
+function diasAte2001() {
+  const h = new Date(); const alvo = new Date(h.getMonth() === 0 && h.getDate() < 20 ? h.getFullYear() : h.getFullYear() + 1, 0, 20);
+  return Math.max(1, Math.ceil((alvo.getTime() - h.getTime()) / 864e5));
 }
 
 function confirmarSaida(c: CardKanban | undefined, para: string) {

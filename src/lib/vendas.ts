@@ -103,16 +103,59 @@ export const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.include
   && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";
 
 /**
- * Minha mesa (21/12): o status da lista do vendedor fica numa etiqueta do time no próprio card, com nome fixo.
- * Assim aparece também no kanban da gestão e não precisa de tabela nova. Um status por card.
+ * Status do vendedor (21/12, funil curto aprovado pelo Carrera). Fica numa etiqueta do time no próprio card, com nome
+ * fixo: aparece também na Gestão de vendas e não precisa de tabela nova. Um status por card.
+ * Em atendimento: ficam na esteira. Estacionados: saem da esteira e voltam na data marcada ("Volta ...").
+ * "Novo / a contatar" e "Pedido / contrato" não são etiqueta: saem do card (sem status / coluna do kanban).
  */
-export const STATUS_VENDEDOR = ["Analisando proposta", "Retorno", "Ajuste interno", "Aguardando extrato"] as const;
+export const STATUS_ATIVOS = ["Em negociação", "Analisando proposta", "Aguardando documentos", "Ajuste interno", "Aceitou, emitir pedido"] as const;
+export const STATUS_ESTACIONADOS = ["Sem limite no momento", "Não aceitou", "Não responde", "Fora do perfil", "Perdido"] as const;
+export const STATUS_VENDEDOR = [...STATUS_ATIVOS, ...STATUS_ESTACIONADOS] as const;
 export type StatusVendedor = (typeof STATUS_VENDEDOR)[number];
-export const statusDoCard = (c: Pick<CardKanban, "manuais">): StatusVendedor | "" =>
-  (c.manuais.find((t) => (STATUS_VENDEDOR as readonly string[]).includes(t)) as StatusVendedor | undefined) ?? "";
-/** Etiquetas do card com o status trocado (as outras etiquetas ficam). */
-export const comStatus = (manuais: string[], st: StatusVendedor | "") =>
-  [...manuais.filter((t) => !(STATUS_VENDEDOR as readonly string[]).includes(t)), ...(st ? [st] : [])];
+// nomes da primeira versão (21/12 de madrugada), lidos como os novos
+const ANTIGOS: Record<string, StatusVendedor> = { "Aguardando extrato": "Aguardando documentos", Retorno: "Em negociação" };
+const NOMES = new Set<string>([...STATUS_VENDEDOR, ...Object.keys(ANTIGOS)]);
+/** Regras de cada status: data de volta (obrigatória, opcional ou sem), dias padrão e motivos. */
+export const REGRA_STATUS: Record<StatusVendedor, { data: "obrigatoria" | "opcional" | "sem"; dias?: number; motivos?: string[]; dica: string }> = {
+  "Em negociação": { data: "opcional", dica: "Já falou com o cliente e apresentou a oferta." },
+  "Analisando proposta": { data: "obrigatoria", dias: 1, dica: "O cliente está pensando ou vendo com a família. Marque quando falar de novo." },
+  "Aguardando documentos": { data: "opcional", dias: 1, dica: "Extrato, documento ou conta." },
+  "Ajuste interno": { data: "opcional", dica: "Depende da Mesa ou do back office." },
+  "Aceitou, emitir pedido": { data: "opcional", dica: "Emita o pedido no Potencial de crédito. Com o pedido, o card vira Pedido / contrato." },
+  "Sem limite no momento": { data: "obrigatoria", dias: 30, dica: "Sem margem ou sem oferta hoje. Volta na data (20/01 se tiver aumento no reajuste)." },
+  "Não aceitou": { data: "obrigatoria", dias: 15, motivos: ["Taxa", "Valor baixo", "Família não deixou", "Prazo longo", "Outro"], dica: "Reofertar na data." },
+  "Não responde": { data: "obrigatoria", dias: 7, dica: "Várias tentativas sem resposta. Tenta de novo na data." },
+  "Fora do perfil": { data: "sem", motivos: ["Não é aposentado ou pensionista", "BPC/LOAS", "Representante legal", "Outro"], dica: "Não é público do consignado INSS hoje." },
+  Perdido: { data: "sem", motivos: ["Fechou com outro", "Não quer mais", "Outro"], dica: "Não volta. Só a gestão vê." },
+};
+export const estacionado = (s: StatusVendedor | "") => !!s && (STATUS_ESTACIONADOS as readonly string[]).includes(s);
+export const statusDoCard = (c: Pick<CardKanban, "manuais">): StatusVendedor | "" => {
+  const t = c.manuais.find((x) => NOMES.has(x));
+  return t ? (ANTIGOS[t] ?? (t as StatusVendedor)) : "";
+};
+const VOLTA = "Volta ";
+const MOTIVO = "Motivo: ";
+/** Data de volta do card ("Volta AAAA-MM-DD HH:MM"), na hora local. */
+export const voltaDoCard = (c: Pick<CardKanban, "manuais">): Date | null => {
+  const t = c.manuais.find((x) => x.startsWith(VOLTA));
+  const m = t?.slice(VOLTA.length).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?$/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 9), +(m[5] ?? 0)) : null;
+};
+export const motivoDoCard = (c: Pick<CardKanban, "manuais">) => c.manuais.find((x) => x.startsWith(MOTIVO))?.slice(MOTIVO.length) ?? "";
+/** Etiquetas do card com o status trocado; a data de volta e o motivo vão junto (as outras etiquetas ficam). */
+export const comStatus = (manuais: string[], st: StatusVendedor | "", extra: { volta?: Date | null; motivo?: string } = {}) => {
+  const d = extra.volta;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return [...manuais.filter((t) => !NOMES.has(t) && !t.startsWith(VOLTA) && !t.startsWith(MOTIVO)), ...(st ? [st] : []),
+    ...(st && d ? [`${VOLTA}${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`] : []),
+    ...(st && extra.motivo ? [`${MOTIVO}${extra.motivo}`.slice(0, 30)] : [])];
+};
+export const temPedido = (c: Pick<CardKanban, "coluna">) => c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO";
+/** Fase do card: com pedido ou contrato vira "Pedido / contrato" sozinho (menos se estacionado); sem status é "Novo". */
+export type Fase = StatusVendedor | "NOVO" | "PEDIDO";
+export const faseDoCard = (c: Pick<CardKanban, "coluna" | "manuais">): Fase => { const st = statusDoCard(c); return temPedido(c) && !estacionado(st) ? "PEDIDO" : st || "NOVO"; };
+/** Etiquetas do sistema do vendedor (status, volta, motivo): não aparecem como etiqueta solta. */
+export const etiquetaDeStatus = (t: string) => NOMES.has(t) || t.startsWith(VOLTA) || t.startsWith(MOTIVO);
 /** Gestão mandou o lead para alguém: etiqueta "Enviado por <primeiro nome>" (até 30 letras, limite da etiqueta). */
 export const enviadoPor = (quem: string) => `Enviado por ${quem.trim().split(/\s+/)[0]}`.slice(0, 30);
 
@@ -163,13 +206,13 @@ let exKanban: CardKanban[] = [
   { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 48h"], ultima: "", ultimaEm: ha(60 * 60), oportunidadeId: 56, calor: 0, calorRotulo: "Frio", campanha: true },
   { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", cpf: "16144469802", canal: "LP_6805", ticket: "119288",
-    atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta"],
+    atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta", "Volta 2026-12-22 15:30"],
     ultima: "Pode mandar que eu vejo com meu filho", ultimaEm: ha(42), ultimaDirecao: "IN", semRespostaMin: 42, calor: 2, calorRotulo: "Quente" },
   { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",
     responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "QUALIFICANDO", etiquetas: ["INSS"], manuais: ["Enviado por Carrera"],
     ultima: "Quero ver a portabilidade", ultimaEm: ha(5), ultimaDirecao: "IN", semRespostaMin: 5 },
   { ...base, chave: "2799990044", doTime: true, motivoTime: "Com o time", telefone: "2799990044", nome: "João Martins", cpf: "98765432100", canal: "CAMP_6622", ticket: "119291",
-    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Retorno"],
+    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Sem limite no momento", "Volta 2026-12-20 10:00"],
     ultima: "Seu João, conseguiu ver a proposta?", ultimaEm: ha(180), ultimaDirecao: "OUT" },
   { ...base, chave: "2799990045", doTime: true, motivoTime: "Com o time", telefone: "2799990045", nome: "Berenice Alves", cpf: "52998224725", canal: "HUMANO_2686", ticket: "119292",
     responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "EXTRATO", etiquetas: ["INSS"], manuais: ["Ajuste interno"],

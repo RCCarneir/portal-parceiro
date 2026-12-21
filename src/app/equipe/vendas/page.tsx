@@ -7,7 +7,7 @@ import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { aguardaTime, apiVendas, enviadoPor, pegarBack, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { aguardaTime, apiVendas, enviadoPor, faseDoCard, pegarBack, STATUS_ATIVOS, STATUS_ESTACIONADOS, voltaDoCard, type Fase, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -203,6 +203,42 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
   );
 }
 
+/** Gestão (21/12): quantos clientes cada vendedor tem em cada status da tela Vendas; em vermelho, os que passaram da data. */
+function StatusVendedores({ itens }: { itens: CardKanban[] }) {
+  const doTime = itens.filter((c) => c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
+  if (!doTime.length) return null;
+  const cols: [Fase, string][] = [["NOVO", "Novo"], ...STATUS_ATIVOS.map((s) => [s, s] as [Fase, string]), ["PEDIDO", "Pedido / contrato"],
+    ...STATUS_ESTACIONADOS.map((s) => [s, s] as [Fase, string])];
+  const pessoas = [...new Set(doTime.map((c) => c.responsavel))].sort();
+  const agora = new Date();
+  return (
+    <details className="border-b border-borda bg-white px-4 py-2 text-sm">
+      <summary className="cursor-pointer font-semibold text-titulo">Status dos vendedores · {doTime.length} clientes com {pessoas.length} {pessoas.length === 1 ? "pessoa" : "pessoas"}</summary>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead><tr className="border-b border-borda text-texto/80">
+            <th className="px-2 py-1">Vendedor</th>{cols.map(([k, n], i) => <th key={k} className={cn("px-2 py-1 text-center", i === 2 + STATUS_ATIVOS.length && "border-l border-borda")}>{n}</th>)}<th className="px-2 py-1 text-center">Total</th>
+          </tr></thead>
+          <tbody>{pessoas.map((p) => {
+            const l = doTime.filter((c) => c.responsavel === p);
+            return (
+              <tr key={p} className="border-b border-borda last:border-0">
+                <td className="px-2 py-1 font-semibold text-titulo">{p}</td>
+                {cols.map(([k], i) => {
+                  const d = l.filter((c) => faseDoCard(c) === k);
+                  const venc = d.filter((c) => { const v = voltaDoCard(c); return !!v && v <= agora; }).length;
+                  return <td key={k} className={cn("px-2 py-1 text-center", i === 2 + STATUS_ATIVOS.length && "border-l border-borda")}>{d.length || "·"}{venc ? <span className="ml-1 font-bold text-erro">({venc})</span> : null}</td>;
+                })}
+                <td className="px-2 py-1 text-center font-bold">{l.length}</td>
+              </tr>);
+          })}</tbody>
+        </table>
+        <p className="mt-1 text-[11px] text-texto/70">Entre parênteses, os que passaram da data marcada. Os da direita estão fora da esteira do vendedor até a data de volta.</p>
+      </div>
+    </details>
+  );
+}
+
 function NomearAtendentes({ ids, feito }: { ids: string[]; feito: () => void }) {
   const [nomes, setNomes] = useState<Record<string, string>>({});
   if (!ids.length) return null;
@@ -386,6 +422,7 @@ export default function Vendas() {
           <button type="button" onClick={() => setVerRobo(!verRobo)} className="font-semibold text-marca underline">{verRobo ? "Voltar ao quadro do time" : "Ver os cards"}</button>
           {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
         </div>)}
+      {gestor && k && <StatusVendedores itens={k.itens} />}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
       {faixas.map((fx) => (
         <div key={fx.titulo} className={cn("border-b border-borda px-4 py-2", fx.lista.length ? "bg-destaque-suave" : "bg-white")}>

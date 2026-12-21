@@ -1,6 +1,6 @@
 "use client";
 /**
- * MINHA MESA do vendedor (21/12): a tela de trabalho de quem vende, no esqueleto da Mesa.
+ * MINHA MESA do vendedor (21/12; na barra se chama "Vendas", e o kanban virou "Gestão de vendas"): a tela de trabalho de quem vende, no esqueleto da Mesa.
  * O kanban (/equipe/vendas) fica como visão da gestão: atendimento da LLM e com quem estão os leads.
  * - Topo: status da lista do vendedor (etiqueta fixa no card) e a fila "Para pegar", com as mesmas regras do kanban.
  * - Esquerda: Esteira (os leads do vendedor), Meu dia e Agenda (tarefas da Mesa com o nome dele).
@@ -321,7 +321,7 @@ export default function MinhaMesa() {
 
   return (
     <div className="min-h-dvh">
-      <AbasEquipe area="Minha mesa" />
+      <AbasEquipe area="Vendas" />
       <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
         <span className="mr-1 text-xs font-bold uppercase tracking-wide text-texto/80">Meus clientes</span>
         {chip("", "Todos")}

@@ -162,7 +162,7 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
             <Button className="h-9 text-sm" onClick={() => gravar(resp && eu && resp !== eu && resp !== c.responsavel
               ? { responsavel: resp, etiquetas: [...tags.filter((t) => !t.startsWith("Enviado por")), enviadoPor(eu)] } : { responsavel: resp })}>Salvar</Button>
           </div>
-          <p className="text-xs text-texto/70">Fica registrado aqui e o lead aparece na Minha mesa de quem recebeu, com a etiqueta &ldquo;Enviado por&rdquo;. A transferência do ticket na Lansip entra depois, com ensaio.</p>
+          <p className="text-xs text-texto/70">Fica registrado aqui e o lead aparece na tela Vendas de quem recebeu, com a etiqueta &ldquo;Enviado por&rdquo;. A transferência do ticket na Lansip entra depois, com ensaio.</p>
         </div>
         <div className="space-y-1">
           <p className="text-sm font-semibold text-titulo">Etiquetas do time</p>
@@ -338,7 +338,7 @@ export default function Vendas() {
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
     <div className="min-h-dvh">
-      <AbasEquipe area="Vendas" />
+      <AbasEquipe area="Gestão de vendas" />
       <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2">
         <div className="mr-1 inline-flex rounded-full border border-borda p-0.5" role="group" aria-label="Visão">
           <button type="button" onClick={() => setVisao("minha")} className={chip(visao === "minha")}>Minha fila</button>

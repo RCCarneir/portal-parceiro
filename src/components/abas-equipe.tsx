@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 
 const ITENS = [
   { href: "/equipe/mesa", rotulo: "Mesa" },
-  { href: "/equipe/minha-mesa", rotulo: "Minha mesa" },
-  { href: "/equipe/vendas", rotulo: "Vendas" },
+  { href: "/equipe/minha-mesa", rotulo: "Vendas" },
+  { href: "/equipe/vendas", rotulo: "Gestão de vendas" },
   { href: "/equipe/funil", rotulo: "Funil" },
   { href: "/equipe/minha-producao", rotulo: "Minha produção" },
   { href: "/equipe/comissoes", rotulo: "Comissões" },

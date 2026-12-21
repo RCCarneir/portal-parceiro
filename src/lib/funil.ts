@@ -12,7 +12,11 @@ export interface Parado {
   ultimoToque: string | null; ultimoToqueEm: string | null; desdeEtapa: string | null; responsavel: string; posseTipo: string; campanha: boolean;
 }
 export interface EtapaPendente { pendentes: number; toques: Record<"0" | "1" | "2" | "3+", number>; parados: Parado[] }
-export interface Regua { nome: string; disparos: number; hoje: number; responderam24h: number; aguardando: number; pct: number | null }
+export interface Regua {
+  nome: string; disparos: number; hoje: number; responderam24h: number; aguardando: number; pct: number | null;
+  /** "rotina": toques da rotina diária (zap_envios_log), com resultado e valor em jogo quando der para medir */
+  fonte?: "rotina"; resultadoNome?: string | null; resultado?: number | null; valor?: number | null;
+}
 export interface Origem { canal: string; tipo: string; movimento: number; novos: number; responderam: number; extrato: number; pedido: number }
 export interface Funil {
   periodo: { dias: Periodo; inicio: string; agora: string; calculadoEm?: string };
@@ -83,6 +87,9 @@ function exemploDe(dias: Periodo): Funil {
       { nome: "Follow 48h", disparos: n(80), hoje: n(11), responderam24h: n(9), aguardando: n(8), pct: 12.5 },
       { nome: "Follow pedido", disparos: n(25), hoje: n(4), responderam24h: n(8), aguardando: n(3), pct: 36.4 },
       { nome: "Pedimos extrato", disparos: n(96), hoje: n(14), responderam24h: n(40), aguardando: n(10), pct: 46.5 },
+      { nome: "IN100 · véspera (89 dias)", disparos: n(8), hoje: n(1), responderam24h: n(3), aguardando: n(1), pct: 42.9, fonte: "rotina", resultadoNome: "viraram pedido", resultado: n(1), valor: 25000 * f },
+      { nome: "Mesa · liberação", disparos: n(11), hoje: n(2), responderam24h: n(5), aguardando: n(2), pct: 55.6, fonte: "rotina", resultadoNome: "viraram pago", resultado: n(3), valor: 289000 * f },
+      { nome: "Segundo toque do extrato", disparos: 0, hoje: 0, responderam24h: 0, aguardando: 0, pct: null, fonte: "rotina", resultadoNome: null, resultado: null, valor: null },
     ],
   };
 }

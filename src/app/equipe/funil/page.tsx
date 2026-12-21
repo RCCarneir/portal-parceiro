@@ -248,16 +248,24 @@ export default function FunilPage() {
             <Card className="space-y-3 overflow-x-auto">
               <div>
                 <CardTitle>Toques da régua</CardTitle>
-                <p className="text-xs text-texto/70">Disparos no período e quantos responderam em até 24 h (escreveram no WhatsApp ou mexeram na LP). &quot;Aguardando&quot; ainda está dentro das 24 h e fica fora da %.</p>
+                <p className="text-xs text-texto/70">Disparos no período e quantos responderam em até 24 h (escreveram no WhatsApp ou mexeram na LP). Só conta resposta que chegou mais de 2 min depois do toque: a mensagem que o cliente já estava escrevendo não conta. &quot;Aguardando&quot; ainda está dentro das 24 h e fica fora da %.</p>
               </div>
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 font-medium">Toque</th><th className="text-right font-medium">Disparos</th>
-                  <th className="text-right font-medium">Hoje</th><th className="text-right font-medium">Responderam em 24 h</th><th className="text-right font-medium">Aguardando</th><th className="text-right font-medium">% resposta</th></tr></thead>
-                <tbody>{f.reguas.map((r) => (
-                  <tr key={r.nome} className="border-t border-borda tabular-nums"><td className="py-1.5 text-titulo">{r.nome}</td><td className="text-right">{r.disparos}</td>
-                    <td className="text-right">{r.hoje}</td><td className="text-right">{r.responderam24h}</td><td className="text-right">{r.aguardando}</td>
-                    <td className="text-right font-semibold text-titulo">{pct(r.pct)}</td></tr>
-                ))}</tbody>
+                  <th className="text-right font-medium">Hoje</th><th className="text-right font-medium">Responderam em 24 h</th><th className="text-right font-medium">Aguardando</th><th className="text-right font-medium">% resposta</th>
+                  <th className="text-right font-medium">Resultado</th><th className="text-right font-medium">Valor em jogo</th></tr></thead>
+                {[f.reguas.filter((r) => r.fonte !== "rotina"), f.reguas.filter((r) => r.fonte === "rotina")].map((grupo, gi) => !!grupo.length && (
+                  <tbody key={gi}>
+                    {gi === 1 && <tr><td colSpan={8} className="pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-texto/70">Rotina diária (IN100, Mesa, segundo toque)</td></tr>}
+                    {grupo.map((r) => (
+                      <tr key={r.nome} className="border-t border-borda tabular-nums"><td className="py-1.5 text-titulo">{r.nome}</td><td className="text-right">{r.disparos}</td>
+                        <td className="text-right">{r.hoje}</td><td className="text-right">{r.responderam24h}</td><td className="text-right">{r.aguardando}</td>
+                        <td className="text-right font-semibold text-titulo">{pct(r.pct)}</td>
+                        <td className="text-right">{r.resultadoNome ? <span title={r.resultadoNome}>{r.resultado ?? 0} <span className="text-xs text-texto/70">{r.resultadoNome}</span></span> : "—"}</td>
+                        <td className="text-right">{r.valor != null ? moeda(r.valor) : "—"}</td></tr>
+                    ))}
+                  </tbody>
+                ))}
               </table>
             </Card>
             <div className="grid gap-4 lg:grid-cols-2">

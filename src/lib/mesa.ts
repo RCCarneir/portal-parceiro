@@ -65,12 +65,12 @@ export const FINAIS: Etapa[] = ["PAGO", "CANCELADO", "DESISTENCIA", "RECUSADO"];
 export const FORA: Etapa[] = [...FINAIS, "REVISAR"];
 
 /** Próximos status que o time pode marcar (18/12, lógica do Panorama). Igual ao motor; no modo real vem pronto em `proximas`. */
-const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "AUMENTO", "ASSINADO", "TEIMOSINHA", "DESBLOQUEIO", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "PENDENCIA", "REVERSAO"];
+const ABERTAS: Etapa[] = ["VALIDACAO", "DIGITACAO", "ASSINATURA", "AUMENTO", "ASSINADO", "TEIMOSINHA", "RETORNO_INSS", "RETORNO_CIP", "AVERBACAO", "PORTABILIDADE", "REFIN_PORTA", "PENDENCIA", "REVERSAO"];
 const PROXIMAS: Partial<Record<Etapa, Etapa[]>> = {
-  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "PENDENCIA"], AUMENTO: ["RETORNO_INSS", "AVERBACAO", "DESBLOQUEIO", "PENDENCIA"], ASSINATURA: ["ASSINADO", "AUMENTO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA"],
-  ASSINADO: ["RETORNO_CIP", "RETORNO_INSS", "DESBLOQUEIO", "PENDENCIA"],
-  TEIMOSINHA: ["RETORNO_INSS", "ASSINATURA", "DESBLOQUEIO", "PENDENCIA"],
-  DESBLOQUEIO: ["RETORNO_INSS", "RETORNO_CIP", "PENDENCIA"], RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
+  VALIDACAO: ["DIGITACAO", "PENDENCIA"], DIGITACAO: ["ASSINATURA", "TEIMOSINHA", "PENDENCIA"], AUMENTO: ["RETORNO_INSS", "AVERBACAO", "PENDENCIA"], ASSINATURA: ["ASSINADO", "AUMENTO", "RETORNO_INSS", "RETORNO_CIP", "TEIMOSINHA", "PENDENCIA"],
+  ASSINADO: ["RETORNO_CIP", "RETORNO_INSS", "PENDENCIA"],
+  TEIMOSINHA: ["RETORNO_INSS", "ASSINATURA", "PENDENCIA"],
+  RETORNO_INSS: ["AVERBACAO", "PENDENCIA"], RETORNO_CIP: ["PORTABILIDADE", "PENDENCIA"],
   AVERBACAO: ["PAGO", "PENDENCIA"], PORTABILIDADE: ["REFIN_PORTA", "PENDENCIA"],
   REFIN_PORTA: ["PAGO", "PENDENCIA"],
   PENDENCIA: ABERTAS.filter((k) => k !== "PENDENCIA"), REVERSAO: ["VALIDACAO"],
@@ -102,6 +102,7 @@ export interface ItemEsteira {
   marcadoPor?: string;      // status marcado na Mesa (vale até o Panorama trazer tarefa mais nova)
   pegoNaMesa?: boolean;     // back office pegou o pedido na Mesa
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
+  resumo?: string;          // 20/12: composição do pedido e a soma (novo + troco da portabilidade)
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
   previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
   rotinaCobrar?: boolean;
@@ -143,7 +144,7 @@ export interface OrigemReversao { motivos: Record<string, string>; assessor?: st
 export interface DocumentoFicha { id?: number; arquivo?: boolean; tipo: string; status: string; leitura: string; em: string }
 
 /** Dados para digitação (19/12): escondidos até o clique; cada abertura fica registrada na linha do tempo. */
-export interface GrupoCampos { titulo: string; campos: { rotulo: string; valor: string }[] }
+export interface GrupoCampos { titulo: string; campos: { rotulo: string; valor: string }[]; linhas?: GrupoCampos[] }   // linhas: um contrato por linha (20/12)
 export interface DadosDigitacao { grupos: GrupoCampos[]; faltam?: string[] }
 
 export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LIGACAO" | "VIDEO" | "NOTA" | "DOCUMENTO" | "TAREFA"; texto: string; quem?: string }
@@ -217,11 +218,18 @@ function fichaExemplo(cpf: string): Ficha {
       { id: 2, arquivo: true, tipo: "RG_FRENTE", status: "RECEBIDO", leitura: "", em: hoje(16, 22, -1) },
     ],
     propostas: [
-      { titulo: "O que o cliente pediu", campos: [{ rotulo: "Valor", valor: "R$ 6.000,00" }, { rotulo: "Prazo", valor: "96x" }] },
-      { titulo: "Portabilidade com troco · QI TECH", campos: [{ rotulo: "Troco total", valor: "R$ 6.629,49" }, { rotulo: "Saldo total de quitação", valor: "R$ 9.120,40" }] },
-      { titulo: "Contrato portado · PARANÁ BANCO", campos: [{ rotulo: "Contrato", valor: "254879631" }, { rotulo: "Saldo de quitação", valor: "R$ 9.120,40" },
-        { rotulo: "Parcela atual", valor: "R$ 271,27" }, { rotulo: "Pagas / em aberto", valor: "38 / 46" }, { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Troco", valor: "R$ 6.629,49" }] },
-      { titulo: "Aumento no reajuste 2027 · FACTA", campos: [{ rotulo: "Situação", valor: "ELEGIVEL" }, { rotulo: "Valor", valor: "R$ 1.200,00" }, { rotulo: "Parcela", valor: "R$ 28,00" }] },
+      { titulo: "Novo · FACTA", campos: [{ rotulo: "Pedido", valor: "OP-1220 · PEDIDO_RECEBIDO · Composicao" }, { rotulo: "Proposta", valor: "#660 · COLETA_PENDENTE" },
+        { rotulo: "Coleta pela LLM", valor: "ABERTA · faltam: FORMATO:orgao_emissor" }, { rotulo: "Banco · tabela", valor: "FACTA · FACTA INSS NOVO > SMART 2 > DIGITAL" },
+        { rotulo: "Valor", valor: "R$ 6.094,97" }, { rotulo: "Prazo", valor: "96x" }, { rotulo: "Parcela", valor: "R$ 143,25" }, { rotulo: "Taxa a.m.", valor: "1.85%" },
+        { rotulo: "Cliente pediu", valor: "R$ 6.000,00 em 96x" }] },
+      { titulo: "Portabilidade com troco · QI TECH", campos: [{ rotulo: "Banco proponente · tabela", valor: "QI TECH · NOSSA FINTECH INSS > PORT + REFIN - 1,85%" },
+        { rotulo: "Taxa a.m.", valor: "1.85%" }, { rotulo: "Contratos", valor: "2" }, { rotulo: "Troco total", valor: "R$ 8.912,10" }, { rotulo: "Saldo total de quitação", valor: "R$ 14.380,20" }],
+        linhas: [
+          { titulo: "Contrato 1 · 041 BANRISUL", campos: [{ rotulo: "Contrato", valor: "00000000000011747158" }, { rotulo: "Saldo", valor: "R$ 10.508,63" }, { rotulo: "Parcela", valor: "R$ 424,10" },
+            { rotulo: "Pagas/aberto", valor: "51/33" }, { rotulo: "Novo prazo", valor: "84x" }, { rotulo: "Crédito", valor: "R$ 17.138,12" }, { rotulo: "Troco", valor: "R$ 6.629,49" }, { rotulo: "Benefício", valor: "2000765526" }] },
+          { titulo: "Contrato 2 · 254 PARANÁ BANCO", campos: [{ rotulo: "Contrato", valor: "254879631" }, { rotulo: "Saldo", valor: "R$ 3.871,57" }, { rotulo: "Parcela", valor: "R$ 121,27" },
+            { rotulo: "Pagas/aberto", valor: "38/46" }, { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Crédito", valor: "R$ 6.154,18" }, { rotulo: "Troco", valor: "R$ 2.282,61" }, { rotulo: "Benefício", valor: "2000765526" }] },
+        ] },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [
@@ -248,7 +256,7 @@ function fichaExemplo(cpf: string): Ficha {
 const marcasExemplo: Record<string, Ficha["marcas"]> = {};
 
 const ETAPAS_NOMES: [Etapa, string][] = [["VALIDACAO", "Pedido"], ["DIGITACAO", "Digitação"], ["ASSINATURA", "Assinatura"], ["AUMENTO", "Aumento (margem complementar)"], ["ASSINADO", "Assinado, aguardando CIP"], ["TEIMOSINHA", "Teimosinha IN100"],
-  ["DESBLOQUEIO", "Desbloqueio"], ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
+  ["RETORNO_INSS", "Retorno INSS"], ["RETORNO_CIP", "Retorno CIP"], ["AVERBACAO", "Averbação"], ["PORTABILIDADE", "Averbação da portabilidade"],
   ["REFIN_PORTA", "Refin da portabilidade"], ["PENDENCIA", "Pendência"], ["REVERSAO", "Reversão"],
   ["PAGO", "Pago"], ["CANCELADO", "Cancelado"], ["DESISTENCIA", "Desistência"], ["RECUSADO", "Recusado"]];
 export const NOME_ETAPA = Object.fromEntries(ETAPAS_NOMES) as Record<Etapa, string>;
@@ -284,8 +292,10 @@ const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
       contrato: `${700000 + i * 100 + j}`, responsavel: et === "VALIDACAO" && j < 3 ? "" : ["Maiara", "Ellen", "Rafael"][(i + j) % 3], desde: new Date(Date.now() - horas * 3600e3).toISOString(),
       horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || undefined, ...(et === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true, previsaoAviso: avisoPrevisao(AUMENTO_EX) } : {}), origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
       proximas: proximas(et), ...(ROTINA_EX[et] ? { rotina: Object.fromEntries(ROTINA_EX[et]!.map((k) => [k, rotinaExemplo[`E${i}-${j}`]?.[k] ?? false])) } : {}),
-      ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "DESBLOQUEIO" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
-      faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined } as ItemEsteira;
+      ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "RETORNO_INSS" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
+      faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined,
+      ...(et === "VALIDACAO" && j === 0 ? { status: "PEDIDO_RECEBIDO · Composicao", origem: "MOTOR", banco: "FACTA", tabela: "FACTA INSS NOVO > SMART 2 > DIGITAL", valor: 15007.07,
+        resumo: "Novo FACTA R$ 6.094,97 + Portabilidade QI TECH (2 contratos) troco R$ 8.912,10 = R$ 15.007,07" } : {}) } as ItemEsteira;
   }));
 const baixasExemplo: Record<string, { por: string; em: string; obs: string }> = {};
 const marcadosExemplo: Record<string, { etapa: Etapa; motivo: string }> = {};

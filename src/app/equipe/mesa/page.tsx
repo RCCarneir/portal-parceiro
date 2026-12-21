@@ -168,6 +168,7 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
             </span>
           </div>
           <p className="mt-0.5 text-sm">{[it.banco, it.tabela].filter(Boolean).join(" · ") || "Banco não informado"}{it.valor ? ` · ${moeda(it.valor)}` : ""}</p>
+          {it.resumo && <p className="mt-0.5 text-xs font-semibold text-marca">{it.resumo}</p>}
           <p className="mt-1 text-[11px] text-texto/70">{it.status}{it.responsavel ? ` · ${it.responsavel}` : ""}{it.origem === "MOTOR" ? " · motor" : ""}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</p>
           {it.alerta && <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destaque-suave px-2 py-0.5 text-[11px] font-semibold text-alerta-texto"><AlertTriangle className="h-3 w-3" /> {it.alerta}</p>}
           {it.semPrevisao && <p className="mt-1 text-[11px] font-semibold text-alerta-texto">{it.etapa === "AUMENTO" ? "Retido: libera a partir de 20/01" : "Sem previsão: coloque a data de liberação (DDB + 91 dias)"}</p>}
@@ -305,6 +306,28 @@ function Grupos({ grupos }: { grupos: GrupoCampos[] }) {
               </div>
             );
           })}
+          {g.linhas && g.linhas.length > 0 && (
+            <div className="mt-1.5 space-y-1">
+              {g.linhas.map((l) => (
+                <div key={l.titulo} className="rounded-md border border-borda bg-bloco/40 px-2 py-1.5">
+                  <p className="text-xs font-bold text-titulo">{l.titulo}</p>
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    {l.campos.map((c) => {
+                      const ch = `${g.titulo}|${l.titulo}|${c.rotulo}`;
+                      return (
+                        <button key={ch} type="button" onClick={() => copiar(ch, c.valor)} title={`Copiar ${c.rotulo}`}
+                          className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs",
+                            copiado === ch ? "border-sucesso-texto/40 bg-sucesso-suave text-sucesso-texto" : "border-borda bg-white hover:border-marca/40")}>
+                          <span className="text-texto/70">{c.rotulo}</span> <b className="text-titulo">{c.valor}</b>
+                          {copiado === ch ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 text-marca" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -532,6 +555,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
         {it.valor ? <span>{moeda(it.valor)}</span> : null}
         <span className="text-texto/70">{it.status}{it.marcadoPor ? ` · por ${it.marcadoPor}` : ""}</span>
         {!fim && <span className={cn("ml-auto inline-flex items-center gap-1 text-xs font-bold", it.atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3.5 w-3.5" /> {it.diasUteis != null ? `${it.diasUteis} ${it.diasUteis === 1 ? "dia útil" : "dias úteis"}` : parado(it.horas)}</span>}
+        {it.resumo && <span className="basis-full text-xs font-semibold text-marca">{it.resumo}</span>}
         {it.etapa === "REVERSAO" && reverter && (
           <button type="button" onClick={reverter}
             className="inline-flex items-center gap-1 rounded-lg bg-marca px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"><Plus className="h-3.5 w-3.5" /> Novo pedido (reversão)</button>
@@ -541,7 +565,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
         </button>
       </div>
-      {!fim && (it.previsao || ["DIGITACAO", "AUMENTO", "TEIMOSINHA", "DESBLOQUEIO", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
+      {!fim && (it.previsao || ["DIGITACAO", "AUMENTO", "TEIMOSINHA", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-titulo">Previsão de liberação:</span>
           <input type="date" defaultValue={it.previsao ?? ""} key={it.previsao ?? "vazio"}

@@ -6,7 +6,7 @@ import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { apiVendas, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { aguardaTime, apiVendas, enviadoPor, pegarBack, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -92,21 +92,6 @@ function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolea
 const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-orange-500 text-white"];
 const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 
-/** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
-
-// o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
-// Fica fora: contrato e pedido (são do Back office), ticket já fechado na Lansip e card de teste.
-const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando resposta", "Pedido feito"];
-const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
-const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
-// transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
-// Também vai para o Back office o que tem pedido ou contrato e o robô mandou para a fila de Vendas (o bot ainda erra a fila).
-const pegarBack = (c: CardKanban) => valePegar(c) && ((c.motivoTime ?? "").startsWith("Na fila Back")
-  || (((c.motivoTime ?? "").startsWith("Na fila") || c.motivoTime === "Robô passou para o time") && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO")));
-// o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
-const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)
-  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";
-
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
@@ -174,9 +159,10 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
               <option value="">(ninguém do time)</option>{opcoes.map((n) => <option key={n} value={n}>{n === eu ? `${n} (eu)` : n}</option>)}
             </select>
             {eu && resp !== eu && <Button variante="secundario" className="h-9 text-sm" onClick={() => { setResp(eu); gravar({ responsavel: eu }); }}>Assumir</Button>}
-            <Button className="h-9 text-sm" onClick={() => gravar({ responsavel: resp })}>Salvar</Button>
+            <Button className="h-9 text-sm" onClick={() => gravar(resp && eu && resp !== eu && resp !== c.responsavel
+              ? { responsavel: resp, etiquetas: [...tags.filter((t) => !t.startsWith("Enviado por")), enviadoPor(eu)] } : { responsavel: resp })}>Salvar</Button>
           </div>
-          <p className="text-xs text-texto/70">Fica registrado aqui. A transferência do ticket na Lansip entra depois, com ensaio.</p>
+          <p className="text-xs text-texto/70">Fica registrado aqui e o lead aparece na Minha mesa de quem recebeu, com a etiqueta &ldquo;Enviado por&rdquo;. A transferência do ticket na Lansip entra depois, com ensaio.</p>
         </div>
         <div className="space-y-1">
           <p className="text-sm font-semibold text-titulo">Etiquetas do time</p>

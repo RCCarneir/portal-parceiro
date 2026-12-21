@@ -86,6 +86,36 @@ export interface Encerrado { chave: string; nome: string; ticket: string | null;
 // só gestão: do time e parados há N dias (padrão 3), olhando 7 dias
 export interface Abandonados { itens: (CardKanban & { paradoMin: number })[]; total: number; dias: number }
 
+// 21/12: as regras das filas "Para pegar" saíram da página do kanban para a Minha mesa usar as mesmas.
+/** Pediu atendimento humano e ninguém do time pegou ainda: entra na fila de todo vendedor para Assumir. */
+
+// o robô mandou para o time (pediu humano, quente e parado, objeção, pedido...) e ninguém do time assumiu: alerta no card
+// Fica fora: contrato e pedido (são do Back office), ticket já fechado na Lansip e card de teste.
+export const MOTIVOS_BACK = ["Contrato atrasado", "Cliente com contrato esperando resposta", "Pedido feito"];
+export const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)");
+export const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
+// transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
+// Também vai para o Back office o que tem pedido ou contrato e o robô mandou para a fila de Vendas (o bot ainda erra a fila).
+export const pegarBack = (c: CardKanban) => valePegar(c) && ((c.motivoTime ?? "").startsWith("Na fila Back")
+  || (((c.motivoTime ?? "").startsWith("Na fila") || c.motivoTime === "Robô passou para o time") && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO")));
+// o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
+export const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)
+  && !MOTIVOS_BACK.includes(c.motivoTime ?? "") && c.coluna !== "PEDIDO" && c.coluna !== "ANDAMENTO";
+
+/**
+ * Minha mesa (21/12): o status da lista do vendedor fica numa etiqueta do time no próprio card, com nome fixo.
+ * Assim aparece também no kanban da gestão e não precisa de tabela nova. Um status por card.
+ */
+export const STATUS_VENDEDOR = ["Analisando proposta", "Retorno", "Ajuste interno", "Aguardando extrato"] as const;
+export type StatusVendedor = (typeof STATUS_VENDEDOR)[number];
+export const statusDoCard = (c: Pick<CardKanban, "manuais">): StatusVendedor | "" =>
+  (c.manuais.find((t) => (STATUS_VENDEDOR as readonly string[]).includes(t)) as StatusVendedor | undefined) ?? "";
+/** Etiquetas do card com o status trocado (as outras etiquetas ficam). */
+export const comStatus = (manuais: string[], st: StatusVendedor | "") =>
+  [...manuais.filter((t) => !(STATUS_VENDEDOR as readonly string[]).includes(t)), ...(st ? [st] : [])];
+/** Gestão mandou o lead para alguém: etiqueta "Enviado por <primeiro nome>" (até 30 letras, limite da etiqueta). */
+export const enviadoPor = (quem: string) => `Enviado por ${quem.trim().split(/\s+/)[0]}`.slice(0, 30);
+
 const espera = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const ha = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
 const ex: ItemVenda[] = [
@@ -132,6 +162,18 @@ let exKanban: CardKanban[] = [
       horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
   { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 48h"], ultima: "", ultimaEm: ha(60 * 60), oportunidadeId: 56, calor: 0, calorRotulo: "Frio", campanha: true },
+  { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", cpf: "16144469800", canal: "LP_6805", ticket: "119288",
+    atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta"],
+    ultima: "Pode mandar que eu vejo com meu filho", ultimaEm: ha(42), ultimaDirecao: "IN", semRespostaMin: 42, calor: 2, calorRotulo: "Quente" },
+  { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",
+    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "QUALIFICANDO", etiquetas: ["INSS"], manuais: ["Enviado por Carrera"],
+    ultima: "Quero ver a portabilidade", ultimaEm: ha(5), ultimaDirecao: "IN", semRespostaMin: 5 },
+  { ...base, chave: "2799990044", doTime: true, motivoTime: "Com o time", telefone: "2799990044", nome: "João Martins", cpf: "98765432100", canal: "CAMP_6622", ticket: "119291",
+    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Retorno"],
+    ultima: "Seu João, conseguiu ver a proposta?", ultimaEm: ha(180), ultimaDirecao: "OUT" },
+  { ...base, chave: "2799990045", doTime: true, motivoTime: "Com o time", telefone: "2799990045", nome: "Berenice Alves", cpf: "52998224725", canal: "HUMANO_2686", ticket: "119292",
+    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "EXTRATO", etiquetas: ["INSS"], manuais: ["Ajuste interno"],
+    ultima: "[documento] extrato.pdf", ultimaEm: ha(65), ultimaDirecao: "IN", semRespostaMin: 65 },
   { ...base, chave: "2799990008", doTime: false, motivoTime: "", telefone: "2799990008", nome: "Carlos", canal: "CAMP_6622", ticket: "119310", responsavel: "Chatflow", posseTipo: "CHATFLOW", coluna: "ENTROU",
     etiquetas: ["CLT"], produto: "CLT", ultima: "Escolha uma opção: 1 - INSS 2 - CLT", ultimaEm: ha(8) },
 ];

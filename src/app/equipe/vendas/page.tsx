@@ -308,7 +308,8 @@ export default function Vendas() {
     const tudo = !!q || entrada;
     return (k?.itens ?? []).filter((c) =>
       (tudo || (verCampanha ? c.campanha : !c.campanha))
-      && (tudo || verCampanha || (verRobo ? !c.doTime : c.doTime !== false))
+      // o robô também aparece no quadro do time, na coluna em que está (menos Entrou: lá vai só o que entrou hoje)
+      && (tudo || verCampanha || (verRobo ? !c.doTime : (c.doTime !== false || c.coluna !== "ENTROU")))
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!soAguarda || aguardaTime(c) || pegarBack(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
@@ -327,7 +328,7 @@ export default function Vendas() {
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
   // Entrou do quadro = o que chegou HOJE pelo WhatsApp e está com o robô, para o time ver a entrada sem inflar o funil
   const hojeIso = new Date().toLocaleDateString("sv-SE");
-  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false && !!c.ultimaDirecao && !!c.ultimaEm
+  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false && c.coluna === "ENTROU" && !!c.ultimaDirecao && !!c.ultimaEm
     && new Date(c.ultimaEm).toLocaleDateString("sv-SE") === hojeIso && (!canal || c.canal === canal))
     .sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [k, canal, hojeIso]);
   const quadroNormal = !entrada && !porNumero && !verRobo && !verCampanha && !busca.trim();

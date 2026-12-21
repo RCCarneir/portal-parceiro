@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DadosFicha, DocumentosFicha, Grupos } from "@/components/ficha-cliente";
-import { AlertTriangle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, EyeOff, IdCard, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Video, X, XCircle } from "lucide-react";
+import { AlertTriangle, Banknote, RefreshCw, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, EyeOff, IdCard, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Video, X, XCircle } from "lucide-react";
 import { Marca } from "@/components/marca";
+import { ResultadoSimulacao } from "@/components/resultado-simulacao";
+import { api } from "@/lib/api";
+import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { minhasAbas, type Aba } from "@/lib/acessos";
@@ -544,6 +547,7 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             <div className="mt-2"><Grupos grupos={f.propostas} /></div>
           </details>
         )}
+        <PotencialMesa cpf={f.cpf} aoConsultar={() => registrar("NOTA", "Refez a análise de crédito na Mesa (consulta no INSS)")} />
         {f.esteira.some((x) => FINAIS.includes(x.etapa)) && (
           <details className="rounded-lg border border-borda bg-bloco/50 px-2.5 py-1.5">
             <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">
@@ -619,7 +623,7 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
           <Button variante="secundario" className="h-10 text-sm" disabled={!nota.trim()} onClick={() => registrar("NOTA", nota.trim()).then(() => setNota(""))}>Anotar</Button>
         </div>
         <ol className="space-y-2">
-          {f.linhaDoTempo.map((e, i) => (
+          {f.linhaDoTempo.filter((e) => !ehMsgWhats(e)).map((e, i) => (
             <li key={i} className="border-l-2 border-borda pl-3 text-sm">
               <span className="text-xs text-texto/70">{dia(e.quando)} {hora(e.quando)} · {e.tipo.toLowerCase()}{e.quem ? ` · ${e.quem}` : ""}</span><br />{e.texto}
             </li>
@@ -627,6 +631,66 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
         </ol>
       </Card>
     </div>
+  );
+}
+
+/** Potencial de crédito na Mesa (21/12): a mesma simulação do parceiro e da tela Vendas, para o back office refazer a análise.
+ *  Só consulta no clique (usa o INSS) e fica registrado na linha do tempo. */
+function PotencialMesa({ cpf, aoConsultar }: { cpf: string; aoConsultar: () => void }) {
+  const [sim, setSim] = useState<Simulacao>();
+  const [consultando, setConsultando] = useState(false);
+  const [falha, setFalha] = useState("");
+  useEffect(() => { setSim(undefined); setFalha(""); }, [cpf]);
+  async function consultar() {
+    setConsultando(true); setFalha("");
+    try { setSim(await api.simular(cpf)); aoConsultar(); }
+    catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível consultar agora."); }
+    finally { setConsultando(false); }
+  }
+  return (
+    <details className="rounded-xl border border-borda bg-bloco/40 p-2.5" open={!!sim || consultando}>
+      <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">Potencial de crédito · refazer análise</summary>
+      <div className="mt-2 space-y-2">
+        {!sim ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button className="h-10 text-sm" carregando={consultando} onClick={consultar}>Ver potencial do cliente</Button>
+            <span className="text-xs text-texto/70">Consulta o benefício no INSS agora: novo, portabilidade e aumento, a mesma conta da simulação do parceiro.</span>
+          </div>
+        ) : (
+          <>
+            <div className="flex justify-end"><Button variante="secundario" className="h-9 text-sm" carregando={consultando} onClick={consultar}><RefreshCw className="h-4 w-4" /> Consultar de novo</Button></div>
+            <ResultadoSimulacao key={`${sim.id}-${sim.criadaEm}`} sim={sim} embutido />
+          </>
+        )}
+        {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
+      </div>
+    </details>
+  );
+}
+
+const ehMsgWhats = (e: { tipo: string; texto: string }) => e.tipo === "MENSAGEM" && /^(Cliente|Enviada): /.test(e.texto);
+
+/** Conversa do WhatsApp (21/12): a mesma leitura da tela Vendas (Lansip), pelos telefones ligados ao CPF. Só leitura. */
+function ConversaMesa({ f }: { f: Ficha }) {
+  const msgs = f.linhaDoTempo.filter(ehMsgWhats).sort((a, b) => a.quando.localeCompare(b.quando));
+  return (
+    <Card className="space-y-2">
+      <CardTitle>Conversa · WhatsApp</CardTitle>
+      {msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
+        <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
+          {msgs.map((m, i) => {
+            const cli = m.texto.startsWith("Cliente:");
+            return (
+              <li key={i} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-sm shadow-sm", cli ? "self-start bg-white" : "self-end bg-[#d9fdd3]")}>
+                {m.texto.replace(/^(Cliente|Enviada): /, "")}
+                <span className="block text-right text-[11px] text-texto/60">{dia(m.quando)} {hora(m.quando)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="text-xs text-texto/70">Para responder, use a Lansip.</p>
+    </Card>
   );
 }
 
@@ -791,7 +855,7 @@ export default function Mesa() {
           {ficha ? <FichaCliente f={ficha} recarregar={recarregarFicha} aoAgendar={carregar} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside>{ficha && <CaixaPreta f={ficha} />}</aside>
+        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
       </div>
       )}
     </div>

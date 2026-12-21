@@ -237,6 +237,8 @@ function fichaExemplo(cpf: string): Ficha {
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
     linhaDoTempo: [
       { quando: hoje(11, 30, 0), tipo: "MENSAGEM", texto: "Confirmação da portabilidade + refin enviada; cliente respondeu \"Pode mandar\"", quem: "Ellen" },
+      { quando: hoje(11, 32, 0), tipo: "MENSAGEM", texto: "Cliente: Pode mandar, quero com o troco", quem: "WhatsApp" },
+      { quando: hoje(11, 25, 0), tipo: "MENSAGEM", texto: "Enviada: Seu Ivanildo, a portabilidade do Banrisul libera R$ 6.629,49 de troco e a parcela continua R$ 424,10. Posso seguir?", quem: "WhatsApp" },
       { quando: hoje(10, 47, 0), tipo: "STATUS", texto: "Status: Aceitou empréstimo", quem: "Ellen" },
       { quando: hoje(16, 20, -1), tipo: "DOCUMENTO", texto: "Extrato INSS lido (titular confere)" },
       { quando: hoje(15, 2, -1), tipo: "LIGACAO", texto: "Ligação 4 min: cliente quer trocar o banco", quem: "Maiara" },

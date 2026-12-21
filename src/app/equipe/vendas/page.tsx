@@ -7,7 +7,7 @@ import { apiComissoes } from "@/lib/comissoes";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { aguardaTime, apiVendas, enviadoPor, faseDoCard, pegarBack, STATUS_ATIVOS, STATUS_ESTACIONADOS, voltaDoCard, type Fase, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { aguardaTime, apiVendas, contatoDiferente, enviadoPor, faseDoCard, pegarBack, STATUS_ATIVOS, STATUS_ESTACIONADOS, voltaDoCard, type Fase, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -140,6 +140,7 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
       <Card className="space-y-3">
         <div>
           <p className="text-lg font-bold text-titulo">{c.nome || "Sem nome"}</p>
+          {contatoDiferente(c.nome, c.nomeContato) && <p className="text-xs text-texto/80">nome que deu no contato: {c.nomeContato}</p>}
           <p className="text-sm">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.ticket ? ` · ticket #${c.ticket}` : ""}{c.ticketStatus ? ` (${c.ticketStatus})` : ""}</p>
           <p className="text-sm">{c.cpf ? `CPF ${mascaraCpf(c.cpf)}` : "CPF ainda não informado"}{c.oportunidadeId ? ` · oportunidade ${c.oportunidadeId}` : ""}</p>
         </div>

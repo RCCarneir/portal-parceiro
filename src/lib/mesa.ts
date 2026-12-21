@@ -152,6 +152,7 @@ export interface EventoFicha { quando: string; tipo: "STATUS" | "MENSAGEM" | "LI
 export interface Ficha {
   cpf: string;
   nome: string;
+  nomeInss?: string;         // nome do benefício (birô/consulta ou extrato lido)
   nascimento: string;
   celular: string;
   email?: string;

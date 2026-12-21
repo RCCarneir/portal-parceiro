@@ -22,7 +22,7 @@ import { apiMesa, type EventoFicha, type Ficha, type Tarefa, type TipoTarefa, TI
 import type { Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import {
-  aguardaTime, apiVendas, comStatus, estacionado, etiquetaDeStatus, motivoDoCard, pegarBack, REGRA_STATUS, statusDoCard,
+  aguardaTime, apiVendas, comStatus, contatoDiferente, estacionado, etiquetaDeStatus, motivoDoCard, pegarBack, REGRA_STATUS, statusDoCard,
   STATUS_ATIVOS, STATUS_ESTACIONADOS, faseDoCard as fase, temPedido, voltaDoCard, type CardKanban, type Fase, type Kanban, type StatusVendedor,
 } from "@/lib/vendas";
 
@@ -148,6 +148,7 @@ function CardEsteira({ c, nome, minutos, ativo, abrir }: { c: CardKanban; nome?:
           : c.ultimaEm && <span className="shrink-0 text-xs text-texto/70">{diaHora(c.ultimaEm)}</span>}
       </div>
       <p className="mt-1.5 line-clamp-1 font-bold text-titulo">{c.nome || nome || "Sem nome"}</p>
+      {contatoDiferente(c.nome || nome, c.nomeContato) && <p className="line-clamp-1 text-xs text-texto/80">contato: {c.nomeContato}</p>}
       <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.cpf ? "" : " · sem CPF"}</p>
       {(() => { const v = voltaDoCard(c); const m = motivoDoCard(c); return v || m ? (
         <p className={cn("mt-1 text-xs font-semibold", v && v <= new Date() ? "text-erro" : "text-titulo")}>
@@ -424,7 +425,9 @@ export default function MinhaMesa() {
   }
   const passar = (quem: string) => { if (quem && confirmarSaida(card, quem)) { gravarCard({ responsavel: quem }); setSel(undefined); } };
 
-  const nome = card?.nome || ficha?.nome || "";
+  const nome = ficha?.nomeInss || card?.nomeInss || card?.nome || ficha?.nome || "";
+  const doInss = !!(ficha?.nomeInss || card?.nomeInss);
+  const contato = contatoDiferente(nome || (cpf ? nomes[cpf] : ""), card?.nomeContato);
   const st = card ? statusDoCard(card) : "";
 
   return (
@@ -499,6 +502,7 @@ export default function MinhaMesa() {
                       className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-semibold", verDados ? "border-marca bg-marca text-white" : "border-borda bg-white text-marca hover:border-marca/40")}>
                       <IdCard className="h-4 w-4" /> Dados cadastrais</button>}
                   </div>
+                  {(doInss || contato) && <p className="text-xs text-texto/80">{doInss ? "Nome do INSS" : ""}{doInss && contato ? " · " : ""}{contato ? `nome que deu no contato: ${contato}` : ""}</p>}
                   <p className="text-sm">{cpf ? `CPF ${mascaraCpf(cpf)}` : "CPF ainda não informado"}{card?.telefone ? ` · ${fone(card.telefone)}` : ficha?.celular ? ` · ${fone(ficha.celular)}` : ""}{card?.canal ? ` · ${card.canal}` : ""}{card?.ticket ? ` · ticket #${card.ticket}` : ""}</p>
                   {card && <p className="text-sm text-texto/80">{card.responsavel === eu ? "Com você" : `Com ${card.responsavel || "ninguém do time"}`}{card.contrato ? ` · contrato em ${card.contrato.fase} (${card.contrato.banco})` : card.naEsteira ? ` · na esteira: ${card.naEsteira}` : ""}</p>}
                   {!card && <p className="text-sm text-texto/80">Cliente da sua agenda, fora da esteira de atendimentos.</p>}

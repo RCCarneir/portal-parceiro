@@ -39,7 +39,9 @@ export type PosseTipo = "TIME" | "LLM" | "CHATFLOW" | "SEM";
 export interface CardKanban {
   chave: string;              // telefone (chave da Lansip) ou "op<id>" para LP sem telefone
   telefone: string;
-  nome: string;
+  nome: string;              // o que o time usa: nome do INSS > cadastro > nome que o contato deu
+  nomeContato?: string;      // o nome que a pessoa deu (WhatsApp, LP)
+  nomeInss?: string;         // o nome do benefício (retorno do birô/consulta ou extrato lido)
   cpf: string;
   canal: string;
   ticket: string | null;
@@ -205,7 +207,7 @@ let exKanban: CardKanban[] = [
       horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
   { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: ["INSS", "Follow 48h"], ultima: "", ultimaEm: ha(60 * 60), oportunidadeId: 56, calor: 0, calorRotulo: "Frio", campanha: true },
-  { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", cpf: "16144469802", canal: "LP_6805", ticket: "119288",
+  { ...base, chave: "2799990042", doTime: true, motivoTime: "Com o time", telefone: "2799990042", nome: "Francisca dos Santos Lima", nomeInss: "Francisca dos Santos Lima", nomeContato: "Chica", cpf: "16144469802", canal: "LP_6805", ticket: "119288",
     atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta", "Volta 2026-12-22 15:30"],
     ultima: "Pode mandar que eu vejo com meu filho", ultimaEm: ha(42), ultimaDirecao: "IN", semRespostaMin: 42, calor: 2, calorRotulo: "Quente" },
   { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",
@@ -279,3 +281,12 @@ const real: typeof exemplo = {
 };
 
 export const apiVendas = MODO_REAL ? real : exemplo;
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+/** O nome que o contato deu, só quando é diferente do nome que o card mostra (o do INSS ou do cadastro). */
+export function contatoDiferente(nome: string | undefined, contato: string | undefined): string {
+  const c = (contato ?? "").trim();
+  if (!c || !nome) return "";
+  const a = semAcento(nome), b = semAcento(c);
+  return a === b || a.startsWith(b + " ") ? "" : c;
+}

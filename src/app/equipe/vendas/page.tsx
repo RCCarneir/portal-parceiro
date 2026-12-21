@@ -1,4 +1,5 @@
 "use client";
+import { minhasAbas } from "@/lib/acessos";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Clock, ExternalLink, Hash, MessageCircle, Plus, RefreshCw, Tag, UserPlus, X } from "lucide-react";
 import { api } from "@/lib/api";
@@ -255,12 +256,15 @@ export default function Vendas() {
     const q = new URLSearchParams(window.location.search).get("visao");
     const salvo = q || localStorage.getItem("vendas:visao");
     if (salvo === "back" || salvo === "minha" || salvo === "geral" || salvo === "entrada") { setVisaoEstado(salvo); return; }
-    apiComissoes.eu().then((e) => setVisaoEstado(e.pode_fechar ? "geral" : "minha")).catch(() => setVisaoEstado("minha"));
+    minhasAbas().then((a) => setVisaoEstado(a.has("gestao") ? "geral" : "minha"));
   }, []);
   // gestão: Encerrados (recusa/despedida, saíram do quadro) e Abandonados (do time, parados há 3 dias)
   const [gestor, setGestor] = useState(false);
   const [perfil, setPerfil] = useState<string | null>(null);
-  useEffect(() => { apiComissoes.eu().then((e) => { setGestor(!!e.pode_fechar); setPerfil(e.perfil); }).catch(() => setGestor(false)); }, []);
+  useEffect(() => {
+    minhasAbas().then((a) => setGestor(a.has("gestao")));
+    apiComissoes.eu().then((e) => setPerfil(e.perfil)).catch(() => undefined);
+  }, []);
   const [lista, setLista] = useState<"" | "encerrados" | "abandonados">("");
   const [aband, setAband] = useState<Abandonados>();
   useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);

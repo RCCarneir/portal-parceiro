@@ -1,21 +1,21 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, Plus, UserPlus, XCircle } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { Building2, CheckCircle2, ExternalLink, FileText, KeyRound, LayoutGrid, Plus, UserPlus, XCircle } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { CaixaLinkSenha } from "@/components/caixa-link-senha";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Campo } from "@/components/ui/input";
-import { apiAcessos, urlDocumento, type Cadastro, type LinkSenha, type OrgAcesso, type UsuarioAcesso } from "@/lib/acessos";
+import { apiAcessos, urlDocumento, type Aba, type Cadastro, type LinkSenha, type ListaUsuarios, type OrgAcesso, type UsuarioAcesso } from "@/lib/acessos";
 import { dataHora, mascaraCelular, mascaraCnpj, mascaraCpf } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
-type Aba = "cadastros" | "parceiros" | "usuarios";
+type AbaTela = "cadastros" | "parceiros" | "usuarios";
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível concluir.");
 
 /** ACESSOS (16/12): cadastros novos, parceiros antigos e usuários. Só gestão (GESTOR, SUPERVISÃO, FINANCEIRO). */
 export default function Acessos() {
-  const [aba, setAba] = useState<Aba>("cadastros");
+  const [aba, setAba] = useState<AbaTela>("cadastros");
   const [pendentes, setPendentes] = useState<number>();
   const [semPermissao, setSemPermissao] = useState(false);
   return (
@@ -28,7 +28,7 @@ export default function Acessos() {
         ) : (
           <>
             <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl bg-bloco p-1 text-sm">
-              {([["cadastros", `Cadastros novos${pendentes ? ` (${pendentes})` : ""}`], ["parceiros", "Parceiros"], ["usuarios", "Usuários"]] as [Aba, string][]).map(([k, r]) => (
+              {([["cadastros", `Cadastros novos${pendentes ? ` (${pendentes})` : ""}`], ["parceiros", "Parceiros"], ["usuarios", "Usuários"]] as [AbaTela, string][]).map(([k, r]) => (
                 <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
                   className={cn("flex-1 whitespace-nowrap rounded-lg px-3 py-2 font-semibold", aba === k ? "bg-white text-marca shadow-sm" : "text-texto hover:text-marca")}>{r}</button>
               ))}
@@ -263,7 +263,7 @@ function CartaoOrg({ o, pessoas, mudou }: { o: OrgAcesso; pessoas: UsuarioAcesso
 
 // ------------------------------------------------------------------ usuários
 function Usuarios() {
-  const [dados, setDados] = useState<{ usuarios: UsuarioAcesso[]; organizacoes: OrgAcesso[] }>();
+  const [dados, setDados] = useState<ListaUsuarios>();
   const [filtro, setFiltro] = useState<"equipe" | "parceiros">("equipe");
   const [novo, setNovo] = useState(false);
   const [f, setF] = useState({ nome: "", email: "" });
@@ -300,13 +300,24 @@ function Usuarios() {
         </Card>
       )}
       {erro && <p className="text-sm text-erro">{erro}</p>}
-      <Card><TabelaUsuarios us={us} mudou={carregar} mostrarEmpresa={filtro === "parceiros"} /></Card>
+      {filtro === "equipe" && (
+        <p className="text-xs text-texto/80">
+          As abas seguem o perfil da pessoa em Comissões (Vendas, Back office, Supervisão, Financeiro, Gestor). Em &quot;Abas&quot; você muda só para uma pessoa.
+        </p>
+      )}
+      <Card><TabelaUsuarios us={us} mudou={carregar} mostrarEmpresa={filtro === "parceiros"} catalogo={dados?.catalogoAbas} padrao={dados?.padraoPerfil} /></Card>
     </div>
   );
 }
 
-function TabelaUsuarios({ us, mudou, mostrarEmpresa }: { us: UsuarioAcesso[]; mudou: () => void; mostrarEmpresa: boolean }) {
+const PERFIL_NOME: Record<string, string> = { VENDAS: "Vendas", BACK: "Back office", SUPERVISAO: "Supervisão", FINANCEIRO: "Financeiro", GESTOR: "Gestor" };
+
+function TabelaUsuarios({ us, mudou, mostrarEmpresa, catalogo, padrao }: {
+  us: UsuarioAcesso[]; mudou: () => void; mostrarEmpresa: boolean;
+  catalogo?: { chave: Aba; rotulo: string }[]; padrao?: Record<string, Aba[]>;
+}) {
   const [liberado, setLiberado] = useState<LinkSenha>();
+  const [editando, setEditando] = useState<number>();
   const [erro, setErro] = useState("");
   async function fazer(fn: () => Promise<unknown>) { setErro(""); try { await fn(); } catch (e) { setErro(msg(e)); } }
   if (!us.length) return <p className="text-sm text-texto/80">Ninguém aqui ainda.</p>;
@@ -320,27 +331,71 @@ function TabelaUsuarios({ us, mudou, mostrarEmpresa }: { us: UsuarioAcesso[]; mu
           </thead>
           <tbody className="divide-y divide-borda">
             {us.map((u) => (
-              <tr key={u.id} className={cn(!u.ativo && "opacity-60")}>
+              <Fragment key={u.id}>
+              <tr className={cn(!u.ativo && "opacity-60")}>
                 <td className="py-2.5 font-medium text-titulo">{u.nome}</td>
                 <td className="break-all">{u.email}</td>
                 {mostrarEmpresa && <td>{u.organizacao ?? "-"}</td>}
-                <td>{u.equipe ? "Time" : u.papel === "GESTOR" ? "Gestor" : "Agente"}</td>
+                <td>{u.equipe ? (u.perfil ? PERFIL_NOME[u.perfil] ?? u.perfil : <span className="text-alerta-texto">sem perfil</span>) : u.papel === "GESTOR" ? "Gestor" : "Agente"}</td>
                 <td>{u.ultimoAcesso ? dataHora(u.ultimoAcesso) : u.aguardandoSenha ? <span className="text-alerta-texto">aguardando senha</span> : "nunca"}</td>
                 <td>
                   <button onClick={() => fazer(async () => { await apiAcessos.ativar(u.id, !u.ativo); mudou(); })}
                     className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", u.ativo ? "bg-sucesso-suave text-sucesso-texto" : "bg-erro-suave text-erro")}
                     title={u.ativo ? "Clique para desativar" : "Clique para reativar"}>{u.ativo ? "Ativo" : "Desativado"}</button>
                 </td>
-                <td className="text-right">
+                <td className="whitespace-nowrap text-right">
+                  {u.equipe && catalogo && (
+                    <button onClick={() => setEditando(editando === u.id ? undefined : u.id)}
+                      className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo", editando === u.id && "bg-gelo")}>
+                      <LayoutGrid className="h-3.5 w-3.5" /> Abas{u.abasPersonalizadas ? "*" : ""}
+                    </button>
+                  )}
                   <button onClick={() => fazer(async () => setLiberado({ ...(await apiAcessos.novoLink(u.id)), nome: u.nome }))} disabled={!u.ativo}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-marca hover:bg-gelo disabled:opacity-40">
                     <KeyRound className="h-3.5 w-3.5" /> Link de senha
                   </button>
                 </td>
               </tr>
+              {editando === u.id && catalogo && (
+                <tr><td colSpan={mostrarEmpresa ? 7 : 6} className="bg-bloco p-3">
+                  <EditorAbas u={u} catalogo={catalogo} padrao={padrao?.[u.perfil ?? ""]} salvo={() => { setEditando(undefined); mudou(); }} />
+                </td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
+      </div>
+      {erro && <p className="text-sm text-erro">{erro}</p>}
+    </div>
+  );
+}
+
+function EditorAbas({ u, catalogo, padrao, salvo }: { u: UsuarioAcesso; catalogo: { chave: Aba; rotulo: string }[]; padrao?: Aba[]; salvo: () => void }) {
+  const [sel, setSel] = useState<Set<Aba>>(new Set(u.abas ?? []));
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  async function gravar(abas: Aba[] | null) {
+    setErro(""); setOcupado(true);
+    try { await apiAcessos.mudarAbas(u.id, abas); salvo(); } catch (e) { setErro(msg(e)); } finally { setOcupado(false); }
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-titulo">
+        Abas de <b>{u.nome.split(" ")[0]}</b>. Padrão do perfil {u.perfil ? PERFIL_NOME[u.perfil] ?? u.perfil : "(sem perfil)"}:{" "}
+        {(padrao ?? ["mesa", "minha_producao"]).map((a) => catalogo.find((c) => c.chave === a)?.rotulo ?? a).join(", ")}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {catalogo.map((c) => (
+          <label key={c.chave} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-sm", sel.has(c.chave) ? "border-marca bg-white text-marca" : "border-borda bg-white")}>
+            <input type="checkbox" checked={sel.has(c.chave)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(c.chave); else n.delete(c.chave); setSel(n); }} />
+            {c.rotulo}
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button className="h-10 text-sm" carregando={ocupado} onClick={() => gravar(catalogo.map((c) => c.chave).filter((a) => sel.has(a)))}>Salvar para esta pessoa</Button>
+        {u.abasPersonalizadas && <Button variante="secundario" className="h-10 text-sm" disabled={ocupado} onClick={() => gravar(null)}>Voltar ao padrão do perfil</Button>}
       </div>
       {erro && <p className="text-sm text-erro">{erro}</p>}
     </div>

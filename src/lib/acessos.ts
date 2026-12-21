@@ -29,10 +29,18 @@ export interface Cadastro {
   formalizacaoLink: string; formalizacaoEm?: string | null; assinadoEm?: string | null;
   documentos: DocCadastro[];
 }
+export type Aba = "mesa" | "vendas" | "gestao" | "funil" | "financeiro" | "comissoes" | "minha_producao" | "acessos";
+export const TODAS_ABAS: Aba[] = ["mesa", "vendas", "gestao", "funil", "financeiro", "comissoes", "minha_producao", "acessos"];
+export interface MinhasAbas { perfil: string | null; abas: Aba[]; personalizado: boolean }
 export interface UsuarioAcesso {
   id: number; nome: string; email: string; equipe: boolean; ativo: boolean;
+  perfil?: string | null; abas?: Aba[]; abasPersonalizadas?: boolean;
   organizacaoId: number | null; organizacao: string | null; papel: "GESTOR" | "AGENTE" | null;
   ultimoAcesso: string | null; criadoEm: string; aguardandoSenha: boolean;
+}
+export interface ListaUsuarios {
+  usuarios: UsuarioAcesso[]; organizacoes: OrgAcesso[];
+  catalogoAbas?: { chave: Aba; rotulo: string }[]; padraoPerfil?: Record<string, Aba[]>;
 }
 export interface OrgAcesso { id: number; nome: string; cnpj: string; ativa: boolean; limite: number }
 export interface LinkSenha { link: string; validoHoras: number; celular?: string; nome?: string }
@@ -65,6 +73,8 @@ const MENSAGENS: Record<string, string> = {
   organizacao_obrigatoria: "Escolha a empresa e o papel.",
   nao_desativa_a_si_mesmo: "Você não pode desativar o seu próprio acesso.",
   limite_de_agentes: "Limite de 30 pessoas por empresa. Fale com a Carrera Carneiro.",
+  nao_tira_o_proprio_acesso: "Você não pode tirar a aba Acessos de você mesmo.",
+  sem_acesso_a_aba: "Seu perfil não tem acesso a esta aba.",
   cadastro_ja_analisado: "Este cadastro já foi analisado por outra pessoa. Atualize a tela.",
 };
 
@@ -124,7 +134,9 @@ const real = {
   formalizacao: (id: number, d: { link?: string; assinado?: boolean }) => chamar<Cadastro>(`/acessos/cadastros/${id}/formalizacao`, d),
   aprovar: (id: number) => chamar<LinkSenha & { organizacaoId: number }>(`/acessos/cadastros/${id}/aprovar`, {}),
   recusar: (id: number, motivo: string) => chamar<{ ok: boolean }>(`/acessos/cadastros/${id}/recusar`, { motivo }),
-  usuarios: () => chamar<{ usuarios: UsuarioAcesso[]; organizacoes: OrgAcesso[] }>("/acessos/usuarios"),
+  usuarios: () => chamar<ListaUsuarios>("/acessos/usuarios"),
+  eu: () => chamar<MinhasAbas>("/acessos/eu"),
+  mudarAbas: (uid: number, abas: Aba[] | null) => chamar<MinhasAbas>(`/acessos/usuarios/${uid}/abas`, { abas }),
   criarUsuario: (d: { nome: string; email: string; equipe: boolean; organizacaoId?: number; papel?: string }) => chamar<LinkSenha>("/acessos/usuarios", d),
   criarParceiro: (d: { nomeFantasia: string; cnpj: string; nome: string; email: string; limite: number }) => chamar<LinkSenha>("/acessos/parceiros", d),
   novoLink: (uid: number) => chamar<LinkSenha>(`/acessos/usuarios/${uid}/link`, {}),
@@ -154,10 +166,18 @@ let cadsEx: Cadastro[] = [
   },
 ];
 let usuariosEx: UsuarioAcesso[] = [
-  { id: 1, nome: "Robson Carrera", email: "robson@carreracarneiro.com.br", equipe: true, ativo: true, organizacaoId: null, organizacao: null, papel: null, ultimoAcesso: "2026-12-16T09:00:00", criadoEm: "2026-12-10T09:00:00", aguardandoSenha: false },
-  { id: 2, nome: "Maiara Back", email: "maiara@carreracarneiro.com.br", equipe: true, ativo: true, organizacaoId: null, organizacao: null, papel: null, ultimoAcesso: "2026-12-16T08:10:00", criadoEm: "2026-12-11T09:00:00", aguardandoSenha: false },
+  { id: 1, nome: "Robson Carrera", email: "robson@carreracarneiro.com.br", equipe: true, ativo: true, perfil: "GESTOR", abas: ["mesa", "vendas", "gestao", "funil", "financeiro", "comissoes", "minha_producao", "acessos"], abasPersonalizadas: false, organizacaoId: null, organizacao: null, papel: null, ultimoAcesso: "2026-12-16T09:00:00", criadoEm: "2026-12-10T09:00:00", aguardandoSenha: false },
+  { id: 2, nome: "Maiara Back", email: "maiara@carreracarneiro.com.br", equipe: true, ativo: true, perfil: "BACK", abas: ["mesa", "gestao", "minha_producao"], abasPersonalizadas: false, organizacaoId: null, organizacao: null, papel: null, ultimoAcesso: "2026-12-16T08:10:00", criadoEm: "2026-12-11T09:00:00", aguardandoSenha: false },
   { id: 3, nome: "Paulo Lima", email: "paulo@oticacentral.com.br", equipe: false, ativo: true, organizacaoId: 1, organizacao: "Ótica Central", papel: "GESTOR", ultimoAcesso: null, criadoEm: "2026-12-15T09:00:00", aguardandoSenha: true },
 ];
+const CATALOGO_EX: { chave: Aba; rotulo: string }[] = [
+  { chave: "mesa", rotulo: "Mesa" }, { chave: "vendas", rotulo: "Vendas (Minha mesa)" }, { chave: "gestao", rotulo: "Gestão (Mesa e vendas)" },
+  { chave: "funil", rotulo: "Funil" }, { chave: "financeiro", rotulo: "Financeiro" }, { chave: "comissoes", rotulo: "Comissões" },
+  { chave: "minha_producao", rotulo: "Minha produção" }, { chave: "acessos", rotulo: "Acessos" }];
+const PADRAO_EX: Record<string, Aba[]> = {
+  GESTOR: TODAS_ABAS, SUPERVISAO: ["mesa", "vendas", "gestao", "funil", "minha_producao", "acessos"],
+  FINANCEIRO: ["mesa", "financeiro", "comissoes", "minha_producao"], BACK: ["mesa", "gestao", "minha_producao"],
+  VENDAS: ["mesa", "vendas", "minha_producao"] };
 const orgsEx: OrgAcesso[] = [{ id: 1, nome: "Ótica Central", cnpj: "11444777000161", ativa: true, limite: 60 }];
 let equipeEx: MembroEquipe[] = [
   { id: 3, nome: "Paulo Lima", email: "paulo@oticacentral.com.br", papel: "GESTOR", ativo: true, ultimoAcesso: agora(), eu: true },
@@ -182,7 +202,14 @@ const exemplo: typeof real = {
     return { link: LINK, validoHoras: 72, celular: c.celular, nome: c.nome, organizacaoId: 2 };
   },
   recusar: async (id, motivo) => { await espera(); cadsEx = cadsEx.map((x) => x.id === id ? { ...x, status: "RECUSADO", motivo, documentos: [] } : x); return { ok: true }; },
-  usuarios: async () => { await espera(); return { usuarios: usuariosEx, organizacoes: orgsEx }; },
+  usuarios: async () => { await espera(); return { usuarios: usuariosEx, organizacoes: orgsEx, catalogoAbas: CATALOGO_EX, padraoPerfil: PADRAO_EX }; },
+  eu: async () => ({ perfil: "GESTOR", abas: TODAS_ABAS, personalizado: false }),
+  mudarAbas: async (uid, abas) => {
+    await espera(); const u = usuariosEx.find((x) => x.id === uid)!;
+    const novas = abas ?? PADRAO_EX[u.perfil ?? ""] ?? ["mesa", "minha_producao"];
+    usuariosEx = usuariosEx.map((x) => x.id === uid ? { ...x, abas: novas, abasPersonalizadas: abas !== null } : x);
+    return { perfil: u.perfil ?? null, abas: novas, personalizado: abas !== null };
+  },
   criarUsuario: async (d) => {
     await espera(); usuariosEx = [...usuariosEx, { id: Date.now(), nome: d.nome, email: d.email, equipe: d.equipe, ativo: true, organizacaoId: d.organizacaoId ?? null, organizacao: orgsEx.find((o) => o.id === d.organizacaoId)?.nome ?? null, papel: d.equipe ? null : (d.papel as "GESTOR" | "AGENTE"), ultimoAcesso: null, criadoEm: agora(), aguardandoSenha: true }];
     return { link: LINK, validoHoras: 72, nome: d.nome };
@@ -202,3 +229,17 @@ const exemplo: typeof real = {
 };
 
 export const apiAcessos = MODO_REAL ? real : exemplo;
+
+/**
+ * Abas que o usuário logado pode ver (uma chamada por página). Se o motor ainda não tiver /acessos/eu,
+ * cai na regra antiga: gestão (GESTOR/FINANCEIRO nas comissões) vê tudo, o resto vê Mesa, Vendas e Minha produção.
+ */
+let _abas: Promise<Set<Aba>> | undefined;
+export function minhasAbas(): Promise<Set<Aba>> {
+  _abas ??= apiAcessos.eu().then((r) => new Set(r.abas)).catch(async () => {
+    const { apiComissoes } = await import("./comissoes");
+    const e = await apiComissoes.eu().catch(() => ({ pode_fechar: false }));
+    return new Set<Aba>(e.pode_fechar ? TODAS_ABAS : ["mesa", "vendas", "minha_producao"]);
+  });
+  return _abas;
+}

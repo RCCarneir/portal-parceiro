@@ -4,9 +4,9 @@ import { AlertTriangle, Banknote, CalendarDays, Camera, Check, ChevronLeft, Chev
 import { Marca } from "@/components/marca";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { minhasAbas, type Aba } from "@/lib/acessos";
 import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, urlDocumentoMesa, type DadosDigitacao, type GrupoCampos, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import { TAMANHO_MAXIMO } from "@/lib/api";
-import { apiComissoes } from "@/lib/comissoes";
 import Link from "next/link";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -859,7 +859,8 @@ export default function Mesa() {
   const [painel, setPainel] = useState<Gestao>();
   const [respFila, setRespFila] = useState("");
   useEffect(() => { if (visao === "gestao") apiMesa.gestao().then(setPainel).catch(() => undefined); }, [visao]);
-  useEffect(() => { apiComissoes.eu().then((x) => setGestao(x.pode_fechar)).catch(() => setGestao(false)); }, []);
+  const [abas, setAbas] = useState<Set<Aba>>(new Set());
+  useEffect(() => { minhasAbas().then((a) => { setAbas(a); setGestao(a.has("gestao")); }); }, []);
   const [etapa, setEtapa] = useState<Etapa>();
   const [setor, setSetor] = useState<Setor | "">("");
   const [busca, setBusca] = useState("");
@@ -918,17 +919,17 @@ export default function Mesa() {
               <button type="button" onClick={() => setVisao(visao === "gestao" ? "operacao" : "gestao")}
                 className={cn("whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "gestao" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>Gestão</button>
             )}
-            {gestao && (
+            {abas.has("financeiro") && (
               <button type="button" onClick={() => setVisao(visao === "financeiro" ? "operacao" : "financeiro")}
                 className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 font-semibold", visao === "financeiro" ? "bg-marca text-white" : "text-titulo hover:bg-gelo")}>
                 <Banknote className="h-4 w-4" /> Financeiro{esteira?.financeiro ? <span className={cn("rounded-full px-1.5 text-[11px] font-bold", visao === "financeiro" ? "bg-white text-marca" : "bg-marca text-white")}>{esteira.financeiro}</span> : null}
               </button>
             )}
-            <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>
-            {gestao && <Link href="/equipe/funil" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Funil</Link>}
-            <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>
-            {gestao && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
-            {gestao && <Link href="/equipe/acessos" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Acessos</Link>}
+            {abas.has("vendas") && <Link href="/equipe/vendas" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Vendas</Link>}
+            {abas.has("funil") && <Link href="/equipe/funil" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Funil</Link>}
+            {abas.has("minha_producao") && <Link href="/equipe/minha-producao" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Minha produção</Link>}
+            {abas.has("comissoes") && <Link href="/equipe/comissoes" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Comissões</Link>}
+            {abas.has("acessos") && <Link href="/equipe/acessos" className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-titulo hover:bg-gelo">Acessos</Link>}
           </nav>
         </div>
         <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setRespFila(""); setAba("esteira"); setVisao("operacao"); }} />

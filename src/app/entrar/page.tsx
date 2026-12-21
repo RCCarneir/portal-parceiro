@@ -2,7 +2,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Marca } from "@/components/marca";
+import { BarChart3, Calculator, Users } from "lucide-react";
+import { MolduraPublica } from "@/components/moldura-publica";
 import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -28,35 +29,36 @@ export default function Entrar() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col">
-      <div className="gradiente-tecnologico px-6 pb-16 pt-14">
-        <div className="mx-auto max-w-sm">
-          <Marca claro />
-          <p className="mt-6 text-2xl font-bold leading-snug text-white">
-            Simule e acompanhe os pedidos dos seus clientes em um só lugar.
+    <MolduraPublica
+      titulo="Simule e acompanhe os pedidos dos seus clientes em um só lugar."
+      itens={[
+        { icone: Calculator, titulo: "Simulação com todos os prazos", texto: "Consulte o benefício e compare as ofertas antes de pedir." },
+        { icone: BarChart3, titulo: "Cada pedido até o pagamento", texto: "Veja o andamento, as pendências e o que falta do cliente." },
+        { icone: Users, titulo: "Sua equipe com acesso próprio", texto: "Cada vendedor entra com o seu e-mail e senha." },
+      ]}
+      rodape={
+        <>
+          <Link href="/cadastro/" className="mt-4 flex h-12 items-center justify-center rounded-xl border border-borda bg-white font-bold text-marca hover:bg-gelo">
+            Quero ser parceiro
+          </Link>
+          <p className="mt-6 pb-8 text-center text-xs text-texto/80 lg:pb-0">
+            Acesso exclusivo para parceiros cadastrados. Dúvidas? Fale com o time Carrera Carneiro.
           </p>
-        </div>
-      </div>
-      <div className="mx-auto -mt-8 w-full max-w-sm flex-1 px-4">
-        <form onSubmit={enviar} className="space-y-4 rounded-2xl border border-borda bg-white p-5 shadow-sm">
-          <h1 className="text-xl font-bold text-titulo">Entrar</h1>
-          <Campo rotulo="E-mail" name="email" type="email" autoComplete="email" inputMode="email" required
-            value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@suaempresa.com.br" />
-          <Campo rotulo="Senha" name="senha" type="password" autoComplete="current-password" required
-            value={senha} onChange={(e) => setSenha(e.target.value)} erro={erro || undefined} />
-          <Button type="submit" className="w-full" carregando={carregando}>Entrar</Button>
-          <details className="text-center text-sm">
-            <summary className="cursor-pointer font-medium text-marca hover:underline">Esqueci minha senha</summary>
-            <p className="mt-2 text-texto/90">Peça um link de nova senha ao gestor da sua empresa ou ao time Carrera Carneiro.</p>
-          </details>
-        </form>
-        <Link href="/cadastro/" className="mt-4 flex h-12 items-center justify-center rounded-xl border border-borda bg-white font-bold text-marca hover:bg-gelo">
-          Quero ser parceiro
-        </Link>
-        <p className="mt-6 pb-8 text-center text-xs text-texto/80">
-          Acesso exclusivo para parceiros cadastrados. Dúvidas? Fale com o time Carrera Carneiro.
-        </p>
-      </div>
-    </main>
+        </>
+      }
+    >
+      <form onSubmit={enviar} className="space-y-4">
+        <h1 className="text-xl font-bold text-titulo lg:text-2xl">Entrar</h1>
+        <Campo rotulo="E-mail" name="email" type="email" autoComplete="email" inputMode="email" required
+          value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@suaempresa.com.br" />
+        <Campo rotulo="Senha" name="senha" type="password" autoComplete="current-password" required
+          value={senha} onChange={(e) => setSenha(e.target.value)} erro={erro || undefined} />
+        <Button type="submit" className="w-full" carregando={carregando}>Entrar</Button>
+        <details className="text-center text-sm">
+          <summary className="cursor-pointer font-medium text-marca hover:underline">Esqueci minha senha</summary>
+          <p className="mt-2 text-texto/90">Peça um link de nova senha ao gestor da sua empresa ou ao time Carrera Carneiro.</p>
+        </details>
+      </form>
+    </MolduraPublica>
   );
 }

@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { Marca } from "@/components/marca";
+import { MolduraPublica } from "@/components/moldura-publica";
 import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/input";
 import { apiAcessos } from "@/lib/acessos";
@@ -44,12 +44,8 @@ function Conteudo() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col">
-      <div className="gradiente-tecnologico px-6 pb-16 pt-14">
-        <div className="mx-auto max-w-sm"><Marca claro /></div>
-      </div>
-      <div className="mx-auto -mt-8 w-full max-w-sm flex-1 px-4">
-        <div className="space-y-4 rounded-2xl border border-borda bg-white p-5 shadow-sm">
+    <MolduraPublica titulo="Seu acesso ao portal" texto="Crie a senha para entrar com o seu e-mail. O link vale por 3 dias e só pode ser usado uma vez.">
+        <div className="space-y-4">
           {info === undefined ? (
             <p aria-busy="true">Conferindo o link…</p>
           ) : info === null ? (
@@ -77,7 +73,6 @@ function Conteudo() {
             </form>
           )}
         </div>
-      </div>
-    </main>
+    </MolduraPublica>
   );
 }

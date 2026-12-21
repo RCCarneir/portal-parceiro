@@ -1,8 +1,8 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, FileUp, Paperclip, X } from "lucide-react";
-import { Marca } from "@/components/marca";
+import { CheckCircle2, FileUp, Paperclip, ScrollText, ShieldCheck, UserRound, X } from "lucide-react";
+import { MolduraPublica } from "@/components/moldura-publica";
 import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/input";
 import { apiAcessos, DOCS_PARCEIRO, lerArquivo, type DocEnvio, type TipoDocParceiro } from "@/lib/acessos";
@@ -217,20 +217,20 @@ function Bloco({ titulo, linhas }: { titulo: string; linhas: string[][] }) {
 
 function Moldura({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-dvh lg:grid lg:grid-cols-[1fr_minmax(0,560px)]">
-      <aside className="gradiente-tecnologico px-6 pb-14 pt-10 lg:order-2 lg:flex lg:flex-col lg:justify-center lg:px-12">
-        <Marca claro area="Seja parceiro" />
-        <p className="mt-6 text-2xl font-bold leading-snug text-white lg:text-4xl">Complete o seu cadastro</p>
-        <p className="mt-3 max-w-md text-white/85">
-          Preencha os dados, aceite o termo e envie os documentos. O nosso time confere tudo, manda o contrato para assinatura e libera o seu acesso.
-        </p>
-      </aside>
-      <div className="mx-auto -mt-8 w-full max-w-xl px-4 pb-10 lg:order-1 lg:mt-0 lg:py-12">
-        <div className="rounded-2xl border border-borda bg-white/70 p-5 shadow-sm backdrop-blur lg:bg-transparent lg:shadow-none lg:border-0">
-          {children}
-        </div>
-        <p className="mt-6 text-center text-sm">Já tem acesso? <Link href="/entrar/" className="font-semibold text-marca hover:underline">Entrar</Link></p>
-      </div>
-    </main>
+    <MolduraPublica
+      area="Seja parceiro"
+      largura="larga"
+      titulo="Complete o seu cadastro"
+      texto="Preencha os dados, aceite o termo e envie os documentos. O nosso time confere tudo, manda o contrato para assinatura e libera o seu acesso."
+      itens={[
+        { icone: UserRound, titulo: "1. Seus dados e os da empresa", texto: "CPF, contato, CNPJ, razão social e nome fantasia." },
+        { icone: ScrollText, titulo: "2. Termo de parceria", texto: "Leia e aceite as condições da parceria." },
+        { icone: FileUp, titulo: "3. Documentos", texto: "Cartão CNPJ, contrato social e RG ou CNH, em PDF ou foto." },
+        { icone: ShieldCheck, titulo: "4. Análise e contrato", texto: "Conferimos, enviamos o contrato para assinar e liberamos o acesso." },
+      ]}
+      rodape={<p className="mt-6 text-center text-sm">Já tem acesso? <Link href="/entrar/" className="font-semibold text-marca hover:underline">Entrar</Link></p>}
+    >
+      {children}
+    </MolduraPublica>
   );
 }

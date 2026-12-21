@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { ComoFazer } from "@/components/como-fazer";
 import { useSearchParams } from "next/navigation";
-import { Calculator, Check, FileSignature, LogOut, MessageCircle, Share, Smartphone } from "lucide-react";
+import { Calculator, Check, Clock, FileSignature, LogOut, MessageCircle, Share, ShieldCheck, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { Card } from "@/components/ui/card";
@@ -166,23 +166,36 @@ function AreaCliente() {
     </a>
   );
 
+  const sair = (
+    <button
+      type="button"
+      onClick={() => apiCliente.sair().finally(() => setFase(t ? "data" : "sem-link"))}
+      className="mx-auto flex items-center gap-1.5 text-sm font-medium text-marca"
+    >
+      <LogOut className="h-4 w-4" /> Sair deste aparelho
+    </button>
+  );
+
+  // Desktop (21/12): faixa e conteúdo na largura do cabeçalho; contratos à esquerda, atalhos à direita
   return (
     <main className="min-h-dvh">
-      <div className="gradiente-tecnologico px-6 pb-10 pt-10">
-        <div className="mx-auto max-w-sm">
+      <div className="gradiente-tecnologico px-6 pb-10 pt-10 md:pb-16 md:pt-12">
+        <div className="mx-auto max-w-sm md:max-w-5xl">
           <Marca claro area="Meu contrato" />
-          <p className="mt-5 text-2xl font-bold leading-snug text-white">
+          <p className="mt-5 text-2xl font-bold leading-snug text-white md:mt-8 md:text-4xl">
             {fase === "pronto" ? `Olá${nome ? `, ${nome}` : ""}!` : "Acompanhe o seu contrato"}
           </p>
-          {fase === "pronto" && <p className="mt-1 text-white/90">Aqui está o andamento do seu consignado.</p>}
+          <p className="mt-1 text-white/90 md:mt-2 md:text-lg">
+            {fase === "pronto" ? "Aqui está o andamento do seu consignado." : <span className="hidden md:inline">Veja cada etapa, assine e tire dúvidas sem precisar ligar.</span>}
+          </p>
         </div>
       </div>
-      <div className="mx-auto -mt-5 max-w-sm space-y-4 px-4 pb-10">
+      <div className="mx-auto -mt-5 max-w-sm space-y-4 px-4 pb-10 md:-mt-8 md:max-w-[1072px] md:px-6">
         {fase === "carregando" && <Card><p className="text-center text-sm">Carregando…</p></Card>}
 
         {fase === "sem-link" && (
-          <Card className="space-y-3">
-            <p className="font-bold text-titulo">Abra pelo link que você recebeu</p>
+          <Card className="space-y-3 md:max-w-xl md:p-8">
+            <p className="font-bold text-titulo md:text-lg">Abra pelo link que você recebeu</p>
             <p className="text-sm">O acesso é pelo link pessoal enviado por quem te atendeu ou junto do contrato para assinar.</p>
             {suporte}
           </Card>
@@ -190,41 +203,52 @@ function AreaCliente() {
 
         {fase === "data" && (
           <form onSubmit={confirmar} noValidate>
-            <Card className="space-y-4">
-              <p className="text-sm">Para sua segurança, confirme a sua data de nascimento.</p>
-              <Campo rotulo="Data de nascimento" name="nascimento" inputMode="numeric" autoComplete="bday" placeholder="DD/MM/AAAA"
-                value={nasc} onChange={(e) => setNasc(mascaraData(e.target.value))} erro={erro || undefined} />
-              <Button type="submit" className="w-full" carregando={enviando}>Ver meu contrato</Button>
+            <Card className="p-0 md:grid md:grid-cols-2 md:overflow-hidden">
+              <div className="hidden space-y-4 bg-gelo p-8 md:block">
+                <ShieldCheck className="h-9 w-9 text-marca" />
+                <p className="text-lg font-bold text-titulo">Seu acesso é protegido</p>
+                <p className="text-sm">Pedimos a data de nascimento para confirmar que é você quem está abrindo o link. Depois disso você vê:</p>
+                <ul className="space-y-2.5 text-sm">
+                  <li className="flex gap-2"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-marca" /> Andamento do contrato, etapa por etapa</li>
+                  <li className="flex gap-2"><FileSignature className="mt-0.5 h-4 w-4 shrink-0 text-marca" /> Assinatura e aceite no Meu INSS</li>
+                  <li className="flex gap-2"><Calculator className="mt-0.5 h-4 w-4 shrink-0 text-marca" /> Simulação de um novo consignado</li>
+                </ul>
+              </div>
+              <div className="space-y-4 p-5 md:flex md:flex-col md:justify-center md:p-8">
+                <p className="hidden text-lg font-bold text-titulo md:block">Confirme que é você</p>
+                <p className="text-sm">Para sua segurança, confirme a sua data de nascimento.</p>
+                <Campo rotulo="Data de nascimento" name="nascimento" inputMode="numeric" autoComplete="bday" placeholder="DD/MM/AAAA"
+                  value={nasc} onChange={(e) => setNasc(mascaraData(e.target.value))} erro={erro || undefined} />
+                <Button type="submit" className="w-full" carregando={enviando}>Ver meu contrato</Button>
+              </div>
             </Card>
           </form>
         )}
 
         {fase === "pronto" && (
-          <>
-            <GuardarNoCelular />
-            {lista === undefined && <Card><p className="text-center text-sm">Carregando…</p></Card>}
-            {lista?.length === 0 && (
-              <Card><p className="text-sm">Ainda não há contrato em andamento no seu nome. Se você acabou de pedir, ele aparece aqui em instantes.</p></Card>
-            )}
-            {lista?.map((c) => <CartaoContrato key={c.id} c={c} />)}
-            {auto && (
-              <Card className="space-y-3">
-                <p className="font-bold text-titulo">Simule e peça o seu consignado</p>
-                <p className="text-sm">Veja as ofertas para o seu benefício e faça o pedido por aqui mesmo, com o extrato do INSS e um documento com foto.</p>
-                <Link href="/cliente/simular" className={estilosBotao("acao", "w-full")}><Calculator className="h-5 w-5" /> Simular agora</Link>
-              </Card>
-            )}
-            {suporte}
-            <button
-              type="button"
-              onClick={() => apiCliente.sair().finally(() => setFase(t ? "data" : "sem-link"))}
-              className="mx-auto flex items-center gap-1.5 text-sm font-medium text-marca"
-            >
-              <LogOut className="h-4 w-4" /> Sair deste aparelho
-            </button>
-          </>
+          <div className="space-y-4 md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-6 md:space-y-0">
+            <div className="space-y-4">
+              {lista === undefined && <Card><p className="text-center text-sm">Carregando…</p></Card>}
+              {lista?.length === 0 && (
+                <Card><p className="text-sm">Ainda não há contrato em andamento no seu nome. Se você acabou de pedir, ele aparece aqui em instantes.</p></Card>
+              )}
+              {lista?.map((c) => <CartaoContrato key={c.id} c={c} />)}
+            </div>
+            <aside className="space-y-4 md:sticky md:top-6">
+              <GuardarNoCelular />
+              {auto && (
+                <Card className="space-y-3">
+                  <p className="font-bold text-titulo">Simule e peça o seu consignado</p>
+                  <p className="text-sm">Veja as ofertas para o seu benefício e faça o pedido por aqui mesmo, com o extrato do INSS e um documento com foto.</p>
+                  <Link href="/cliente/simular" className={estilosBotao("acao", "w-full")}><Calculator className="h-5 w-5" /> Simular agora</Link>
+                </Card>
+              )}
+              {suporte}
+              {sair}
+            </aside>
+          </div>
         )}
-        <p className="text-center text-xs text-texto/70">Carrera Carneiro · seus dados ficam protegidos.</p>
+        <p className="pt-2 text-center text-xs text-texto/70">Carrera Carneiro · seus dados ficam protegidos.</p>
       </div>
     </main>
   );

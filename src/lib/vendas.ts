@@ -211,7 +211,7 @@ let exKanban: CardKanban[] = [
   { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",
     responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "QUALIFICANDO", etiquetas: ["INSS"], manuais: ["Enviado por Carrera"],
     ultima: "Quero ver a portabilidade", ultimaEm: ha(5), ultimaDirecao: "IN", semRespostaMin: 5 },
-  { ...base, chave: "2799990044", doTime: true, motivoTime: "Com o time", telefone: "2799990044", nome: "João Martins", cpf: "98765432100", canal: "CAMP_6622", ticket: "119291",
+  { ...base, chave: "2799990044", doTime: true, motivoTime: "Com o time", telefone: "2799990044", nome: "", cpf: "98765432100", canal: "CAMP_6622", ticket: "119291",
     responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Sem limite no momento", "Volta 2026-12-20 10:00"],
     ultima: "Seu João, conseguiu ver a proposta?", ultimaEm: ha(180), ultimaDirecao: "OUT" },
   { ...base, chave: "2799990045", doTime: true, motivoTime: "Com o time", telefone: "2799990045", nome: "Berenice Alves", cpf: "52998224725", canal: "HUMANO_2686", ticket: "119292",

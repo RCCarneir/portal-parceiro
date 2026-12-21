@@ -9,8 +9,9 @@
  * Não tem rota nova no motor: usa o kanban, a ficha e as tarefas da Mesa e a simulação do portal.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, Clock, Hash, Layers, ListTodo, MessageCircle, Phone, RefreshCw, Search, Send, Undo2 } from "lucide-react";
+import { CalendarDays, Check, IdCard, Clock, Hash, Layers, ListTodo, MessageCircle, Phone, RefreshCw, Search, Send, Undo2 } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
+import { DadosFicha, DocumentosFicha } from "@/components/ficha-cliente";
 import { ResultadoSimulacao } from "@/components/resultado-simulacao";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -133,7 +134,7 @@ function MudarStatus({ c, para, sugestaoDias, salvar, cancelar, gravando }: {
   );
 }
 
-function CardEsteira({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
+function CardEsteira({ c, nome, minutos, ativo, abrir }: { c: CardKanban; nome?: string; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   const enviado = c.manuais.find((t) => t.startsWith("Enviado por"));
   return (
@@ -146,7 +147,7 @@ function CardEsteira({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: num
           ? <span className={cn("inline-flex shrink-0 items-center gap-0.5 text-xs font-bold", atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3 w-3" />{tempo(c.semRespostaMin)}</span>
           : c.ultimaEm && <span className="shrink-0 text-xs text-texto/70">{diaHora(c.ultimaEm)}</span>}
       </div>
-      <p className="mt-1.5 line-clamp-1 font-bold text-titulo">{c.nome || "Sem nome"}</p>
+      <p className="mt-1.5 line-clamp-1 font-bold text-titulo">{c.nome || nome || "Sem nome"}</p>
       <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.cpf ? "" : " · sem CPF"}</p>
       {(() => { const v = voltaDoCard(c); const m = motivoDoCard(c); return v || m ? (
         <p className={cn("mt-1 text-xs font-semibold", v && v <= new Date() ? "text-erro" : "text-titulo")}>
@@ -326,6 +327,9 @@ export default function MinhaMesa() {
   const [cpfDigitado, setCpfDigitado] = useState<Record<string, string>>({});   // CPF que o vendedor digitou num lead sem CPF
   const [pegando, setPegando] = useState("");
   const [gravando, setGravando] = useState(false);
+  const [verDados, setVerDados] = useState(false);
+  // nome pelo CPF quando o card do WhatsApp chega sem nome (o cadastro do motor tem)
+  const [nomes, setNomes] = useState<Record<string, string>>({});
   const [mudando, setMudando] = useState<{ chave: string; para: StatusVendedor | "" }>();
 
   useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); }, []);
@@ -337,6 +341,12 @@ export default function MinhaMesa() {
   useEffect(() => { carregarTarefas(); }, [carregarTarefas]);
 
   const meus = useMemo(() => (k?.itens ?? []).filter((c) => !!eu && c.responsavel === eu), [k, eu]);
+  useEffect(() => {
+    const faltam = [...new Set(meus.filter((c) => !c.nome && c.cpf.length === 11 && nomes[c.cpf] === undefined).map((c) => c.cpf))].slice(0, 20);
+    if (!faltam.length) return;
+    setNomes((n) => ({ ...n, ...Object.fromEntries(faltam.map((x) => [x, ""])) }));   // marca como pedido: não repete
+    faltam.forEach((x) => apiMesa.busca(x).then((r) => { const a = r.find((y) => y.cpf === x) ?? r[0]; if (a?.nome) setNomes((n) => ({ ...n, [x]: a.nome })); }).catch(() => undefined));
+  }, [meus, nomes]);
   const minutos = k?.minutos ?? 30;
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase(); const qd = soDigitos(busca);
@@ -373,7 +383,8 @@ export default function MinhaMesa() {
   const card = (k?.itens ?? []).find((x) => x.chave === sel);
   const cpf = card ? (card.cpf || cpfDigitado[card.chave] || "") : (cpfAvulso ?? "");
   const lerFicha = useCallback(() => { if (cpf) apiMesa.ficha(cpf).then(setFicha).catch(() => setFicha(undefined)); else setFicha(undefined); }, [cpf]);
-  useEffect(() => { setFicha(undefined); setFalhaSim(""); lerFicha(); }, [lerFicha]);
+  useEffect(() => { setFicha(undefined); setFalhaSim(""); setVerDados(false); lerFicha(); }, [lerFicha]);
+  useEffect(() => { if (ficha?.cpf && ficha.nome) setNomes((n) => (n[ficha.cpf] ? n : { ...n, [ficha.cpf]: ficha.nome })); }, [ficha]);
 
   const minhasTarefas = useMemo(() => tarefas.filter((t) => !t.feita && !!eu && t.responsavel === eu)
     .sort((a, b) => a.quando.localeCompare(b.quando)), [tarefas, eu]);
@@ -466,7 +477,7 @@ export default function MinhaMesa() {
               <p className="flex justify-between text-xs font-bold uppercase tracking-wide text-texto/80"><span>{filtro === "" ? "Esteira do dia" : filtro === "NOVO" ? "Novo / a contatar" : filtro === "PEDIDO" ? "Pedido / contrato" : filtro === "SEM_RESPOSTA" ? "Sem resposta" : filtro} · {lista.length}</span><span className="font-normal normal-case">data vencida primeiro</span></p>
               {!k ? <p className="text-sm">Carregando…</p> : !eu ? <p className="text-sm">Entre com seu login para ver os seus atendimentos.</p>
                 : lista.length === 0 ? <p className="rounded-xl border border-dashed border-borda p-4 text-sm text-texto/70">{filtro || busca ? "Nenhum atendimento neste filtro." : "Nenhum atendimento com você agora. Assuma um da fila \"Para pegar\" acima."}</p>
-                : lista.map((c) => <CardEsteira key={c.chave} c={c} minutos={minutos} ativo={c.chave === sel} abrir={() => { setSel(c.chave); setCpfAvulso(undefined); }} />)}
+                : lista.map((c) => <CardEsteira key={c.chave} c={c} nome={nomes[c.cpf]} minutos={minutos} ativo={c.chave === sel} abrir={() => { setSel(c.chave); setCpfAvulso(undefined); }} />)}
             </div>
           ) : aba === "dia" ? (
             <ListaTarefas tarefas={doDia} abrir={abrirTarefa} concluir={(t) => apiMesa.concluir(t.id).then(carregarTarefas)} />
@@ -482,7 +493,12 @@ export default function MinhaMesa() {
             <Card className="space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="text-xl font-bold text-titulo">{nome || "Sem nome"}</h1>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-xl font-bold text-titulo">{nome || (cpf && nomes[cpf]) || "Sem nome"}</h1>
+                    {cpf && <button type="button" onClick={() => setVerDados((v) => !v)} aria-expanded={verDados}
+                      className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-semibold", verDados ? "border-marca bg-marca text-white" : "border-borda bg-white text-marca hover:border-marca/40")}>
+                      <IdCard className="h-4 w-4" /> Dados cadastrais</button>}
+                  </div>
                   <p className="text-sm">{cpf ? `CPF ${mascaraCpf(cpf)}` : "CPF ainda não informado"}{card?.telefone ? ` · ${fone(card.telefone)}` : ficha?.celular ? ` · ${fone(ficha.celular)}` : ""}{card?.canal ? ` · ${card.canal}` : ""}{card?.ticket ? ` · ticket #${card.ticket}` : ""}</p>
                   {card && <p className="text-sm text-texto/80">{card.responsavel === eu ? "Com você" : `Com ${card.responsavel || "ninguém do time"}`}{card.contrato ? ` · contrato em ${card.contrato.fase} (${card.contrato.banco})` : card.naEsteira ? ` · na esteira: ${card.naEsteira}` : ""}</p>}
                   {!card && <p className="text-sm text-texto/80">Cliente da sua agenda, fora da esteira de atendimentos.</p>}
@@ -501,6 +517,7 @@ export default function MinhaMesa() {
                   </label>
                 )}
               </div>
+              {cpf && verDados && <DadosFicha cpf={cpf} fechar={() => setVerDados(false)} />}
               {card && mudando?.chave === card.chave && (
                 <MudarStatus key={`${card.chave}-${mudando.para}`} c={card} para={mudando.para} gravando={gravando} cancelar={() => setMudando(undefined)} salvar={salvarStatus}
                   sugestaoDias={mudando.para === "Sem limite no momento" && cpf && sims[cpf]?.analise?.margemComplementar ? diasAte2001() : undefined} />
@@ -523,6 +540,8 @@ export default function MinhaMesa() {
             <Potencial cpf={cpf} sim={cpf ? sims[cpf] : undefined} consultar={consultar} consultando={consultando} falha={falhaSim} />
 
             <Agendar cpf={cpf} eu={eu} feito={() => { carregarTarefas(); lerFicha(); }} />
+
+            {ficha && <DocumentosFicha f={ficha} recarregar={lerFicha} />}
 
             {ficha ? (
               <div className="grid gap-4 lg:grid-cols-2">

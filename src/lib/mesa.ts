@@ -104,6 +104,7 @@ export interface ItemEsteira {
   diasUteis?: number;       // Retorno INSS e CIP: prazo em dias úteis
   resumo?: string;          // 20/12: composição do pedido e a soma (novo + troco da portabilidade)
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
+  previsaoInss?: boolean;     // 21/12: data do INSS (followup_averbacao), até o time colocar outra
   previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
   rotinaCobrar?: boolean;
   rotinaConferir?: boolean;   // etapa de retorno em diante com marcação faltando (conta no alerta da etapa)   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
@@ -127,7 +128,17 @@ export interface Esteira {
   financeiro?: number;
   pedidosNovos?: number;     // entraram em Pedido nas últimas 24 h
   previsoesHoje?: number;    // contratos que liberam hoje ou amanhã
+  previsoesHojeValor?: number;   // 21/12: valor desses contratos
+  liberacaoConferir?: number;    // 21/12: teimosinha/aguardar liberação sem data ou com data passada
   pedidosSemDono?: number;
+}
+
+/** Carteira do teimosinha e do "aguardar liberação" (21/12) e fila de demandas do back office (mesa_parados). */
+export interface ItemLiberacao { chave: string; cpf: string; nome: string; banco: string; tabela?: string; valor: number; status: string; responsavel?: string;
+  previsao?: string | null; previsaoInss?: boolean; horas?: number; desde?: string }
+export interface Liberacao {
+  grupos: { id: "VIVO" | "SEM_DATA" | "PASSADA" | "ANTIGO"; nome: string; acao: string; qtd: number; valor: number; itens: ItemLiberacao[] }[];
+  demandas: { arquivo: string; geradoEm?: string | null; itens: { chave: string; cpf: string; nome: string; banco: string; valor: number; etapa: string; status: string; dias: string; ticket: string; motivo: string }[] };
 }
 
 export interface Gestao {
@@ -362,6 +373,8 @@ function esteiraExemplo(etapa?: Etapa): Esteira {
   return { etapas, etapa: e, fila, importadoEm: new Date(Date.now() - 40 * 60e3).toISOString(),
     faxina: { recusados: 15, motor: 1, revisar: 0, alertas: 8 }, financeiro: financeiroExemplo().fila.length,
     previsoesHoje: itensExemplo.filter((x) => x.previsaoAviso === "Libera amanhã" || x.previsaoAviso === "Libera hoje").length,
+    previsoesHojeValor: itensExemplo.filter((x) => x.previsaoAviso === "Libera amanhã" || x.previsaoAviso === "Libera hoje").reduce((a, b) => a + b.valor, 0),
+    liberacaoConferir: itensExemplo.filter((x) => x.etapa === "TEIMOSINHA" && !x.previsao).length,
     pedidosNovos: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && x.horas < 24).length,
     pedidosSemDono: itensExemplo.filter((x) => x.etapa === "VALIDACAO" && !x.responsavel).length };
 }
@@ -394,6 +407,19 @@ const exemplo = {
   async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
   async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
   async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
+  async liberacao(): Promise<Liberacao> {
+    await espera();
+    const l = itensAtuais().filter((x) => x.etapa === "TEIMOSINHA").map((x) => ({ chave: x.chave, cpf: x.cpf, nome: x.nome, banco: x.banco, tabela: x.tabela, valor: x.valor, status: x.status, responsavel: x.responsavel, previsao: x.previsao, previsaoInss: x.previsaoInss }));
+    const hojeS = new Date().toISOString().slice(0, 10);
+    const G = (id: Liberacao["grupos"][number]["id"], nome: string, acao: string, it: ItemLiberacao[]) => ({ id, nome, acao, qtd: it.length, valor: it.reduce((a, b) => a + b.valor, 0), itens: it });
+    const ant: ItemLiberacao[] = [{ chave: "E47034", cpf: CLIENTES[0].cpf, nome: "", banco: "PAN", valor: 3100, status: "AGUARDAR LIBERAÇÃO PARA DIGITAÇÃO", desde: "2017-05-02T10:00:00" }];
+    return { grupos: [G("VIVO", "Com liberação futura", "Follow até a data", l.filter((x) => x.previsao && x.previsao >= hojeS)),
+      G("SEM_DATA", "Sem data de liberação", "Back office informa a data", l.filter((x) => !x.previsao)),
+      G("PASSADA", "Data passada ou errada", "Back office confirma se cancelou ou se já dá para digitar", l.filter((x) => x.previsao && x.previsao < hojeS)),
+      G("ANTIGO", "Antigos (antes de 2020) abertos no Panorama", "Back office encerra no Panorama", ant)],
+      demandas: { arquivo: "mesa_parados_1221.csv", geradoEm: new Date().toISOString(), itens: l.slice(0, 2).map((x, i) => ({ chave: x.chave, cpf: x.cpf, nome: x.nome, banco: x.banco, valor: x.valor,
+        etapa: "TEIMOSINHA", status: x.status, dias: String(60 + i), ticket: "", motivo: "Teimosinha: confirmar a previsão de liberação" })) } };
+  },
   async baixa(chave: string, obs: string) { await espera(150); baixasExemplo[chave] = { por: "Você", em: new Date().toISOString(), obs }; return { ok: true }; },
   async origemReversao(_cpf: string, _contrato: string): Promise<OrigemReversao> {
     await espera(200);
@@ -439,6 +465,7 @@ const real: typeof exemplo = {
   esteira: (etapa) => chamar(`/esteira${etapa ? `?etapa=${etapa}` : ""}`),
   marcarStatus: (chave, etapa, motivo) => chamar("/esteira/status", { chave, etapa, motivo }),
   financeiro: () => chamar("/financeiro"),
+  liberacao: () => chamar("/liberacao"),
   pegar: (chave, soltar = false) => chamar("/esteira/pegar", { chave, soltar }),
   rotina: (chave, marcas) => chamar("/esteira/rotina", { chave, ...marcas }),
   previsao: (chave, data) => chamar("/esteira/previsao", { chave, data }),

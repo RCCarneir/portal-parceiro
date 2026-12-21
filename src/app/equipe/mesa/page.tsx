@@ -9,7 +9,7 @@ import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { minhasAbas, type Aba } from "@/lib/acessos";
-import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type Liberacao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import Link from "next/link";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -177,7 +177,7 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           {it.semPrevisao && <p className="mt-1 text-[11px] font-semibold text-alerta-texto">{it.etapa === "AUMENTO" ? "Retido: libera a partir de 20/01" : "Sem previsão: coloque a data de liberação (DDB + 91 dias)"}</p>}
           {it.previsao && (
             <p className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", it.previsaoAviso ? "bg-destaque-suave text-alerta-texto" : "bg-gelo text-marca")}>
-              <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}
+              <CalendarDays className="h-3 w-3" /> {it.previsaoAviso ?? `Libera em ${dmy(it.previsao)}`}{it.previsaoAviso && it.valor ? ` · ${moeda(it.valor)}` : ""}{it.previsaoInss ? " · data do INSS" : ""}
             </p>
           )}
           {it.rotinaConferir && !it.rotinaCobrar && it.rotina && (
@@ -392,6 +392,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           {it.previsao && !it.previsaoPadrao && <button type="button" onClick={() => apiMesa.previsao(it.chave, "").then(recarregar).catch(() => undefined)} className="font-semibold text-marca hover:underline">Apagar</button>}
           {it.previsaoAviso ? <span className="rounded-full bg-destaque-suave px-2 py-0.5 font-semibold text-alerta-texto">{it.previsaoAviso}</span>
             : it.previsaoPadrao ? <span className="text-texto/70">Aumento libera a partir de 20/01 · sem prazo vermelho até a véspera</span>
+            : it.previsaoInss ? <span className="text-texto/70">Data do INSS (follow de averbação) · coloque outra se o banco informar · sem prazo vermelho até a véspera</span>
             : it.previsao ? <span className="text-texto/70">sem prazo vermelho até a véspera</span>
             : <span className="text-texto/60">Teimosinha: 91 dias do DDB · desbloqueio: data que o INSS informa no 135</span>}
         </div>
@@ -454,6 +455,70 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
 }
 
 /** Fila do financeiro: contratos pagos à espera da baixa da comissão. "Comissão recebida" no Panorama já conta como baixa. */
+/** Carteira do teimosinha e do "aguardar liberação" em 4 grupos (21/12) e a fila de demandas do back office (mesa_parados). */
+function VisaoLiberacao({ abrirFicha }: { abrirFicha: (cpf: string) => void }) {
+  const [d, setD] = useState<Liberacao>();
+  const [erro, setErro] = useState(false);
+  const [g, setG] = useState<Liberacao["grupos"][number]["id"]>("PASSADA");
+  useEffect(() => { apiMesa.liberacao().then((x) => { setD(x); setErro(false); }).catch(() => setErro(true)); }, []);
+  if (!d) return <Card><p className="text-sm">{erro ? "Não foi possível carregar a carteira de liberação." : "Carregando a carteira de liberação…"}</p></Card>;
+  const grupo = d.grupos.find((x) => x.id === g) ?? d.grupos[0];
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {d.grupos.map((x) => (
+          <button key={x.id} type="button" onClick={() => setG(x.id)}
+            className={cn("rounded-2xl border bg-white p-4 text-left", g === x.id ? "border-marca ring-2 ring-marca/20" : "border-borda hover:border-marca/40")}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-texto/70">{x.nome}</p>
+            <p className="text-3xl font-bold text-titulo">{x.qtd}</p>
+            <p className="text-sm font-semibold">{moeda(x.valor)}</p>
+            <p className="mt-1 text-xs text-texto/70">{x.acao}</p>
+          </button>
+        ))}
+      </div>
+      <Card className="space-y-2">
+        <CardTitle>{grupo.nome} · {grupo.qtd}</CardTitle>
+        {grupo.itens.length === 0 ? <p className="text-sm text-texto/70">Nada neste grupo.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 pr-2">Cliente</th><th className="px-2">Banco · tabela</th><th className="px-2 text-right">Valor</th><th className="px-2">Liberação</th><th className="px-2">Status</th><th className="pl-2">Com</th></tr></thead>
+              <tbody>
+                {grupo.itens.map((x) => (
+                  <tr key={x.chave} className="cursor-pointer border-t border-borda hover:bg-gelo/60" onClick={() => x.cpf && abrirFicha(x.cpf)}>
+                    <td className="py-1.5 pr-2 font-semibold text-titulo">{x.nome || mascaraCpf(x.cpf)}</td>
+                    <td className="px-2">{[x.banco, x.tabela].filter(Boolean).join(" · ")}</td>
+                    <td className="whitespace-nowrap px-2 text-right font-semibold">{moeda(x.valor)}</td>
+                    <td className="whitespace-nowrap px-2">{x.previsao ? `${dmy(x.previsao)}${x.previsaoInss ? " (INSS)" : ""}` : x.desde ? `desde ${dia(x.desde)}/${x.desde.slice(0, 4)}` : "sem data"}</td>
+                    <td className="px-2 text-xs text-texto/80">{x.status}</td>
+                    <td className="pl-2 text-xs">{x.responsavel || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <CardTitle>Demandas do back office · {d.demandas.itens.length}</CardTitle>
+          <span className="text-xs text-texto/70">{d.demandas.arquivo ? `lista da rotina da mesa (${d.demandas.arquivo}${d.demandas.geradoEm ? `, ${dia(d.demandas.geradoEm)} ${hora(d.demandas.geradoEm)}` : ""})` : "a rotina da mesa ainda não gerou a lista"}</span>
+        </div>
+        {d.demandas.itens.length === 0 ? <p className="text-sm text-texto/70">Nenhuma demanda na lista de hoje.</p> : (
+          <ul className="divide-y divide-borda">
+            {d.demandas.itens.map((x, i) => (
+              <li key={`${x.chave}-${i}`} className={cn("flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-sm", x.cpf && "cursor-pointer hover:bg-gelo/60")} onClick={() => x.cpf && abrirFicha(x.cpf)}>
+                <b className="text-titulo">{x.nome || x.chave}</b>
+                <span className="rounded-full bg-destaque-suave px-2 py-0.5 text-xs font-semibold text-alerta-texto">{x.motivo}</span>
+                <span className="text-xs text-texto/70">{x.status}{x.dias ? ` · ${x.dias} dias parado` : ""}{x.banco ? ` · ${x.banco}` : ""}{x.valor ? ` · ${moeda(x.valor)}` : ""}{x.ticket ? ` · ticket ${x.ticket}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 function VisaoFinanceiro({ abrirFicha }: { abrirFicha: (cpf: string) => void }) {
   const [d, setD] = useState<Financeiro>();
   const [obs, setObs] = useState<Record<string, string>>({});
@@ -734,7 +799,7 @@ export default function Mesa() {
   const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
   const [esteira, setEsteira] = useState<Esteira>();
   const [gestao, setGestao] = useState(false);
-  const [visao, setVisao] = useState<"operacao" | "gestao" | "financeiro">("operacao");
+  const [visao, setVisao] = useState<"operacao" | "gestao" | "financeiro" | "liberacao">("operacao");
   const [painel, setPainel] = useState<Gestao>();
   const [respFila, setRespFila] = useState("");
   useEffect(() => { if (visao === "gestao") apiMesa.gestao().then(setPainel).catch(() => undefined); }, [visao]);
@@ -813,17 +878,25 @@ export default function Mesa() {
           </nav>
         </div>
         <EsteiraTopo e={esteira} ativa={esteira?.etapa} escolher={(et) => { setEtapa(et); setRespFila(""); setAba("esteira"); setVisao("operacao"); }} />
-        {(esteira?.previsoesHoje ?? 0) > 0 && (
-          <p className="-mt-1 mx-4 mb-2 inline-flex items-center gap-1.5 rounded-lg bg-destaque-suave px-2.5 py-1 text-xs font-semibold text-alerta-texto">
-            <CalendarDays className="h-3.5 w-3.5" /> {esteira!.previsoesHoje} {esteira!.previsoesHoje === 1 ? "contrato libera" : "contratos liberam"} hoje ou amanhã: confira na etapa (selo laranja no card)
-          </p>
-        )}
+        <div className="-mt-1 mx-4 mb-2 flex flex-wrap items-center gap-2">
+          {(esteira?.previsoesHoje ?? 0) > 0 && (
+            <p className="inline-flex items-center gap-1.5 rounded-lg bg-destaque-suave px-2.5 py-1 text-xs font-semibold text-alerta-texto">
+              <CalendarDays className="h-3.5 w-3.5" /> {esteira!.previsoesHoje} {esteira!.previsoesHoje === 1 ? "contrato libera" : "contratos liberam"} hoje ou amanhã{esteira!.previsoesHojeValor ? ` (${moeda(esteira!.previsoesHojeValor)})` : ""}: confira na etapa (selo laranja no card)
+            </p>
+          )}
+          <button type="button" onClick={() => setVisao(visao === "liberacao" ? "operacao" : "liberacao")}
+            className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold", visao === "liberacao" ? "border-marca bg-marca text-white" : "border-borda bg-white text-marca hover:bg-gelo")}>
+            <ListTodo className="h-3.5 w-3.5" /> Carteira de liberação e demandas do back office{esteira?.liberacaoConferir ? ` · ${esteira.liberacaoConferir} a conferir` : ""}
+          </button>
+        </div>
         {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
             <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira{esteira.faxina.revisar ? `; ${esteira.faxina.revisar} parados há mais de 90 dias em “Parados para revisar”` : ""}{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>
           )}</p>}
       </header>
-      {visao === "financeiro" ? (
+      {visao === "liberacao" ? (
+        <div className="p-4"><VisaoLiberacao abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
+      ) : visao === "financeiro" ? (
         <div className="p-4"><VisaoFinanceiro abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
       ) : visao === "gestao" ? (
         <div className="p-4">

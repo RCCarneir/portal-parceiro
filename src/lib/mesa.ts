@@ -175,6 +175,7 @@ export interface Ficha {
   contratos: { banco: string; parcela: number; saldo: number; pagas: number; prazo: number }[];
   pedidos: { protocolo: string; status: string; valor: number; prazo: number; parceiro?: string }[];
   linhaDoTempo: EventoFicha[];
+  toques?: { quando: string; tipo: string; rotulo: string }[];   // 21/12: toques da rotina já enviados (zap_envios_log)
   esteira: ItemEsteira[];
   documentos: DocumentoFicha[];
   propostas?: GrupoCampos[];   // 19/12: o que o cliente pediu e as ofertas (novo, portabilidade por contrato, aumento)
@@ -246,6 +247,7 @@ function fichaExemplo(cpf: string): Ficha {
         { rotulo: "Novo prazo", valor: "96x" }, { rotulo: "Valor do crédito", valor: "R$ 6.154,18" }, { rotulo: "Troco", valor: "R$ 2.282,61" }, { rotulo: "Benefício", valor: "2000765526" }] },
     ],
     pedidos: [{ protocolo: "CC-000123", status: "Em validação", valor: 7000, prazo: 84, parceiro: "Venda própria" }],
+    toques: [{ quando: hoje(10, 5, 0), tipo: "REGUAPED_LIBERACAO", rotulo: "Mesa · liberação" }, { quando: hoje(9, 10, -2), tipo: "ATLAS_IN100_D89", rotulo: "IN100 · véspera (89 dias)" }],
     linhaDoTempo: [
       { quando: hoje(11, 30, 0), tipo: "MENSAGEM", texto: "Confirmação da portabilidade + refin enviada; cliente respondeu \"Pode mandar\"", quem: "Ellen" },
       { quando: hoje(11, 32, 0), tipo: "MENSAGEM", texto: "Cliente: Pode mandar, quero com o troco", quem: "WhatsApp" },

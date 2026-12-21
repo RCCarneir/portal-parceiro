@@ -759,6 +759,26 @@ function ConversaMesa({ f }: { f: Ficha }) {
   );
 }
 
+/** Toques da rotina (21/12): o que a régua já mandou ao cliente, para o back office não repetir o contato. */
+function ToquesMesa({ f }: { f: Ficha }) {
+  const t = f.toques ?? [];
+  return (
+    <Card className="space-y-2">
+      <CardTitle>Toques da rotina · {t.length}</CardTitle>
+      {t.length === 0 ? <p className="text-sm text-texto/70">Nenhum toque automático enviado a este cliente.</p> : (
+        <ul className="space-y-1 text-sm">
+          {t.map((x, i) => (
+            <li key={i} className="flex items-baseline justify-between gap-2 border-b border-borda/60 pb-1 last:border-0">
+              <span className="font-semibold text-titulo">{x.rotulo}</span>
+              <span className="whitespace-nowrap text-xs text-texto/70">{dia(x.quando)} {hora(x.quando)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 /** Caixa preta: regras aplicadas e tabelas por banco, para reversão (só o time vê). */
 function CaixaPreta({ f }: { f: Ficha }) {
   const ic = { OK: <Check className="h-4 w-4 text-sucesso-texto" />, ALERTA: <AlertTriangle className="h-4 w-4 text-alerta-texto" />, BLOQUEOU: <XCircle className="h-4 w-4 text-erro" /> };
@@ -928,7 +948,7 @@ export default function Mesa() {
           {ficha ? <FichaCliente f={ficha} recarregar={recarregarFicha} aoAgendar={carregar} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
+        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
       </div>
       )}
     </div>

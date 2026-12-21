@@ -66,7 +66,7 @@ export default function Inicio() {
           </section>
         )}
 
-        <Card><PassosDepoisDoPedido /></Card>
+        <PassosDepoisDoPedido variante="grade" />
 
         <section className="space-y-2">
           <div className="flex items-baseline justify-between">

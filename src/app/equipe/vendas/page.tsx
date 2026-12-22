@@ -328,13 +328,16 @@ export default function Vendas() {
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
   // Entrou do quadro = o que chegou HOJE pelo WhatsApp e está com o robô, para o time ver a entrada sem inflar o funil
   const hojeIso = new Date().toLocaleDateString("sv-SE");
-  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false && c.coluna === "ENTROU" && !!c.ultimaDirecao && !!c.ultimaEm
-    && new Date(c.ultimaEm).toLocaleDateString("sv-SE") === hojeIso && (!canal || c.canal === canal))
+  // lead novo de hoje (motor v36 manda entrouEm) que segue com o robô em Entrou ou Qualificação e extrato
+  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false
+    && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "EXTRATO") && !!c.ultimaEm
+    && new Date(c.entrouEm ?? c.ultimaEm).toLocaleDateString("sv-SE") === hojeIso && (!canal || c.canal === canal))
     .sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [k, canal, hojeIso]);
+  const novosHoje = useMemo(() => new Set(entrouHoje.map((c) => c.chave)), [entrouHoje]);
   const quadroNormal = !entrada && !porNumero && !verRobo && !verCampanha && !busca.trim();
   const doGrupo = (id: string) => {
     if (id === "ENTROU" && quadroNormal) return entrouHoje;
-    const l = filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
+    const l = filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id && !(quadroNormal && novosHoje.has(c.chave)));
     // quem teve interação mais recente (cliente, robô ou time) sobe para o topo da coluna
     return l.sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
   };

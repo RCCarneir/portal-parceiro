@@ -55,6 +55,7 @@ export interface CardKanban {
   manuais: string[];
   ultima: string;
   ultimaEm: string | null;
+  entrouEm?: string | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
   ultimaDirecao: string;
   semRespostaMin: number | null;
   oportunidadeId: number | null;

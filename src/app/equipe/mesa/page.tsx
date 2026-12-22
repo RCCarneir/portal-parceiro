@@ -5,6 +5,7 @@ import { AlertTriangle, Banknote, RefreshCw, CalendarDays, Check, ChevronLeft, C
 import { Marca } from "@/components/marca";
 import { ResultadoSimulacao } from "@/components/resultado-simulacao";
 import { api } from "@/lib/api";
+import { apiVendas, pegarBack, type CardKanban } from "@/lib/vendas";
 import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -814,6 +815,79 @@ function CaixaPreta({ f }: { f: Ficha }) {
   );
 }
 
+/** Fila do WhatsApp do back office na Mesa (22/12, Carrera): o mesmo "Para pegar · Back office" da tela Vendas, com as
+ *  mesmas regras do quadro, e os atendimentos que já estão com você. Assumir grava no quadro (igual à Vendas) e abre o cliente. */
+function FilaWhatsBack({ abrir }: { abrir: (c: CardKanban) => void }) {
+  const [k, setK] = useState<CardKanban[]>();
+  const [eu, setEu] = useState("");
+  const [pegando, setPegando] = useState("");
+  const [falha, setFalha] = useState("");
+  const ler = () => apiVendas.kanban(7).then((r) => { setK(r.itens); setFalha(""); }).catch(() => setFalha("Não foi possível ler a fila do WhatsApp agora."));
+  useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); ler(); const t = setInterval(ler, 30_000); return () => clearInterval(t); }, []);
+  const pegar = (k ?? []).filter(pegarBack).sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? ""));
+  const meus = (k ?? []).filter((c) => !!eu && c.responsavel === eu && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO" || (c.motivoTime ?? "").includes("Back")));
+  async function assumir(c: CardKanban) {
+    if (!eu) return;
+    setPegando(c.chave);
+    try {
+      const atual = (await apiVendas.kanban(7, true)).itens.find((x) => x.chave === c.chave);
+      if (atual && !pegarBack(atual) && atual.responsavel && atual.responsavel !== eu) setFalha(`${atual.responsavel} já assumiu este cliente.`);
+      else { await apiVendas.card({ chave: c.chave, responsavel: eu }); abrir(c); }
+      ler();
+    } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setPegando(""); }
+  }
+  if (!k && !falha) return null;
+  return (
+    <div className={cn("border-b border-borda px-4 py-2", pegar.length ? "bg-destaque-suave" : "bg-white")}>
+      <p className={cn("mb-1.5 text-sm font-bold", pegar.length ? "text-alerta-texto" : "text-texto/60")}>
+        <MessageCircle className="mr-1 inline h-4 w-4" />WhatsApp · Para pegar · Back office · {pegar.length}{pegar.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando agora."}
+        {meus.length > 0 && <span className="ml-2 font-semibold text-marca">Com você: {meus.length}</span>}
+      </p>
+      {(pegar.length > 0 || meus.length > 0) && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {pegar.slice(0, 30).map((c) => (
+            <div key={c.chave} className="w-64 shrink-0 rounded-xl border-2 border-destaque bg-white p-2 text-sm shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <b className="line-clamp-1 text-titulo">{c.nome || "Sem nome"}</b>
+                {c.ticket && <span className="shrink-0 text-[11px] font-semibold text-texto/70">#{c.ticket}</span>}
+              </div>
+              <p className="line-clamp-1 text-xs text-texto/80">{c.motivoTime || "Pediu humano"}{c.ultimaEm ? ` · ${hora(c.ultimaEm)}` : ""}</p>
+              <Button className="mt-1.5 h-8 w-full text-xs" disabled={!eu || pegando === c.chave} onClick={() => assumir(c)}>
+                {pegando === c.chave ? "Assumindo…" : eu ? "Assumir" : "Entre com seu login para assumir"}</Button>
+            </div>))}
+          {meus.slice(0, 30).map((c) => (
+            <button key={c.chave} type="button" onClick={() => abrir(c)} className="w-56 shrink-0 rounded-xl border border-marca/40 bg-white p-2 text-left text-sm hover:bg-gelo">
+              <b className="line-clamp-1 text-titulo">{c.nome || "Sem nome"}</b>
+              <p className="line-clamp-1 text-xs text-texto/80">Com você{c.ticket ? ` · #${c.ticket}` : ""}{c.ultimaEm ? ` · ${hora(c.ultimaEm)}` : ""}</p>
+            </button>))}
+        </div>)}
+      {falha && <p className="text-xs text-erro">{falha}</p>}
+    </div>
+  );
+}
+
+/** Atendimento do WhatsApp ainda sem CPF: a conversa (mesma leitura da Vendas) até o cliente passar o CPF. */
+function AtendimentoSemCpf({ c }: { c: CardKanban }) {
+  const [conv, setConv] = useState<{ quando: string; texto: string }[]>();
+  useEffect(() => { setConv(undefined); apiVendas.conversa(soDigitos(c.chave)).then(setConv).catch(() => setConv([])); }, [c.chave]);
+  return (
+    <Card className="space-y-2">
+      <CardTitle>{c.nome || "Atendimento do WhatsApp"}{c.ticket ? ` · #${c.ticket}` : ""}</CardTitle>
+      <p className="text-sm text-texto/80">O cliente ainda não passou o CPF. Peça na conversa; com o CPF, busque o cliente no topo para abrir a ficha.</p>
+      {!conv ? <p className="text-sm">Carregando…</p> : conv.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp.</p> : (
+        <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
+          {[...conv].sort((a, b) => a.quando.localeCompare(b.quando)).map((m, i) => {
+            const cli = m.texto.startsWith("Cliente:");
+            return (
+              <li key={i} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-sm shadow-sm", cli ? "self-start bg-white" : "self-end bg-[#d9fdd3]")}>
+                {m.texto.replace(/^(Cliente|Enviada): /, "")}<span className="block text-right text-[11px] text-texto/60">{dia(m.quando)} {hora(m.quando)}</span>
+              </li>);
+          })}
+        </ol>)}
+    </Card>
+  );
+}
+
 export default function Mesa() {
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
   const [aba, setAba] = useState<"esteira" | "dia" | "agenda">("esteira");
@@ -830,6 +904,7 @@ export default function Mesa() {
   const [busca, setBusca] = useState("");
   const [cpf, setCpf] = useState<string>();
   const [ficha, setFicha] = useState<Ficha>();
+  const [atend, setAtend] = useState<CardKanban>();   // atendimento do WhatsApp sem CPF aberto na Mesa
   const [achados, setAchados] = useState<{ cpf: string; nome: string }[]>([]);
   useEffect(() => {
     if (busca.trim().length < 3) { setAchados([]); return; }
@@ -913,6 +988,7 @@ export default function Mesa() {
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
             <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira{esteira.faxina.revisar ? `; ${esteira.faxina.revisar} parados há mais de 90 dias em “Parados para revisar”` : ""}{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>
           )}</p>}
+        <FilaWhatsBack abrir={(c) => { setVisao("operacao"); if (c.cpf) { setAtend(undefined); setCpf(c.cpf); } else { setCpf(undefined); setAtend(c); } }} />
       </header>
       {visao === "liberacao" ? (
         <div className="p-4"><VisaoLiberacao abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
@@ -946,6 +1022,7 @@ export default function Mesa() {
         <main className="min-w-0 space-y-4">
           {aba === "agenda" && <Agenda tarefas={visiveis} abrir={abrir} />}
           {ficha ? <FichaCliente f={ficha} recarregar={recarregarFicha} aoAgendar={carregar} />
+            : atend && !cpf ? <AtendimentoSemCpf c={atend} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
         <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>

@@ -361,13 +361,9 @@ export default function MinhaMesa() {
       });
   }, [meus, filtro, busca, minutos]);
 
-  // fila "Para pegar": as mesmas regras do kanban. Vendas vê a de vendas; back office a do back; sem perfil, as duas.
+  // fila "Para pegar" de vendas, com as mesmas regras do kanban. A do back office saiu daqui e fica na Mesa (22/12, Carrera).
   const pegarV = useMemo(() => (k?.itens ?? []).filter(aguardaTime).sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? "")), [k]);
-  const pegarB = useMemo(() => (k?.itens ?? []).filter(pegarBack).sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? "")), [k]);
-  const faixas = [
-    ...(perfil !== "BACK" ? [{ titulo: "Para pegar · Vendas", lista: pegarV }] : []),
-    ...(perfil !== "VENDAS" ? [{ titulo: "Para pegar · Back office", lista: pegarB }] : []),
-  ];
+  const faixas = perfil !== "BACK" ? [{ titulo: "Para pegar · Vendas", lista: pegarV }] : [];
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
   const assumir = async (c: CardKanban) => {
     if (!eu) return;
@@ -446,6 +442,9 @@ export default function MinhaMesa() {
         </div>
         <StatusTopo meus={meus} filtro={filtro} minutos={minutos} escolher={(f) => { setFiltro(f); setAba("esteira"); }} />
       </div>
+      {perfil !== "VENDAS" && (
+        <p className="border-b border-borda bg-white px-4 py-1.5 text-xs text-texto/70">
+          A fila do WhatsApp do back office fica na <a href="/equipe/mesa/" className="font-semibold text-marca underline">Mesa</a>, no topo.</p>)}
       {faixas.map((fx) => (
         <div key={fx.titulo} className={cn("border-b border-borda px-4 py-2", fx.lista.length ? "bg-destaque-suave" : "bg-white")}>
           <p className={cn("mb-1.5 text-sm font-bold", fx.lista.length ? "text-alerta-texto" : "text-texto/60")}>{fx.titulo} · {fx.lista.length}{fx.lista.length ? " · quem espera há mais tempo primeiro. Quem assumir, leva." : " · ninguém esperando agora."}</p>

@@ -24,6 +24,8 @@ const MENSAGENS: Record<string, string> = {
   muitas_tentativas: "Muitas tentativas. Espere 15 minutos e tente de novo.",
   sem_organizacao_ativa: "Seu acesso ainda não foi liberado. Fale com a Carrera Carneiro.",
   acesso_suspenso: "Seu acesso está suspenso. Fale com a Carrera Carneiro.",
+  somente_parceiro: "Este usuário não está ligado a uma empresa para simular. Entre com o login de parceiro ou peça à gestão o vínculo com a venda própria.",
+  somente_equipe: "Esta área é só do time Carrera Carneiro.",
   cpf_invalido: "Confira o CPF.",
   celular_invalido: "Informe o celular com DDD.",
   autorizacao_do_cliente_obrigatoria: "O cliente precisa autorizar a consulta.",

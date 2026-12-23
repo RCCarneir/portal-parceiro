@@ -55,7 +55,9 @@ export interface CardKanban {
   manuais: string[];
   ultima: string;
   ultimaEm: string | null;
-  entrouEm?: string | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
+  entrouEm?: string | null;
+  /** motor v37: a LLM passou para o time (atlas_pendencia). respondidaEm = 1ª mensagem de atendente depois; null = ninguém respondeu */
+  transferencia?: { motivo: string; rotulo: string; desde: string | null; respondidaEm: string | null } | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
   ultimaDirecao: string;
   semRespostaMin: number | null;
   oportunidadeId: number | null;

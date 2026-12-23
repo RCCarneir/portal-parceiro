@@ -127,6 +127,9 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
         {parado24 && <span className="rounded-full bg-erro px-1.5 py-0.5 font-bold text-white">Parado {Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5) >= 1 ? `${Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5)} d` : "+24 h"}</span>}
         <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", est.selo)}>{seloEstado(c)}</span>
+        {c.transferencia && !c.transferencia.respondidaEm && c.transferencia.desde && estadoDo(c) === "ESPERA" && (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 font-bold text-orange-800" title="A LLM passou para o time e ninguém respondeu ainda">
+            <Clock className="h-3 w-3" />esperando há {tempo(Math.max(0, Math.floor((Date.now() - new Date(c.transferencia.desde).getTime()) / 60000)))}</span>)}
         {valeTransferir(c) && <span className="rounded-full bg-orange-600 px-1.5 py-0.5 font-bold text-white">Vale transferir</span>}
         {c.motivoTime && !valeTransferir(c) && c.motivoTime !== "Com o time" && c.coluna !== "ANDAMENTO" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
         {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}

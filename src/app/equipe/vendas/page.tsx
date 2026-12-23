@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { aguardaTime, apiVendas, contatoDiferente, enviadoPor, faseDoCard, pegarBack, STATUS_ATIVOS, STATUS_ESTACIONADOS, voltaDoCard, type Fase, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
+import { apiVendas, contatoDiferente, enviadoPor, faseDoCard, STATUS_ATIVOS, STATUS_ESTACIONADOS, voltaDoCard, type Fase, type Abandonados, type CardKanban, type ContratoAndamento, type Kanban, type PosseTipo } from "@/lib/vendas";
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -63,12 +63,29 @@ const fone = (t: string) => {
   if (d.length === 10 && /[6-9]/.test(d[2])) return `(${d.slice(0, 2)}) 9${d.slice(2, 6)}-${d.slice(6)}`;
   return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d;
 };
-const POSSE: Record<PosseTipo, { rotulo: string; borda: string; selo: string }> = {
-  TIME: { rotulo: "Com o time", borda: "border-l-sucesso", selo: "bg-sucesso-suave text-sucesso-texto" },
-  LLM: { rotulo: "Com a LLM", borda: "border-l-marca", selo: "bg-gelo text-marca" },
-  CHATFLOW: { rotulo: "No chatflow", borda: "border-l-borda", selo: "bg-bloco text-titulo" },
-  SEM: { rotulo: "Sem responsável", borda: "border-l-alerta-texto", selo: "bg-destaque-suave text-alerta-texto" },
+
+// 23/12 (direção): funil único. Cor do cartão = quem está com o cliente; também é filtro.
+type Estado = "ROBO" | "ESPERA" | "TIME" | "CONTRATO";
+const estadoDo = (c: CardKanban): Estado =>
+  c.coluna === "ANDAMENTO" ? "CONTRATO"
+    : c.posseTipo === "TIME" && !!c.responsavel && c.responsavel !== "Time (sem nome)" ? "TIME"
+      : c.doTime ? "ESPERA" : "ROBO";
+const ESTADO: Record<Estado, { rotulo: string; fundo: string; borda: string; selo: string; ponto: string }> = {
+  ROBO: { rotulo: "Com a LLM ou o robô", fundo: "bg-sky-50", borda: "border-l-sky-500", selo: "bg-sky-100 text-sky-800", ponto: "bg-sky-500" },
+  ESPERA: { rotulo: "Esperando o time assumir", fundo: "bg-orange-50", borda: "border-l-orange-500", selo: "bg-orange-500 text-white", ponto: "bg-orange-500" },
+  TIME: { rotulo: "Com o time", fundo: "bg-emerald-50", borda: "border-l-emerald-600", selo: "bg-emerald-600 text-white", ponto: "bg-emerald-600" },
+  CONTRATO: { rotulo: "Contrato em andamento", fundo: "bg-white", borda: "border-l-slate-400", selo: "bg-bloco text-titulo", ponto: "bg-slate-400" },
 };
+const seloEstado = (c: CardKanban) => {
+  const e = estadoDo(c);
+  if (e === "TIME") return c.responsavel;
+  if (e === "ESPERA") return c.coluna === "PEDIDO" ? "Esperando o back office" : "Esperando o time assumir";
+  if (e === "ROBO") return c.posseTipo === "LLM" ? "Com a LLM" : "Com o robô";
+  return "Só leitura";
+};
+// simulou na página e não entrou na conversa: sai do quadro e vai para a lista "LP sem atendimento"
+const lpSemConversa = (c: CardKanban) => !c.campanha && !c.ultimaDirecao && ["ENTROU", "QUALIFICANDO", "EXTRATO"].includes(c.coluna);
+const valeTransferir = (c: CardKanban) => c.motivoTime === "Quente e parado";
 
 const parado = (h: number) => (h < 24 ? `${Math.round(h)} h` : `${Math.floor(h / 24)} d ${Math.round(h % 24)} h`);
 
@@ -90,16 +107,16 @@ function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolea
 }
 
 const CALOR = ["bg-sky-100 text-sky-800", "bg-amber-100 text-amber-800", "bg-orange-500 text-white"];
-const FUNDO_CALOR = ["", "bg-amber-50", "bg-orange-50"];
 
 function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: number; ativo: boolean; abrir: () => void }) {
   const atrasado = c.semRespostaMin !== null && c.semRespostaMin >= minutos;
   // do time e parado há 24 h ou mais: alerta vermelho (com 3 dias vai para Abandonados, na gestão)
   const parado24 = !!c.doTime && !!c.ultimaEm && Date.now() - new Date(c.ultimaEm).getTime() >= 24 * 3600e3;
   const mostraCalor = c.calor !== undefined && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "EXTRATO" || c.coluna === "NEGOCIACAO");
+  const est = ESTADO[estadoDo(c)];
   return (
     <button type="button" onClick={abrir}
-      className={cn("block w-full rounded-xl border border-l-4 bg-white p-2.5 text-left shadow-sm", mostraCalor && FUNDO_CALOR[c.calor ?? 0], POSSE[c.posseTipo].borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
+      className={cn("block w-full rounded-xl border border-l-4 p-2.5 text-left shadow-sm", est.fundo, est.borda, ativo ? "border-marca ring-2 ring-marca/20" : "border-borda")}>
       <div className="flex items-start justify-between gap-2">
         <p className="line-clamp-2 font-semibold leading-tight text-titulo">{c.nome || "Sem nome"}</p>
         {c.ticket && <span className="inline-flex shrink-0 items-center text-[11px] font-semibold text-texto/70"><Hash className="h-3 w-3" />{c.ticket}</span>}
@@ -109,9 +126,10 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
         {parado24 && <span className="rounded-full bg-erro px-1.5 py-0.5 font-bold text-white">Parado {Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5) >= 1 ? `${Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5)} d` : "+24 h"}</span>}
-        {c.motivoTime && c.motivoTime !== "Com o time" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
+        <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", est.selo)}>{seloEstado(c)}</span>
+        {valeTransferir(c) && <span className="rounded-full bg-orange-600 px-1.5 py-0.5 font-bold text-white">Vale transferir</span>}
+        {c.motivoTime && !valeTransferir(c) && c.motivoTime !== "Com o time" && c.coluna !== "ANDAMENTO" && !c.etiquetas.includes(c.motivoTime) && <span className="rounded-full bg-titulo px-1.5 py-0.5 font-semibold text-white">{c.motivoTime}</span>}
         {mostraCalor && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor ?? 0])}>{c.calorRotulo}</span>}
-        <span className={cn("rounded-full px-1.5 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{c.responsavel || POSSE[c.posseTipo].rotulo}</span>
         {c.semRespostaMin !== null && (
           <span className={cn("inline-flex items-center gap-0.5 font-bold", atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3 w-3" />{tempo(c.semRespostaMin)}</span>)}
         {[...c.etiquetas, ...c.manuais].map((t) => (
@@ -144,7 +162,7 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
           <p className="text-sm">{c.cpf ? `CPF ${mascaraCpf(c.cpf)}` : "CPF ainda não informado"}{c.oportunidadeId ? ` · oportunidade ${c.oportunidadeId}` : ""}</p>
         </div>
         <div className="flex flex-wrap gap-1 text-xs">
-          <span className={cn("rounded-full px-2 py-0.5 font-semibold", POSSE[c.posseTipo].selo)}>{POSSE[c.posseTipo].rotulo}{c.atendenteLansip || c.atendenteId ? ` · na Lansip: ${c.atendenteLansip || `atendente ${c.atendenteId}`}` : ""}</span>
+          <span className={cn("rounded-full px-2 py-0.5 font-semibold", ESTADO[estadoDo(c)].selo)}>{seloEstado(c)}{c.atendenteLansip || c.atendenteId ? ` · na Lansip: ${c.atendenteLansip || `atendente ${c.atendenteId}`}` : ""}</span>
           {c.etiquetas.map((t) => <span key={t} className="rounded-full bg-bloco px-2 py-0.5 text-titulo">{t}</span>)}
         </div>
         {c.contrato && (
@@ -153,6 +171,9 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
             <FaseContrato x={c.contrato} />
             <p className="text-xs text-texto/70">Responda pela fase do contrato. {c.contrato.atrasado ? "Está acima do prazo da etapa: vale cobrar o banco antes de responder." : "Ainda dentro do prazo da etapa."}</p>
           </div>)}
+        {c.coluna === "ANDAMENTO" ? (
+          <p className="rounded-xl bg-bloco px-3 py-2 text-xs text-titulo">Contrato em andamento: aqui é só leitura. Quem atua é a Mesa (abra a ficha).</p>
+        ) : <>
         <div className="space-y-1">
           <p className="text-sm font-semibold text-titulo">Responsável</p>
           <div className="flex flex-wrap gap-2">
@@ -177,6 +198,7 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
             </form>
           </div>
         </div>
+        </>}
         {falha && <p className="text-sm text-erro">{falha}</p>}
         <div className="flex flex-wrap gap-2">
           {c.cpf && <a href={`/equipe/mesa/?cpf=${c.cpf}`} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo"><ExternalLink className="h-4 w-4" /> Abrir ficha</a>}
@@ -269,8 +291,7 @@ export default function Vendas() {
   const [dias, setDias] = useState(3);
   const [porNumero, setPorNumero] = useState(false);
   const [verCampanha, setVerCampanha] = useState(false);
-  const [verRobo, setVerRobo] = useState(false);
-  const [soAguarda, setSoAguarda] = useState(false);   // só os que o robô passou para o time e ninguém assumiu   // cards que ficam com o robô (funil): escondidos por padrão
+  const [filtroEstado, setFiltroEstado] = useState<Estado | "">("");   // só os que o robô passou para o time e ninguém assumiu   // cards que ficam com o robô (funil): escondidos por padrão
   // 21/12 (Carrera): Gestão de vendas é visão macro: "geral" (o quadro inteiro numa tela) e "entrada" (lista do que entrou).
   // Minha fila e Para pegar ficam na aba Vendas; Pedido e Contrato em andamento já são colunas do quadro.
   const [visao, setVisaoEstado] = useState<"geral" | "entrada">("geral");
@@ -283,7 +304,7 @@ export default function Vendas() {
   useEffect(() => {
     minhasAbas().then((a) => setGestor(a.has("gestao")));
   }, []);
-  const [lista, setLista] = useState<"" | "encerrados" | "abandonados">("");
+  const [lista, setLista] = useState<"" | "encerrados" | "abandonados" | "lp">("");
   const [aband, setAband] = useState<Abandonados>();
   useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
   const setVisao = (v: "geral" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
@@ -308,41 +329,29 @@ export default function Vendas() {
     const tudo = !!q || entrada;
     return (k?.itens ?? []).filter((c) =>
       (tudo || (verCampanha ? c.campanha : !c.campanha))
-      // o robô também aparece no quadro do time, na coluna em que está (menos Entrou: lá vai só o que entrou hoje)
-      && (tudo || verCampanha || (verRobo ? !c.doTime : (c.doTime !== false || c.coluna !== "ENTROU")))
+      // um quadro só (23/12): robô, esperando o time e time juntos; a LP sem conversa fica na lista própria
+      && (tudo || verCampanha || !lpSemConversa(c))
+      && (!filtroEstado || estadoDo(c) === filtroEstado)
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
-      && (!soAguarda || aguardaTime(c) || pegarBack(c))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, verRobo, entrada, soAguarda]);
+  }, [k, posse, semResp, canal, busca, eu, verCampanha, entrada, filtroEstado]);
   const entradaLista = useMemo(() => [...filtrados].sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [filtrados]);
-  const robo = useMemo(() => {
-    const l = (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false);
-    return { total: l.length, por: (k?.colunas ?? []).map((col) => ({ ...col, n: l.filter((c) => c.coluna === col.id).length })).filter((x) => x.n) };
-  }, [k]);
+  const noQuadro = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && !lpSemConversa(c) && (!canal || c.canal === canal)), [k, canal]);
+  const contaEstado = (e: Estado) => noQuadro.filter((c) => estadoDo(c) === e).length;
+  const lpLista = useMemo(() => (k?.itens ?? []).filter((c) => lpSemConversa(c) && (!canal || c.canal === canal))
+    .sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [k, canal]);
   const canais = useMemo(() => [...new Set((k?.itens ?? []).map((x) => x.canal).filter(Boolean))].sort(), [k]);
-  const contaPosse = (p: PosseTipo) => (k?.itens ?? []).filter((c) => c.posseTipo === p).length;
   const colunas = porNumero ? [...new Set(filtrados.map((c) => c.canal || "Sem número"))].sort().map((n) => ({ id: n, nome: n }))
     : (k?.colunas ?? []);
   const nomeEtapa = Object.fromEntries((k?.colunas ?? []).map((c) => [c.id, c.nome]));
-  // Entrou do quadro = o que chegou HOJE pelo WhatsApp e está com o robô, para o time ver a entrada sem inflar o funil
-  const hojeIso = new Date().toLocaleDateString("sv-SE");
-  // lead novo de hoje (motor v36 manda entrouEm) que segue com o robô em Entrou ou Qualificação e extrato
-  const entrouHoje = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && c.doTime === false
-    && (c.coluna === "ENTROU" || c.coluna === "QUALIFICANDO" || c.coluna === "EXTRATO") && !!c.ultimaEm
-    && new Date(c.entrouEm ?? c.ultimaEm).toLocaleDateString("sv-SE") === hojeIso && (!canal || c.canal === canal))
-    .sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [k, canal, hojeIso]);
-  const novosHoje = useMemo(() => new Set(entrouHoje.map((c) => c.chave)), [entrouHoje]);
-  const quadroNormal = !entrada && !porNumero && !verRobo && !verCampanha && !busca.trim();
   const doGrupo = (id: string) => {
-    if (id === "ENTROU" && quadroNormal) return entrouHoje;
-    const l = filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id && !(quadroNormal && novosHoje.has(c.chave)));
+    const l = filtrados.filter((c) => (porNumero ? (c.canal || "Sem número") : c.coluna) === id);
     // quem teve interação mais recente (cliente, robô ou time) sobe para o topo da coluna
     return l.sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? ""));
   };
   // o robô passou para o time e ninguém assumiu (as filas para assumir ficam na aba Vendas; aqui é só o número e o filtro)
-  const paraPegarTodos = useMemo(() => (k?.itens ?? []).filter((c) => (aguardaTime(c) || pegarBack(c)) && (!canal || c.canal === canal)), [k, canal]);
   const it = k?.itens.find((x) => x.chave === sel) ?? aband?.itens.find((x) => x.chave === sel);
   const chip = (ativo: boolean) => cn("rounded-full px-3 py-1 text-xs font-semibold", ativo ? "bg-marca text-white" : "bg-bloco text-titulo");
   return (
@@ -353,15 +362,16 @@ export default function Vendas() {
           <button type="button" onClick={() => setVisao("geral")} className={chip(visao === "geral")}>Visão geral</button>
           <button type="button" onClick={() => setVisao("entrada")} className={chip(entrada)}>Entrada</button>
         </div>
-        <button type="button" onClick={() => setPosse("")} className={chip(!posse)}>Todos · {(k?.itens ?? []).filter((c) => !c.campanha && c.doTime !== false).length}</button>
-        {(["TIME", "LLM", "CHATFLOW", "SEM"] as PosseTipo[]).map((p) => (
-          <button key={p} type="button" onClick={() => setPosse(p)} className={chip(posse === p)}>{POSSE[p].rotulo} · {contaPosse(p)}</button>))}
-        {eu && <button type="button" onClick={() => setPosse("MEUS")} className={chip(posse === "MEUS")}>Meus</button>}
-        <button type="button" onClick={() => setSoAguarda(!soAguarda)} title="O robô passou para o time e ninguém assumiu"
-          className={cn("rounded-full px-3 py-1 text-xs font-semibold", soAguarda ? "bg-acao text-white" : "bg-destaque-suave text-alerta-texto")}>
-          Aguardando o time · {paraPegarTodos.length}</button>
+        <button type="button" onClick={() => { setFiltroEstado(""); setPosse(""); }} className={chip(!filtroEstado && !posse)}>Todos · {noQuadro.length}</button>
+        {(["ROBO", "ESPERA", "TIME"] as Estado[]).map((e) => (
+          <button key={e} type="button" onClick={() => { setFiltroEstado(filtroEstado === e ? "" : e); setPosse(""); }}
+            className={cn("inline-flex items-center gap-1.5", chip(filtroEstado === e))}>
+            <span className={cn("h-2.5 w-2.5 rounded-full", ESTADO[e].ponto)} />{ESTADO[e].rotulo} · {contaEstado(e)}</button>))}
+        {eu && <button type="button" onClick={() => { setPosse(posse === "MEUS" ? "" : "MEUS"); setFiltroEstado(""); }} className={chip(posse === "MEUS")}>Meus</button>}
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
+        <button type="button" onClick={() => setLista(lista === "lp" ? "" : "lp")} title="Simulou na página e não entrou na conversa. Quando responder, entra no quadro."
+          className={chip(lista === "lp")}>LP sem atendimento · {lpLista.length}</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
           className={chip(verCampanha)}>Foram para campanha · {(k?.itens ?? []).filter((c) => c.campanha).length}</button>
         {gestor && <>
@@ -382,13 +392,10 @@ export default function Vendas() {
           <Button className="h-9 text-sm" onClick={() => setNovo({})}><UserPlus className="h-4 w-4" /> Novo atendimento</Button>
         </div>
       </div>
-      {!entrada && !busca.trim() && !verCampanha && k && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-borda bg-white px-4 py-2 text-sm">
-          <span className="font-semibold text-titulo">{verRobo ? "Mostrando os cards do robô (funil)." : "Com o robô (funil):"}</span>
-          {!verRobo && <span className="text-texto/80">{robo.total} · {robo.por.map((x) => `${x.nome} ${x.n}`).join(" · ") || "nenhum"}</span>}
-          <button type="button" onClick={() => setVerRobo(!verRobo)} className="font-semibold text-marca underline">{verRobo ? "Voltar ao quadro do time" : "Ver os cards"}</button>
-          {k.regraTime && <span className="ml-auto text-xs text-texto/70">Vai para o time: pediu humano, objeção, pedido, contrato atrasado, já com alguém do time, ou quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais.</span>}
-        </div>)}
+      {!entrada && k?.regraTime && (
+        <p className="border-b border-borda bg-white px-4 py-1.5 text-xs text-texto/70">
+          Um cartão por atendimento. Cor = quem está com o cliente. <b className="text-orange-700">Vale transferir</b>: quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais. Contrato em andamento é só leitura.
+        </p>)}
       {gestor && k && <StatusVendedores itens={k.itens} />}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
       {falha && (
@@ -431,6 +438,25 @@ export default function Vendas() {
               {aband && aband.itens.length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nenhum abandonado.</li>}
             </ul>
           </div>
+        ) : lista === "lp" ? (
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
+            <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">LP sem atendimento · {lpLista.length} · simulou na página e não entrou na conversa. Quando responder, entra na Entrada.</p>
+            <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">
+              {lpLista.slice(0, 400).map((c) => (
+                <li key={c.chave}>
+                  <button type="button" onClick={() => setSel(c.chave)} className={cn("grid w-full grid-cols-[110px_minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left text-sm hover:bg-gelo", sel === c.chave && "bg-gelo")}>
+                    <span className="text-xs text-texto/70">último evento<br />{c.ultimaEm ? hora(c.ultimaEm) : "-"}</span>
+                    <span className="min-w-0"><b className="block truncate text-titulo">{c.nome || "Sem nome"}</b><span className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}</span></span>
+                    <span className="truncate text-xs">{[c.valor ? `quer ${moeda(c.valor)}` : "", c.produto].filter(Boolean).join(" · ")}</span>
+                    <span className="flex flex-wrap justify-end gap-1 text-[11px]">
+                      <span className="rounded-full bg-bloco px-1.5 py-0.5 font-semibold text-titulo">não respondeu</span>
+                      {c.calor !== undefined && <span className={cn("rounded-full px-1.5 py-0.5 font-bold", CALOR[c.calor])}>{c.calorRotulo}</span>}
+                    </span>
+                  </button>
+                </li>))}
+              {lpLista.length === 0 && <li className="px-3 py-2 text-sm text-texto/70">Nenhuma simulação sem conversa.</li>}
+            </ul>
+          </div>
         ) : entrada ? (
           <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
             <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Tudo o que entrou nos últimos {k?.dias ?? 3} dias · {entradaLista.length} · do mais novo para o mais antigo</p>
@@ -462,14 +488,13 @@ export default function Vendas() {
             return (
               <section key={col.id} className={cn("flex min-w-0 flex-col rounded-2xl bg-bloco/60 p-1.5", porNumero && "w-72 shrink-0")}>
                 <header className="mb-2 flex items-center justify-between px-1">
-                  <p className="truncate text-sm font-bold text-titulo">{col.id === "ENTROU" && quadroNormal ? "Entrou hoje" : col.nome}</p>
+                  <p className="truncate text-sm font-bold text-titulo">{col.id === "ENTROU" && !porNumero ? "Entrada" : col.nome}</p>
                   <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-titulo">{cs.length}</span>
                 </header>
                 <div className="max-h-[calc(100dvh-210px)] space-y-2 overflow-y-auto pr-0.5">
                   {cs.length === 0 && <p className="px-1 text-xs text-texto/60">Nada aqui.</p>}
                   {cs.slice(0, 150).map((c, i) => (
                     <div key={c.chave}>
-                      {col.id === "ENTROU" && quadroNormal && c.coluna !== "ENTROU" && <p className="px-1 text-[10px] font-semibold uppercase text-texto/60">com o robô · {nomeEtapa[c.coluna]}</p>}
                       {porNumero && (i === 0 || cs[i - 1].coluna !== c.coluna) && <p className="px-1 text-[10px] font-semibold uppercase text-texto/60">{nomeEtapa[c.coluna]}</p>}
                       <CardVenda c={c} minutos={k?.minutos ?? 30} ativo={sel === c.chave} abrir={() => setSel(c.chave)} />
                     </div>))}

@@ -737,12 +737,20 @@ function PotencialMesa({ cpf, aoConsultar }: { cpf: string; aoConsultar: () => v
 const ehMsgWhats = (e: { tipo: string; texto: string }) => e.tipo === "MENSAGEM" && /^(Cliente|Enviada): /.test(e.texto);
 
 /** Conversa do WhatsApp (21/12): a mesma leitura da tela Vendas (Lansip), pelos telefones ligados ao CPF. Só leitura. */
-function ConversaMesa({ f }: { f: Ficha }) {
-  const msgs = f.linhaDoTempo.filter(ehMsgWhats).sort((a, b) => a.quando.localeCompare(b.quando));
+function ConversaMesa({ f, chave }: { f: Ficha; chave?: string }) {
+  // Aberto pela fila do WhatsApp: a conversa vem pelo número do atendimento (o mesmo da tela Vendas), que pode não ser o
+  // celular do cadastro. Sem esse número, ou se ele não tiver mensagens, vale o que a ficha achou pelo CPF.
+  const [doCard, setDoCard] = useState<{ quando: string; texto: string }[]>();
+  useEffect(() => {
+    setDoCard(undefined);
+    if (chave) apiVendas.conversa(soDigitos(chave)).then(setDoCard).catch(() => setDoCard([]));
+  }, [chave]);
+  const daFicha = f.linhaDoTempo.filter(ehMsgWhats);
+  const msgs = [...(doCard && doCard.length ? doCard : daFicha)].sort((a, b) => a.quando.localeCompare(b.quando));
   return (
     <Card className="space-y-2">
       <CardTitle>Conversa · WhatsApp</CardTitle>
-      {msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
+      {chave && !doCard ? <p className="text-sm">Carregando…</p> : msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
         <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
           {msgs.map((m, i) => {
             const cli = m.texto.startsWith("Cliente:");
@@ -904,7 +912,8 @@ export default function Mesa() {
   const [busca, setBusca] = useState("");
   const [cpf, setCpf] = useState<string>();
   const [ficha, setFicha] = useState<Ficha>();
-  const [atend, setAtend] = useState<CardKanban>();   // atendimento do WhatsApp sem CPF aberto na Mesa
+  const [atend, setAtend] = useState<CardKanban>();
+  const [doQuadro, setDoQuadro] = useState<{ cpf: string; chave: string }>();   // cliente aberto pela fila: número do WhatsApp   // atendimento do WhatsApp sem CPF aberto na Mesa
   const [achados, setAchados] = useState<{ cpf: string; nome: string }[]>([]);
   useEffect(() => {
     if (busca.trim().length < 3) { setAchados([]); return; }
@@ -988,7 +997,7 @@ export default function Mesa() {
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
             <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira{esteira.faxina.revisar ? `; ${esteira.faxina.revisar} parados há mais de 90 dias em “Parados para revisar”` : ""}{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>
           )}</p>}
-        <FilaWhatsBack abrir={(c) => { setVisao("operacao"); if (c.cpf) { setAtend(undefined); setCpf(c.cpf); } else { setCpf(undefined); setAtend(c); } }} />
+        <FilaWhatsBack abrir={(c) => { setVisao("operacao"); if (c.cpf) { setAtend(undefined); setDoQuadro({ cpf: c.cpf, chave: c.chave }); setCpf(c.cpf); } else { setCpf(undefined); setAtend(c); } }} />
       </header>
       {visao === "liberacao" ? (
         <div className="p-4"><VisaoLiberacao abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
@@ -1025,7 +1034,7 @@ export default function Mesa() {
             : atend && !cpf ? <AtendimentoSemCpf c={atend} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
+        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} chave={doQuadro && doQuadro.cpf === cpf ? doQuadro.chave : undefined} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
       </div>
       )}
     </div>

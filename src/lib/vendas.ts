@@ -55,6 +55,9 @@ export interface CardKanban {
   manuais: string[];
   ultima: string;
   ultimaEm: string | null;
+  entrouEm?: string | null;
+  /** motor v37: a LLM passou para o time (atlas_pendencia). respondidaEm = 1ª mensagem de atendente depois; null = ninguém respondeu */
+  transferencia?: { motivo: string; rotulo: string; desde: string | null; respondidaEm: string | null } | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
   ultimaDirecao: string;
   semRespostaMin: number | null;
   oportunidadeId: number | null;
@@ -176,8 +179,9 @@ const ex: ItemVenda[] = [
     captura: null, capturaRotulo: "Sem captura", prioridade: 7, produto: "", valorDesejado: null, posse: "", ultimaPergunta: "", naEsteira: null },
 ];
 
-const COLS: Kanban["colunas"] = [{ id: "ENTROU", nome: "Entrou" }, { id: "QUALIFICANDO", nome: "Qualificando" },
-  { id: "NEGOCIACAO", nome: "Negociação" }, { id: "EXTRATO", nome: "Extrato solicitado" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" },
+// como o motor v35+ manda para o quadro: Qualificando e Extrato solicitado são uma coluna só
+const COLS: Kanban["colunas"] = [{ id: "ENTROU", nome: "Entrou" }, { id: "EXTRATO", nome: "Qualificação e extrato" },
+  { id: "NEGOCIACAO", nome: "Negociação" }, { id: "DOCUMENTOS", nome: "Documentos" }, { id: "PEDIDO", nome: "Pedido" },
   { id: "ANDAMENTO", nome: "Contrato em andamento" }];
 const base: Pick<CardKanban, "ticket" | "ticketStatus" | "atendenteId" | "posse" | "manuais" | "ultimaDirecao" | "semRespostaMin" | "oportunidadeId" | "naEsteira" | "captura" | "produto" | "cpf"> = {
   ticket: null, ticketStatus: "", atendenteId: null, posse: "", manuais: [], ultimaDirecao: "OUT", semRespostaMin: null,
@@ -186,10 +190,10 @@ let exKanban: CardKanban[] = [
   { ...base, chave: "2799990001", doTime: true, motivoTime: "Pediu humano", telefone: "2799990001", nome: "José da Silva", cpf: "39053344705", canal: "LP_6805", ticket: "119119", ticketStatus: "pending",
     posse: "HUMANO", responsavel: "Time (sem nome)", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS", "Pediu humano"], ultima: "Quero falar com alguém sobre o empréstimo",
     ultimaEm: ha(144), ultimaDirecao: "IN", semRespostaMin: 144, captura: "DESVIADO_HUMANO", calor: 1, calorRotulo: "Morno" },
-  { ...base, chave: "2799990002", doTime: true, motivoTime: "Quente e parado", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "QUALIFICANDO", calor: 2, calorRotulo: "Quente",
+  { ...base, chave: "2799990002", doTime: true, motivoTime: "Quente e parado", telefone: "2799990002", nome: "Maria", canal: "CAMP_6500", ticket: "119140", responsavel: "LLM", posseTipo: "LLM", coluna: "EXTRATO", calor: 2, calorRotulo: "Quente",
     etiquetas: ["INSS"], ultima: "quanto consigo?", ultimaEm: ha(52), ultimaDirecao: "IN", semRespostaMin: 52, captura: "AGUARDANDO_CPF" },
   { ...base, chave: "2788887777", doTime: false, motivoTime: "", telefone: "27988887777", nome: "Antônio Pereira", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
-    etiquetas: ["INSS", "Follow 24h", "Atuação (robô)"], ultima: "", ultimaEm: ha(300), oportunidadeId: 51, calor: 0, calorRotulo: "Frio" },
+    etiquetas: ["INSS", "Follow 24h", "Atuação (robô)"], ultima: "", ultimaDirecao: "", ultimaEm: ha(300), oportunidadeId: 51, calor: 0, calorRotulo: "Frio" },
   { ...base, chave: "2799990010", doTime: false, motivoTime: "", telefone: "2799990010", nome: "", canal: "RECEPTIVO_6597", ticket: "119201", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",
     etiquetas: [], ultima: "oi, vi o anúncio", ultimaEm: ha(12), ultimaDirecao: "IN", semRespostaMin: 12, produto: "" },
   { ...base, chave: "2799990004", doTime: false, motivoTime: "", telefone: "2799990004", nome: "Luiz Fernando", canal: "HUMANO_2686", ticket: "119300", atendenteId: "7", responsavel: "LLM", posseTipo: "LLM",
@@ -211,7 +215,7 @@ let exKanban: CardKanban[] = [
     atendenteId: "9", responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Analisando proposta", "Volta 2026-12-22 15:30"],
     ultima: "Pode mandar que eu vejo com meu filho", ultimaEm: ha(42), ultimaDirecao: "IN", semRespostaMin: 42, calor: 2, calorRotulo: "Quente" },
   { ...base, chave: "2799990043", doTime: true, motivoTime: "Com o time", telefone: "2799990043", nome: "Antônio Ferreira", canal: "LP_6805", ticket: "119290",
-    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "QUALIFICANDO", etiquetas: ["INSS"], manuais: ["Enviado por Carrera"],
+    responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "EXTRATO", etiquetas: ["INSS"], manuais: ["Enviado por Carrera"],
     ultima: "Quero ver a portabilidade", ultimaEm: ha(5), ultimaDirecao: "IN", semRespostaMin: 5 },
   { ...base, chave: "2799990044", doTime: true, motivoTime: "Com o time", telefone: "2799990044", nome: "", cpf: "98765432100", canal: "CAMP_6622", ticket: "119291",
     responsavel: "Juliana Scopel", posseTipo: "TIME", coluna: "NEGOCIACAO", etiquetas: ["INSS"], manuais: ["Sem limite no momento", "Volta 2026-12-20 10:00"],

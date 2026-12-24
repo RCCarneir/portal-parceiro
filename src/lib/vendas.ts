@@ -101,7 +101,9 @@ export const semDono = (c: CardKanban) => !(c.posseTipo === "TIME" && !!c.respon
 export const valePegar = (c: CardKanban) => !c.campanha && semDono(c) && c.ticketStatus !== "closed" && !/^teste\b/i.test((c.nome || "").trim());
 // transferido para a fila do Back Office na Lansip e ninguém atendeu: é do Back office pegar
 // Também vai para o Back office o que tem pedido ou contrato e o robô mandou para a fila de Vendas (o bot ainda erra a fila).
+// Motor v37: a LLM transferiu com pedido em andamento (coluna PEDIDO, motivoTime "Pedido feito"): também é do Back office pegar.
 export const pegarBack = (c: CardKanban) => valePegar(c) && ((c.motivoTime ?? "").startsWith("Na fila Back")
+  || c.motivoTime === "Pedido feito" || c.transferencia?.motivo === "PEDIDO_EM_ANDAMENTO"
   || (((c.motivoTime ?? "").startsWith("Na fila") || c.motivoTime === "Robô passou para o time") && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO")));
 // o robô passou para o time de vendas e ninguém assumiu (contrato e pedido são do Back office)
 export const aguardaTime = (c: CardKanban) => (!!c.doTime || c.etiquetas.includes("Pediu humano")) && valePegar(c) && !pegarBack(c)

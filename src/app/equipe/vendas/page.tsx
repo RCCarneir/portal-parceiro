@@ -99,6 +99,7 @@ function FaseContrato({ x, compacto }: { x: ContratoAndamento; compacto?: boolea
           <Clock className="h-3 w-3" />{parado(x.horas)}{x.atrasado ? " · atrasado" : ""}</span>
       </div>
       <p className={cn("mt-1 text-[11px] uppercase text-texto/80", compacto && "line-clamp-2")}>{x.status}</p>
+      {x.previsao && <p className="mt-0.5 text-[11px] font-semibold text-titulo">Previsto para {x.previsao.split("-").reverse().join("/")}{x.previsaoAviso ? ` · ${x.previsaoAviso}` : ""}</p>}
       {!compacto && (
         <p className="mt-1 text-xs text-titulo">{[x.banco, x.tabela].filter(Boolean).join(" · ")}{x.valor ? ` · ${moeda(x.valor)}` : ""}
           {x.responsavel ? ` · back office: ${x.responsavel}` : ""} · prazo da etapa {x.prazoH} h{x.outros ? ` · +${x.outros} contrato(s)` : ""}</p>)}
@@ -123,6 +124,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
       </div>
       <p className="text-xs text-texto/80">{c.telefone ? fone(c.telefone) : "sem celular"} · {c.canal || "-"}{c.atendenteLansip ? ` · Lansip: ${c.atendenteLansip}` : ""}</p>
       {c.contrato && <div className="mt-1.5"><FaseContrato x={c.contrato} compacto /></div>}
+      {c.transferencia?.resumo && <p className="mt-1 line-clamp-2 rounded-md bg-orange-50 px-1.5 py-1 text-[11px] text-orange-900" title={c.transferencia.resumo}>LLM: {c.transferencia.resumo}</p>}
       {c.ultima && <p className="mt-1 line-clamp-2 text-xs"><MessageCircle className="mr-1 inline h-3 w-3 text-marca" />{c.ultima}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]">
         {parado24 && <span className="rounded-full bg-erro px-1.5 py-0.5 font-bold text-white">Parado {Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5) >= 1 ? `${Math.floor((Date.now() - new Date(c.ultimaEm!).getTime()) / 864e5)} d` : "+24 h"}</span>}
@@ -168,6 +170,12 @@ function Detalhe({ c, equipe, eu, novo, salvo }: { c: CardKanban; equipe: string
           <span className={cn("rounded-full px-2 py-0.5 font-semibold", ESTADO[estadoDo(c)].selo)}>{seloEstado(c)}{c.atendenteLansip || c.atendenteId ? ` · na Lansip: ${c.atendenteLansip || `atendente ${c.atendenteId}`}` : ""}</span>
           {c.etiquetas.map((t) => <span key={t} className="rounded-full bg-bloco px-2 py-0.5 text-titulo">{t}</span>)}
         </div>
+        {c.transferencia && (
+          <div className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-900">
+            <b>A LLM passou para o time: {c.transferencia.rotulo}</b>{c.transferencia.desde ? ` · ${hora(c.transferencia.desde)}` : ""}
+            {c.transferencia.respondidaEm ? ` · time respondeu ${hora(c.transferencia.respondidaEm)}` : " · ninguém respondeu ainda"}
+            {c.transferencia.resumo && <p className="mt-1">{c.transferencia.resumo}</p>}
+          </div>)}
         {c.contrato && (
           <div className="space-y-1">
             <p className="text-sm font-semibold text-titulo">Contrato em andamento</p>

@@ -34,6 +34,8 @@ export type ColunaKanban = "ENTROU" | "QUALIFICANDO" | "NEGOCIACAO" | "EXTRATO" 
 export interface ContratoAndamento {
   etapa: string; fase: string; status: string; banco: string; tabela: string; valor: number; contrato: string;
   responsavel: string; horas: number; atrasado: boolean; prazoH: number; desde: string | null; outros: number;
+  /** motor v40: data prevista (followup_averbacao / Mesa) */
+  previsao?: string | null; previsaoAviso?: string | null;
 }
 export type PosseTipo = "TIME" | "LLM" | "CHATFLOW" | "SEM";
 export interface CardKanban {
@@ -57,7 +59,7 @@ export interface CardKanban {
   ultimaEm: string | null;
   entrouEm?: string | null;
   /** motor v37: a LLM passou para o time (atlas_pendencia). respondidaEm = 1ª mensagem de atendente depois; null = ninguém respondeu */
-  transferencia?: { motivo: string; rotulo: string; desde: string | null; respondidaEm: string | null } | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
+  transferencia?: { motivo: string; rotulo: string; desde: string | null; respondidaEm: string | null; resumo?: string } | null;   // motor v36: quando o lead entrou (Entrou hoje da gestão)
   ultimaDirecao: string;
   semRespostaMin: number | null;
   oportunidadeId: number | null;

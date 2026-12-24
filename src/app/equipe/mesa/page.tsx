@@ -825,12 +825,12 @@ function CaixaPreta({ f }: { f: Ficha }) {
 
 /** Fila do WhatsApp do back office na Mesa (22/12, Carrera): o mesmo "Para pegar · Back office" da tela Vendas, com as
  *  mesmas regras do quadro, e os atendimentos que já estão com você. Assumir grava no quadro (igual à Vendas) e abre o cliente. */
-function FilaWhatsBack({ abrir }: { abrir: (c: CardKanban) => void }) {
+function FilaWhatsBack({ abrir, aoLer }: { abrir: (c: CardKanban) => void; aoLer?: (itens: CardKanban[]) => void }) {
   const [k, setK] = useState<CardKanban[]>();
   const [eu, setEu] = useState("");
   const [pegando, setPegando] = useState("");
   const [falha, setFalha] = useState("");
-  const ler = () => apiVendas.kanban(7).then((r) => { setK(r.itens); setFalha(""); }).catch(() => setFalha("Não foi possível ler a fila do WhatsApp agora."));
+  const ler = () => apiVendas.kanban(7).then((r) => { setK(r.itens); aoLer?.(r.itens); setFalha(""); }).catch(() => setFalha("Não foi possível ler a fila do WhatsApp agora."));
   useEffect(() => { api.eu().then((u) => setEu(u.nome || "")).catch(() => setEu("")); ler(); const t = setInterval(ler, 30_000); return () => clearInterval(t); }, []);
   const pegar = (k ?? []).filter(pegarBack).sort((a, b) => (a.ultimaEm ?? "").localeCompare(b.ultimaEm ?? ""));
   const meus = (k ?? []).filter((c) => !!eu && c.responsavel === eu && (c.coluna === "PEDIDO" || c.coluna === "ANDAMENTO" || (c.motivoTime ?? "").includes("Back")));
@@ -913,6 +913,7 @@ export default function Mesa() {
   const [cpf, setCpf] = useState<string>();
   const [ficha, setFicha] = useState<Ficha>();
   const [atend, setAtend] = useState<CardKanban>();
+  const [cardsWhats, setCardsWhats] = useState<CardKanban[]>([]);   // quadro do WhatsApp (7 dias): acha o número da conversa pelo CPF
   const [doQuadro, setDoQuadro] = useState<{ cpf: string; chave: string }>();   // cliente aberto pela fila: número do WhatsApp   // atendimento do WhatsApp sem CPF aberto na Mesa
   const [achados, setAchados] = useState<{ cpf: string; nome: string }[]>([]);
   useEffect(() => {
@@ -997,7 +998,7 @@ export default function Mesa() {
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (
             <> · Faxina: {esteira.faxina.recusados} recusados e {esteira.faxina.motor} desistências/cancelamentos do motor saíram da esteira{esteira.faxina.revisar ? `; ${esteira.faxina.revisar} parados há mais de 90 dias em “Parados para revisar”` : ""}{esteira.faxina.alertas ? `; ${esteira.faxina.alertas} com selo de recusa para conferir` : ""}</>
           )}</p>}
-        <FilaWhatsBack abrir={(c) => { setVisao("operacao"); if (c.cpf) { setAtend(undefined); setDoQuadro({ cpf: c.cpf, chave: c.chave }); setCpf(c.cpf); } else { setCpf(undefined); setAtend(c); } }} />
+        <FilaWhatsBack aoLer={setCardsWhats} abrir={(c) => { setVisao("operacao"); if (c.cpf) { setAtend(undefined); setDoQuadro({ cpf: c.cpf, chave: c.chave }); setCpf(c.cpf); } else { setCpf(undefined); setAtend(c); } }} />
       </header>
       {visao === "liberacao" ? (
         <div className="p-4"><VisaoLiberacao abrirFicha={(c) => { setCpf(c); setVisao("operacao"); }} /></div>
@@ -1034,7 +1035,8 @@ export default function Mesa() {
             : atend && !cpf ? <AtendimentoSemCpf c={atend} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} chave={doQuadro && doQuadro.cpf === cpf ? doQuadro.chave : undefined} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
+        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} chave={doQuadro && doQuadro.cpf === cpf ? doQuadro.chave
+          : cardsWhats.find((c) => !!c.cpf && soDigitos(c.cpf) === soDigitos(cpf ?? ""))?.chave} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
       </div>
       )}
     </div>

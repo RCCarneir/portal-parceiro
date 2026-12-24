@@ -399,6 +399,14 @@ export default function Vendas() {
         <p className="border-b border-borda bg-white px-4 py-1.5 text-xs text-texto/70">
           Um cartão por atendimento. Cor = quem está com o cliente. <b className="text-orange-700">Vale transferir</b>: quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais. Contrato em andamento é só leitura.
         </p>)}
+      {gestor && !!k?.totalSemCartao && (
+        <details className="border-b border-borda bg-erro-suave px-4 py-2 text-sm text-erro">
+          <summary className="cursor-pointer font-semibold">{k.totalSemCartao} {k.totalSemCartao === 1 ? "cliente escreveu e não tem cartão" : "clientes escreveram e não têm cartão"} (conferência pela Meta, últimos {k.dias} dias)</summary>
+          <ul className="mt-1 space-y-0.5 text-xs text-titulo">
+            {(k.semCartao ?? []).map((x) => (
+              <li key={x.telefone}>{x.ticket ? `#${x.ticket}` : "sem atendimento"} · {fone(x.telefone.replace(/^55(?=\d{10,11}$)/, ""))} · última mensagem {x.ultimaMsgEm ? hora(x.ultimaMsgEm) : "-"}</li>))}
+          </ul>
+        </details>)}
       {gestor && k && <StatusVendedores itens={k.itens} />}
       <NomearAtendentes ids={k?.atendentesSemNome ?? []} feito={carregar} />
       {falha && (

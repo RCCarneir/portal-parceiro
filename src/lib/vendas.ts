@@ -86,6 +86,9 @@ export interface Kanban {
   // regra 1 do legado: recusa/despedida do robô ou do time e o cliente não voltou. Saem do quadro do dia.
   encerrados?: Encerrado[];
   totalEncerrados?: number;
+  /** motor v38: escreveu pela Meta na janela e não tem cartão (conferência de entrada) */
+  semCartao?: { telefone: string; ticket: string | null; ultimaMsgEm: string | null }[];
+  totalSemCartao?: number;
 }
 export interface Encerrado { chave: string; nome: string; ticket: string | null; motivo: string; em: string | null; coluna: ColunaKanban }
 // só gestão: do time e parados há N dias (padrão 3), olhando 7 dias

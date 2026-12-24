@@ -175,6 +175,7 @@ export interface Ficha {
   contratos: { banco: string; parcela: number; saldo: number; pagas: number; prazo: number }[];
   pedidos: { protocolo: string; status: string; valor: number; prazo: number; parceiro?: string }[];
   linhaDoTempo: EventoFicha[];
+  whatsapp?: { telefone: string; ticket: string | null };   // 24/12 (motor v40-mesa): número e ticket da conversa na Lansip
   toques?: { quando: string; tipo: string; rotulo: string }[];   // 21/12: toques da rotina já enviados (zap_envios_log)
   esteira: ItemEsteira[];
   documentos: DocumentoFicha[];

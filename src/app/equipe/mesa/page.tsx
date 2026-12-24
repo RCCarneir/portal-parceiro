@@ -737,7 +737,28 @@ function PotencialMesa({ cpf, aoConsultar }: { cpf: string; aoConsultar: () => v
 const ehMsgWhats = (e: { tipo: string; texto: string }) => e.tipo === "MENSAGEM" && /^(Cliente|Enviada): /.test(e.texto);
 
 /** Conversa do WhatsApp (21/12): a mesma leitura da tela Vendas (Lansip), pelos telefones ligados ao CPF. Só leitura. */
-function ConversaMesa({ f, chave }: { f: Ficha; chave?: string }) {
+// celular com o nono dígito (a Lansip guarda a chave sem ele: DDD + 8)
+const celular11 = (t: string) => { const d = soDigitos(t).replace(/^55(?=\d{10,11}$)/, ""); return d.length === 10 && /[6-9]/.test(d[2]) ? d.slice(0, 2) + "9" + d.slice(2) : d; };
+const foneBonito = (t: string) => {
+  const d = celular11(t);
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : t;
+};
+
+/** Ticket e número da conversa (24/12, Carrera): para achar o cliente no painel da Lansip. Clique copia. */
+function IdWhats({ telefone, ticket }: { telefone?: string; ticket?: string | null }) {
+  const [ok, setOk] = useState("");
+  const copiar = (v: string, q: string) => navigator.clipboard?.writeText(v).then(() => { setOk(q); setTimeout(() => setOk(""), 1500); }).catch(() => {});
+  if (!telefone && !ticket) return <p className="text-xs text-texto/70">Sem número de WhatsApp ligado a este cliente.</p>;
+  const chip = "rounded-full border border-borda bg-gelo px-2.5 py-0.5 text-xs font-semibold text-titulo hover:bg-bloco";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {ticket && <button type="button" className={chip} title="Copiar o ticket" onClick={() => copiar(ticket, "t")}>{ok === "t" ? "Copiado" : `Ticket #${ticket}`}</button>}
+      {telefone && <button type="button" className={chip} title="Copiar o número" onClick={() => copiar(celular11(telefone), "f")}>{ok === "f" ? "Copiado" : foneBonito(telefone)}</button>}
+    </div>
+  );
+}
+
+function ConversaMesa({ f, chave, card }: { f: Ficha; chave?: string; card?: CardKanban }) {
   // Aberto pela fila do WhatsApp: a conversa vem pelo número do atendimento (o mesmo da tela Vendas), que pode não ser o
   // celular do cadastro. Sem esse número, ou se ele não tiver mensagens, vale o que a ficha achou pelo CPF.
   const [doCard, setDoCard] = useState<{ quando: string; texto: string }[]>();
@@ -750,12 +771,13 @@ function ConversaMesa({ f, chave }: { f: Ficha; chave?: string }) {
   return (
     <Card className="space-y-2">
       <CardTitle>Conversa · WhatsApp</CardTitle>
+      <IdWhats telefone={card?.telefone || f.whatsapp?.telefone || f.celular} ticket={card?.ticket || f.whatsapp?.ticket} />
       {chave && !doCard ? <p className="text-sm">Carregando…</p> : msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
         <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
           {msgs.map((m, i) => {
             const cli = m.texto.startsWith("Cliente:");
             return (
-              <li key={i} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-sm shadow-sm", cli ? "self-start bg-white" : "self-end bg-[#d9fdd3]")}>
+              <li key={i} className={cn("max-w-[85%] rounded-xl px-3 py-2 text-sm shadow-sm [overflow-wrap:anywhere]", cli ? "self-start bg-white" : "self-end bg-[#d9fdd3]")}>
                 {m.texto.replace(/^(Cliente|Enviada): /, "")}
                 <span className="block text-right text-[11px] text-texto/60">{dia(m.quando)} {hora(m.quando)}</span>
               </li>
@@ -1035,8 +1057,10 @@ export default function Mesa() {
             : atend && !cpf ? <AtendimentoSemCpf c={atend} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} chave={doQuadro && doQuadro.cpf === cpf ? doQuadro.chave
-          : cardsWhats.find((c) => !!c.cpf && soDigitos(c.cpf) === soDigitos(cpf ?? ""))?.chave} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
+        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} {...(() => {
+          const card = cardsWhats.find((c) => (doQuadro && doQuadro.cpf === cpf ? c.chave === doQuadro.chave : !!c.cpf && soDigitos(c.cpf) === soDigitos(cpf ?? "")));
+          return { chave: doQuadro && doQuadro.cpf === cpf ? doQuadro.chave : card?.chave, card };
+        })()} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>
       </div>
       )}
     </div>

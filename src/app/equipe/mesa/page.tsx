@@ -758,21 +758,56 @@ function IdWhats({ telefone, ticket }: { telefone?: string; ticket?: string | nu
   );
 }
 
+/** Responder pelo CRM (24/12): o motor envia pela Lansip, assinado com o seu nome, e a LLM para de falar nessa conversa.
+ *  Só texto e só até 24 h da última mensagem do cliente (regra do WhatsApp). Desligado no motor, a tela avisa e manda para a Lansip. */
+function ResponderWhats({ cpf, chave, aoEnviar }: { cpf: string; chave?: string; aoEnviar: () => void }) {
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; txt: string }>();
+  useEffect(() => { setTexto(""); setAviso(undefined); }, [cpf, chave]);
+  async function enviar() {
+    if (!texto.trim()) return;
+    setEnviando(true); setAviso(undefined);
+    try {
+      const r = await apiMesa.responder({ cpf, chave, texto: texto.trim() });
+      if (!r.enviado) setAviso({ ok: true, txt: `Ensaio: nada foi enviado. Iria para o ticket #${r.ticket} (final ${r.numeroFinal}) assim: ${r.mensagem}` });
+      else {
+        setTexto(""); aoEnviar();
+        const calou = r.posse === "TOMADA" || r.posse === "JA_HUMANO";
+        setAviso({ ok: calou, txt: `Enviado no ticket #${r.ticket}. A mensagem aparece aqui em instantes.${calou ? " A LLM não fala mais nesta conversa." : " Atenção: a LLM não foi silenciada neste canal; acompanhe pela Lansip."}` });
+      }
+    } catch (e) { setAviso({ ok: false, txt: e instanceof Error ? e.message : "Não foi possível enviar agora." }); } finally { setEnviando(false); }
+  }
+  return (
+    <div className="space-y-1.5">
+      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} maxLength={3000} placeholder="Responder o cliente (vai assinado com o seu nome)"
+        className="w-full resize-y rounded-xl border border-borda bg-white px-3 py-2 text-sm outline-none focus:border-marca" />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-texto/60">Só texto, até 24 h da última mensagem do cliente. Fora disso, use a Lansip.</p>
+        <Button className="h-8 shrink-0 px-3 text-xs" disabled={enviando || !texto.trim()} onClick={enviar}>{enviando ? "Enviando…" : "Enviar"}</Button>
+      </div>
+      {aviso && <p className={cn("text-xs", aviso.ok ? "text-texto/80" : "text-erro")}>{aviso.txt}</p>}
+    </div>
+  );
+}
+
 function ConversaMesa({ f, chave, card }: { f: Ficha; chave?: string; card?: CardKanban }) {
   // Aberto pela fila do WhatsApp: a conversa vem pelo número do atendimento (o mesmo da tela Vendas), que pode não ser o
   // celular do cadastro. Sem esse número, ou se ele não tiver mensagens, vale o que a ficha achou pelo CPF.
   const [doCard, setDoCard] = useState<{ quando: string; texto: string }[]>();
+  const [volta, setVolta] = useState(0);   // releitura depois de responder pelo CRM
+  const num = chave || f.whatsapp?.telefone || "";
+  useEffect(() => { setDoCard(undefined); }, [num]);
   useEffect(() => {
-    setDoCard(undefined);
-    if (chave) apiVendas.conversa(soDigitos(chave)).then(setDoCard).catch(() => setDoCard([]));
-  }, [chave]);
+    if (num) apiVendas.conversa(soDigitos(num)).then(setDoCard).catch(() => setDoCard((x) => x ?? []));
+  }, [num, volta]);
   const daFicha = f.linhaDoTempo.filter(ehMsgWhats);
   const msgs = [...(doCard && doCard.length ? doCard : daFicha)].sort((a, b) => a.quando.localeCompare(b.quando));
   return (
     <Card className="space-y-2">
       <CardTitle>Conversa · WhatsApp</CardTitle>
       <IdWhats telefone={card?.telefone || f.whatsapp?.telefone || f.celular} ticket={card?.ticket || f.whatsapp?.ticket} />
-      {chave && !doCard ? <p className="text-sm">Carregando…</p> : msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
+      {num && !doCard ? <p className="text-sm">Carregando…</p> : msgs.length === 0 ? <p className="text-sm text-texto/70">Sem mensagens no WhatsApp para este cliente.</p> : (
         <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-xl bg-[#efeae2] p-3">
           {msgs.map((m, i) => {
             const cli = m.texto.startsWith("Cliente:");
@@ -785,7 +820,7 @@ function ConversaMesa({ f, chave, card }: { f: Ficha; chave?: string; card?: Car
           })}
         </ol>
       )}
-      <p className="text-xs text-texto/70">Para responder, use a Lansip.</p>
+      <ResponderWhats cpf={f.cpf} chave={chave} aoEnviar={() => { setTimeout(() => setVolta((v) => v + 1), 4000); setTimeout(() => setVolta((v) => v + 1), 12000); }} />
     </Card>
   );
 }

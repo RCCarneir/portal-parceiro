@@ -443,8 +443,33 @@ const exemplo = {
       { titulo: "Conta do pedido", campos: [{ rotulo: "Banco", valor: "001" }, { rotulo: "Agência", valor: "1234" }, { rotulo: "Conta", valor: "98765-0" }, { rotulo: "Tipo", valor: "Corrente" }] },
     ], faltam: ["bairro", "estado civil", "nome do pai"] };
   },
+  /** 24/12: responder o cliente pelo CRM (motor envia pela Lansip, assinado, e marca a conversa como do time). */
+  async responder(c: { cpf?: string; chave?: string; texto: string }): Promise<RespostaWhats> {
+    await espera(300);
+    return { ok: true, enviado: false, modo: "ENSAIO", ticket: "119119", canal: "LP_6805", numeroFinal: "0001", mensagem: `*Você*: ${c.texto}` };
+  },
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
+
+export type RespostaWhats = { ok: boolean; enviado: boolean; modo: "ENSAIO" | "1"; ticket: string; canal: string; numeroFinal: string;
+  mensagem: string; posse?: string; ultimaDoCliente?: string };
+const MOTIVO_RESPOSTA: Record<string, string> = {
+  resposta_pelo_crm_desligada: "O envio pelo CRM ainda está desligado. Responda pela Lansip.",
+  janela_24h_fechada: "Passou de 24 h da última mensagem do cliente: pela regra do WhatsApp, só modelo aprovado. Use a Lansip.",
+  sem_ticket_para_este_cliente: "Não achei o ticket da Lansip deste cliente.",
+  sem_conversa: "Não achei a conversa deste cliente.",
+  texto_vazio_ou_longo: "Escreva a mensagem (até 3.000 caracteres).",
+};
+async function responderReal(c: { cpf?: string; chave?: string; texto: string }): Promise<RespostaWhats> {
+  const r = await fetch("/api/portal/mesa/whatsapp/responder", {
+    method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(c),
+  });
+  if (!r.ok) {
+    const d = String(((await r.json().catch(() => ({}))) as { detail?: unknown }).detail ?? "");
+    throw new Error(MOTIVO_RESPOSTA[d] ?? (d.startsWith("lansip_nao_aceitou") ? "A Lansip não aceitou o envio. Tente pela Lansip." : "Não foi possível enviar agora."));
+  }
+  return (await r.json()) as RespostaWhats;
+}
 
 async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
   const r = await fetch(`/api/portal/mesa${caminho}`, {
@@ -476,6 +501,7 @@ const real: typeof exemplo = {
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),
   dados: (cpf) => chamar(`/ficha/${cpf}/dados`),
+  responder: responderReal,
   anexar: async (cpf, tipo, arquivos) => chamar(`/ficha/${cpf}/documentos`, { tipo, arquivos: await Promise.all(arquivos.map(paraBase64)) }),
 };
 

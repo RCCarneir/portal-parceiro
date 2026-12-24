@@ -21,6 +21,7 @@ import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { apiMesa, type EventoFicha, type Ficha, type Tarefa, type TipoTarefa, TIPOS_TAREFA } from "@/lib/mesa";
 import type { Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
+import { BlocoIn100, ListaDisparos, useDisparos } from "@/components/in100-disparos";
 import {
   aguardaTime, apiVendas, comStatus, contatoDiferente, estacionado, etiquetaDeStatus, motivoDoCard, pegarBack, REGRA_STATUS, statusDoCard,
   STATUS_ATIVOS, STATUS_ESTACIONADOS, faseDoCard as fase, temPedido, voltaDoCard, type CardKanban, type Fase, type Kanban, type StatusVendedor,
@@ -311,6 +312,9 @@ function Conversa({ c }: { c?: CardKanban }) {
 }
 
 export default function MinhaMesa() {
+  const [verDisp, setVerDisp] = useState(false);
+  const disp = useDisparos();
+  const nDisp = (disp.d?.itens ?? []).filter((i) => i.acao === "LIGAR" && !i.contatoPor).length;
   const [k, setK] = useState<Kanban>();
   const [falha, setFalha] = useState("");
   const [eu, setEu] = useState("");
@@ -440,8 +444,15 @@ export default function MinhaMesa() {
             <Button variante="secundario" className="h-9 text-sm" onClick={() => { carregar(); carregarTarefas(); }}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
           </div>
         </div>
-        <StatusTopo meus={meus} filtro={filtro} minutos={minutos} escolher={(f) => { setFiltro(f); setAba("esteira"); }} />
+        <div className="flex items-stretch">
+          <div className="min-w-0 flex-1"><StatusTopo meus={meus} filtro={filtro} minutos={minutos} escolher={(f) => { setFiltro(f); setAba("esteira"); setVerDisp(false); }} /></div>
+          <button type="button" onClick={() => setVerDisp(!verDisp)} title="O lembrete do WhatsApp não chegou ao cliente: ligue para ele"
+            className={cn("my-2 mr-4 shrink-0 rounded-xl border px-2 py-1.5 text-left", verDisp ? "border-erro bg-erro text-white" : nDisp ? "border-erro/40 bg-erro-suave text-erro" : "border-borda bg-white text-titulo")}>
+            <span className="block whitespace-nowrap text-[11px] font-semibold leading-tight">Disparo não chegou</span><b className="text-xl leading-tight">{nDisp}</b></button>
+        </div>
       </div>
+      <BlocoIn100 />
+      {verDisp && <div className="border-b border-borda p-4"><ListaDisparos d={disp.d} registrado={disp.ler} /></div>}
       {perfil !== "VENDAS" && (
         <p className="border-b border-borda bg-white px-4 py-1.5 text-xs text-texto/70">
           A fila do WhatsApp do back office fica na <a href="/equipe/mesa/" className="font-semibold text-marca underline">Mesa</a>, no topo.</p>)}

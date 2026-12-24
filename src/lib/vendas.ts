@@ -269,7 +269,53 @@ const exemplo = {
   async novoAtendimento(_d: { cpf: string; telefone: string; origem: string; nota: string }): Promise<{ ok: boolean; podeSimular: boolean }> {
     await espera(200); return { ok: true, podeSimular: true };
   },
+  async in100(): Promise<In100> {
+    await espera();
+    const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toLocaleDateString("sv-SE"); };
+    return { total: 3, valor: 54000, ligar: 1, itens: [
+      { cpf: "11144477735", nome: "Raquel Souza Lima", valor: 30000, libera: d(0), dias: 0, status: "AGUARDANDO_D1", disparadoEm: null, contato: "Disparo não chegou: Número sem WhatsApp",
+        ticket: null, ultimaMsgCliente: null, ligar: true, semWhatsApp: true, telefones: [
+          { numero: "41998887766", tipo: "CELULAR", fonte: "LEGADO_CELULAR", recusado: true }, { numero: "4133221100", tipo: "FIXO", fonte: "LEGADO_FONECOMERCIAL", recusado: false },
+          { numero: "41999990000", tipo: "CELULAR", fonte: "CADASTRO", recusado: false }] },
+      { cpf: "52998224725", nome: "Sebastião Moreira", valor: 12000, libera: d(1), dias: 1, status: "AGUARDANDO_D1", disparadoEm: ha(600), contato: "Cliente respondeu",
+        ticket: "119060", ultimaMsgCliente: ha(30), ligar: false, semWhatsApp: false, telefones: [{ numero: "27999990011", tipo: "CELULAR", fonte: "CONVERSA", recusado: false }] },
+      { cpf: "39053344705", nome: "José da Silva", valor: 12000, libera: d(5), dias: 5, status: "AGUARDANDO_D1", disparadoEm: null, contato: "Ainda não avisado",
+        ticket: "119119", ultimaMsgCliente: null, ligar: false, semWhatsApp: false, telefones: [{ numero: "27999990001", tipo: "CELULAR", fonte: "CONVERSA", recusado: false }] },
+    ] };
+  },
+  async disparos(): Promise<Disparos> {
+    await espera();
+    return { total: 3, ligar: 2, valorParado: 42377, assumidos: 0, jaEscreveram: 1, dias: 7, itens: [
+      { cpf: "11144477735", nome: "Raquel Souza Lima", frente: "IN100", frenteRotulo: "IN100", motivo: "NUMERO_SEM_WHATSAPP", motivoRotulo: "Número sem WhatsApp", acao: "LIGAR",
+        tipo: "ATLAS_IN100_D89", quando: ha(300), origem: "META_DEPOIS", ticket: null, canal: "", valor: 30000, telefone: "41998887766", contatoPor: "", contatoEm: "",
+        telefones: [{ numero: "41998887766", tipo: "CELULAR", fonte: "LEGADO_CELULAR", recusado: true }, { numero: "4133221100", tipo: "FIXO", fonte: "LEGADO_FONECOMERCIAL", recusado: false }] },
+      { cpf: "16144469802", nome: "Francisca dos Santos Lima", frente: "MESA", frenteRotulo: "Mesa", motivo: "FORA_DA_JANELA_24H", motivoRotulo: "Fora da janela de 24 h", acao: "LIGAR",
+        tipo: "REGUAPED_ASSINATURA", quando: ha(200), origem: "META_DEPOIS", ticket: "119288", canal: "LP_6805", valor: 12377.02, telefone: "27999990042", contatoPor: "", contatoEm: "",
+        telefones: [{ numero: "27999990042", tipo: "CELULAR", fonte: "CONVERSA", recusado: false }] },
+      { cpf: "98765432100", nome: "", frente: "CAMPANHA", frenteRotulo: "Campanha", motivo: "CLIENTE_PAROU_MARKETING", motivoRotulo: "Cliente parou de receber", acao: "NAO_CONTATAR",
+        tipo: "CAMP", quando: ha(900), origem: "META_DEPOIS", ticket: null, canal: "", valor: null, telefone: "", contatoPor: "", contatoEm: "", telefones: [] },
+    ] };
+  },
+  async contatoDisparo(_d: { cpf: string; frente: string }): Promise<{ ok: boolean; contatoPor: string; contatoEm: string }> {
+    await espera(200); return { ok: true, contatoPor: "Você", contatoEm: new Date().toISOString() };
+  },
 };
+
+
+// ---- v40 (24/12): IN100 liberando e Disparo não chegou ----
+export interface OpcaoFone { numero: string; tipo: "CELULAR" | "FIXO" | string; fonte: string; recusado: boolean }
+export interface In100Item {
+  cpf: string; nome: string; valor: number | null; libera: string | null; dias: number | null; status: string; disparadoEm: string | null;
+  contato: string; ticket: string | null; ultimaMsgCliente: string | null; ligar: boolean; semWhatsApp: boolean; telefones: OpcaoFone[];
+}
+export interface In100 { itens: In100Item[]; total: number; valor?: number; ligar?: number }
+export type AcaoDisparo = "LIGAR" | "NAO_CONTATAR" | "INTERNO";
+export interface DisparoItem {
+  cpf: string; nome: string; frente: string; frenteRotulo: string; motivo: string; motivoRotulo: string; acao: AcaoDisparo; tipo: string;
+  quando: string | null; origem: string; ticket: string | null; canal: string; valor: number | null; telefone: string;
+  contatoPor: string; contatoEm: string; telefones: OpcaoFone[];
+}
+export interface Disparos { itens: DisparoItem[]; total: number; ligar?: number; valorParado?: number; assumidos?: number; jaEscreveram?: number; dias?: number }
 
 async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
   const r = await fetch(`/api/portal/mesa/vendas${caminho}`, {
@@ -289,6 +335,9 @@ const real: typeof exemplo = {
   card: (d) => chamar("/card", d),
   atendente: (d) => chamar("/atendente", d),
   novoAtendimento: (d) => chamar("/atendimento", d),
+  in100: () => chamar("/in100"),
+  disparos: () => chamar("/disparos"),
+  contatoDisparo: (d) => chamar("/disparos/contato", d),
 };
 
 export const apiVendas = MODO_REAL ? real : exemplo;

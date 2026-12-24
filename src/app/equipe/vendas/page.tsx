@@ -10,6 +10,7 @@ import { apiVendas, contatoDiferente, enviadoPor, faseDoCard, STATUS_ATIVOS, STA
 import type { EventoFicha } from "@/lib/mesa";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
+import { BlocoIn100, ListaDisparos, useDisparos } from "@/components/in100-disparos";
 
 const hora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -315,7 +316,9 @@ export default function Vendas() {
   useEffect(() => {
     minhasAbas().then((a) => setGestor(a.has("gestao")));
   }, []);
-  const [lista, setLista] = useState<"" | "encerrados" | "abandonados" | "lp">("");
+  const [lista, setLista] = useState<"" | "encerrados" | "abandonados" | "lp" | "disparos">("");
+  const disp = useDisparos();
+  const nDisp = (disp.d?.itens ?? []).filter((i) => i.acao === "LIGAR" && !i.contatoPor).length;
   const [aband, setAband] = useState<Abandonados>();
   useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
   const setVisao = (v: "geral" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
@@ -381,6 +384,8 @@ export default function Vendas() {
         {eu && <button type="button" onClick={() => { setPosse(posse === "MEUS" ? "" : "MEUS"); setFiltroEstado(""); }} className={chip(posse === "MEUS")}>Meus</button>}
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
+        <button type="button" onClick={() => setLista(lista === "disparos" ? "" : "disparos")} title="O lembrete do WhatsApp não chegou ao cliente: o time liga"
+          className={cn("rounded-full px-3 py-1 text-xs font-semibold", lista === "disparos" ? "bg-erro text-white" : nDisp ? "bg-erro-suave text-erro" : "bg-bloco text-titulo")}>Disparo não chegou · {nDisp}</button>
         <button type="button" onClick={() => setLista(lista === "lp" ? "" : "lp")} title="Simulou na página e não entrou na conversa. Quando responder, entra no quadro."
           className={chip(lista === "lp")}>LP sem atendimento · {lpLista.length}</button>
         <button type="button" onClick={() => setVerCampanha(!verCampanha)} title="Passaram do prazo da prospecção sem responder e seguiram para campanha"
@@ -407,6 +412,7 @@ export default function Vendas() {
         <p className="border-b border-borda bg-white px-4 py-1.5 text-xs text-texto/70">
           Um cartão por atendimento. Cor = quem está com o cliente. <b className="text-orange-700">Vale transferir</b>: quente e parado há {k.regraTime.paradoMin} min com {moeda(k.regraTime.valorMin)} ou mais. Contrato em andamento é só leitura.
         </p>)}
+      <BlocoIn100 />
       {gestor && !!k?.totalSemCartao && (
         <details className="border-b border-borda bg-erro-suave px-4 py-2 text-sm text-erro">
           <summary className="cursor-pointer font-semibold">{k.totalSemCartao} {k.totalSemCartao === 1 ? "cliente escreveu e não tem cartão" : "clientes escreveram e não têm cartão"} (conferência pela Meta, últimos {k.dias} dias)</summary>
@@ -427,7 +433,9 @@ export default function Vendas() {
           {" "}<button type="button" onClick={() => window.location.reload()} className="font-semibold underline">Recarregar</button>
         </p>)}
       <div className="flex gap-4 p-4">
-        {lista === "encerrados" ? (
+        {lista === "disparos" ? (
+          <ListaDisparos d={disp.d} gestao={gestor} registrado={disp.ler} />
+        ) : lista === "encerrados" ? (
           <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-borda bg-white">
             <p className="border-b border-borda px-3 py-2 text-sm font-semibold text-titulo">Encerrados nos últimos {k?.dias ?? 3} dias · {k?.totalEncerrados ?? 0} · voltam ao quadro se o cliente escrever de novo</p>
             <ul className="max-h-[calc(100dvh-230px)] divide-y divide-borda overflow-y-auto">

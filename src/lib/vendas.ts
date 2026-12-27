@@ -67,6 +67,10 @@ export interface CardKanban {
   captura: string | null;
   produto: string;
   contrato?: ContratoAndamento | null;
+  /** motor v41: pedido vivo pela leitura da LLM (atlas_pedido_vivo). Atendimento aberto + pedido vivo = coluna Pedido */
+  pedidoVivo?: boolean;
+  /** motor v41: pedido vivo, atendimento aberto e ninguém do time (a LLM não transferiu) */
+  pedidoComRobo?: boolean;
   calor?: number;            // 0 frio (só entrou), 1 morno (respondeu ou deu o CPF), 2 quente (simulou ou viu oferta)
   calorRotulo?: string;
   campanha?: boolean;
@@ -213,7 +217,7 @@ let exKanban: CardKanban[] = [
     contrato: { etapa: "AVERBACAO", fase: "Averbação", status: "AGUARDANDO AVERBAÇÃO DA PORTABILIDADE DIGITAL", banco: "BRB", tabela: "INCONTA > REFIN DA PORTABILIDADE > Tx 1,85 > DIGITAL",
       valor: 12377.02, contrato: "", responsavel: "Milene", horas: 174, atrasado: true, prazoH: 24, desde: ha(174 * 60), outros: 0 } },
   { ...base, chave: "2799990011", doTime: false, motivoTime: "", telefone: "2799990011", nome: "Sebastião Moreira", cpf: "52998224725", canal: "RECEPTIVO_6597", ticket: "119060",
-    responsavel: "LLM", posseTipo: "LLM", coluna: "ANDAMENTO", etiquetas: ["INSS"], naEsteira: "Assinatura", ultima: "Recebi o link, é seguro?", ultimaEm: ha(20),
+    responsavel: "LLM", posseTipo: "LLM", coluna: "PEDIDO", etiquetas: ["INSS", "Pedido com o robô"], pedidoVivo: true, pedidoComRobo: true, naEsteira: "Assinatura", ultima: "Recebi o link, é seguro?", ultimaEm: ha(20),
     contrato: { etapa: "ASSINATURA", fase: "Assinatura", status: "AGUARDANDO ASSINATURA", banco: "FACTA", tabela: "NOVO 84", valor: 5400, contrato: "", responsavel: "Maiara",
       horas: 5, atrasado: false, prazoH: 24, desde: ha(300), outros: 1 } },
   { ...base, chave: "2733332222", doTime: false, motivoTime: "", telefone: "27933332222", nome: "Joana Lemos", canal: "LP_6805", responsavel: "", posseTipo: "SEM", coluna: "ENTROU",

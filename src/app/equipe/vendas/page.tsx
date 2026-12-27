@@ -139,7 +139,7 @@ function CardVenda({ c, minutos, ativo, abrir }: { c: CardKanban; minutos: numbe
         {c.semRespostaMin !== null && (
           <span className={cn("inline-flex items-center gap-0.5 font-bold", atrasado ? "text-erro" : "text-titulo")}><Clock className="h-3 w-3" />{tempo(c.semRespostaMin)}</span>)}
         {[...c.etiquetas, ...c.manuais].map((t) => (
-          <span key={t} className={cn("rounded-full px-1.5 py-0.5", t === "Pediu humano" ? "bg-erro-suave font-semibold text-erro" : c.manuais.includes(t) ? "bg-destaque-suave text-alerta-texto" : "bg-bloco text-titulo")}>{t}</span>))}
+          <span key={t} className={cn("rounded-full px-1.5 py-0.5", t === "Pediu humano" ? "bg-erro-suave font-semibold text-erro" : t === "Pedido com o robô" ? "bg-amber-100 font-semibold text-amber-900" : c.manuais.includes(t) ? "bg-destaque-suave text-alerta-texto" : "bg-bloco text-titulo")}>{t}</span>))}
       </div>
     </button>
   );
@@ -298,6 +298,7 @@ export default function Vendas() {
   const [sel, setSel] = useState<string>();
   const [posse, setPosse] = useState<FiltroPosse>("");
   const [semResp, setSemResp] = useState(false);
+  const [soRobo, setSoRobo] = useState(false);   // motor v41: pedido vivo com o robô, sem transferência
   const [canal, setCanal] = useState("");
   const [busca, setBusca] = useState("");
   const [dias, setDias] = useState(3);
@@ -319,6 +320,7 @@ export default function Vendas() {
   const [lista, setLista] = useState<"" | "encerrados" | "abandonados" | "lp" | "disparos">("");
   const disp = useDisparos();
   const nDisp = (disp.d?.itens ?? []).filter((i) => i.acao === "LIGAR" && !i.contatoPor).length;
+  const nRobo = (k?.itens ?? []).filter((c) => c.pedidoComRobo).length;
   const [aband, setAband] = useState<Abandonados>();
   useEffect(() => { if (lista === "abandonados") apiVendas.abandonados().then(setAband).catch(() => setAband({ itens: [], total: 0, dias: 3 })); }, [lista]);
   const setVisao = (v: "geral" | "entrada") => { setVisaoEstado(v); try { localStorage.setItem("vendas:visao", v); } catch { /* sem armazenamento */ } };
@@ -348,9 +350,10 @@ export default function Vendas() {
       && (!filtroEstado || estadoDo(c) === filtroEstado)
       && (!posse || (posse === "MEUS" ? c.responsavel === eu : c.posseTipo === posse))
       && (!semResp || (c.semRespostaMin !== null && c.semRespostaMin >= (k?.minutos ?? 30)))
+      && (!soRobo || !!c.pedidoComRobo)
       && (!canal || c.canal === canal)
       && (!q || c.nome.toLowerCase().includes(q) || (qd.length >= 3 && (c.telefone.includes(qd) || c.chave.includes(qk) || (c.ticket ?? "").includes(qd) || c.cpf.includes(qd)))));
-  }, [k, posse, semResp, canal, busca, eu, verCampanha, entrada, filtroEstado]);
+  }, [k, posse, semResp, soRobo, canal, busca, eu, verCampanha, entrada, filtroEstado]);
   const entradaLista = useMemo(() => [...filtrados].sort((a, b) => (b.ultimaEm ?? "").localeCompare(a.ultimaEm ?? "")), [filtrados]);
   const noQuadro = useMemo(() => (k?.itens ?? []).filter((c) => !c.campanha && !lpSemConversa(c) && (!canal || c.canal === canal)), [k, canal]);
   const contaEstado = (e: Estado) => noQuadro.filter((c) => estadoDo(c) === e).length;
@@ -384,6 +387,8 @@ export default function Vendas() {
         {eu && <button type="button" onClick={() => { setPosse(posse === "MEUS" ? "" : "MEUS"); setFiltroEstado(""); }} className={chip(posse === "MEUS")}>Meus</button>}
         <button type="button" onClick={() => setSemResp(!semResp)} className={cn("rounded-full px-3 py-1 text-xs font-semibold", semResp ? "bg-erro text-white" : "bg-erro-suave text-erro")}>
           Sem resposta há +{k?.minutos ?? 30} min</button>
+        <button type="button" onClick={() => setSoRobo(!soRobo)} title="Cliente com pedido em andamento, atendimento aberto e a LLM não transferiu para o time"
+          className={cn("rounded-full px-3 py-1 text-xs font-semibold", soRobo ? "bg-amber-600 text-white" : nRobo ? "bg-amber-100 text-amber-900" : "bg-bloco text-titulo")}>Pedido com o robô · {nRobo}</button>
         <button type="button" onClick={() => setLista(lista === "disparos" ? "" : "disparos")} title="O lembrete do WhatsApp não chegou ao cliente: o time liga"
           className={cn("rounded-full px-3 py-1 text-xs font-semibold", lista === "disparos" ? "bg-erro text-white" : nDisp ? "bg-erro-suave text-erro" : "bg-bloco text-titulo")}>Disparo não chegou · {nDisp}</button>
         <button type="button" onClick={() => setLista(lista === "lp" ? "" : "lp")} title="Simulou na página e não entrou na conversa. Quando responder, entra no quadro."

@@ -350,8 +350,58 @@ const MOTIVOS: Partial<Record<Etapa, string[]>> = {
 };
 
 /** Um contrato na ficha, com o botão de status (próximos status pela lógica do Panorama; final e reabrir pedem motivo). */
+/** Ajustar valores do contrato (28/12, pedido do back): retorno da CIP com saldo novo, teimosinha com carência, prazo e parcela.
+ *  O troco é crédito total menos saldo devedor; o valor do contrato na esteira passa a ser o ajustado. */
+function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarregar: () => void; fechar: () => void }) {
+  const a = it.ajustes ?? {};
+  const num = (v?: number) => (v == null ? "" : String(v).replace(".", ","));
+  const [f, setF] = useState({ creditoTotal: num(a.creditoTotal), saldoDevedor: num(a.saldoDevedor), parcela: num(a.parcela),
+    prazo: a.prazo == null ? "" : String(a.prazo), taxa: num(a.taxa), carencia: a.carencia ?? "" });
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+  const lerNum = (v: string) => { const t = v.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return t ? Number(t) : undefined; };
+  const cred = lerNum(f.creditoTotal), saldo = lerNum(f.saldoDevedor);
+  const troco = cred != null && saldo != null ? cred - saldo : undefined;
+  async function salvar(apagar = false) {
+    setSalvando(true); setErro("");
+    try {
+      const v = apagar ? {} : { creditoTotal: cred, saldoDevedor: saldo, parcela: lerNum(f.parcela), prazo: lerNum(f.prazo), taxa: lerNum(f.taxa), carencia: f.carencia.trim() || undefined };
+      if (!apagar && cred != null && saldo != null && saldo > cred) { setErro("O saldo devedor está maior que o crédito total."); return; }
+      await apiMesa.ajustes(it.chave, v); fechar(); recarregar();
+    } catch { setErro("Não foi possível salvar agora. Confira os números."); } finally { setSalvando(false); }
+  }
+  const campo = (k: keyof typeof f, rotulo: string, ph: string) => (
+    <label className="flex flex-col gap-0.5 text-[11px] font-semibold text-titulo">{rotulo}
+      <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} placeholder={ph} inputMode={k === "carencia" ? "text" : "decimal"}
+        className="h-8 w-32 rounded-lg border border-borda bg-white px-2 text-xs font-normal" /></label>
+  );
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-bloco p-2">
+      <div className="flex flex-wrap gap-2">
+        {campo("creditoTotal", "Crédito total (R$)", "ex.: 7.595,00")}
+        {campo("saldoDevedor", "Saldo devedor (R$)", "retorno da CIP")}
+        {campo("parcela", "Parcela (R$)", "ex.: 214,33")}
+        {campo("prazo", "Prazo (meses)", "ex.: 108")}
+        {campo("taxa", "Taxa a.m. (%)", "ex.: 1,80")}
+        {campo("carencia", "Carência", "ex.: sem carência")}
+      </div>
+      <p className="text-xs text-titulo">{troco != null ? <>Troco ao cliente: <b>{moeda(troco)}</b></> : "Com crédito total e saldo devedor, a Mesa calcula o troco."}
+        {it.valorOrigem != null && <span className="text-texto/70"> · valor de origem {moeda(it.valorOrigem)}</span>}</p>
+      <p className="text-[11px] text-texto/70">A data de liberação fica no campo &quot;Previsão de liberação&quot; do contrato.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button className="h-8 text-xs" disabled={salvando} onClick={() => salvar()}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Salvar ajustes</Button>
+        {it.ajustes && <button type="button" disabled={salvando} onClick={() => salvar(true)} className="text-xs font-semibold text-erro hover:underline">Apagar ajustes</button>}
+        <button type="button" onClick={fechar} className="text-xs font-semibold text-texto/70 hover:underline">Fechar</button>
+      </div>
+      {erro && <p className="text-xs text-erro">{erro}</p>}
+    </div>
+  );
+}
+
 function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarregar: () => void; reverter?: () => void }) {
   const [aberto, setAberto] = useState(false);
+  const [ajustando, setAjustando] = useState(false);
+  const [desfazendo, setDesfazendo] = useState(false);
   const [etapa, setEtapa] = useState<Etapa | "">("");
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
@@ -383,7 +433,33 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
           className={cn("inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold", fim ? "ml-auto" : "", aberto ? "border-marca bg-gelo text-marca" : "border-borda bg-white text-marca hover:bg-gelo")}>
           {fim || it.etapa === "REVISAR" ? "Reabrir" : "Mudar status"}
         </button>
+        <button type="button" onClick={() => setAjustando(!ajustando)}
+          className={cn("inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold", ajustando ? "border-marca bg-gelo text-marca" : "border-borda bg-white text-marca hover:bg-gelo")}>
+          Ajustar valores
+        </button>
+        {it.marcadoPor && !desfazendo && (
+          <button type="button" onClick={() => setDesfazendo(true)} className="text-xs font-semibold text-texto/70 hover:text-marca hover:underline">Voltar ao status anterior</button>
+        )}
+        {desfazendo && (
+          <span className="inline-flex items-center gap-2 rounded-lg bg-destaque-suave px-2 py-1 text-xs">
+            Desfazer &quot;{it.etapaNome ?? NOME_ETAPA[it.etapa]}&quot;?
+            <button type="button" className="font-semibold text-marca hover:underline"
+              onClick={() => apiMesa.desfazer(it.chave).then(() => { setDesfazendo(false); recarregar(); }).catch(() => { setDesfazendo(false); setErro("Não foi possível desfazer agora."); })}>Sim, voltar</button>
+            <button type="button" className="font-semibold text-texto/70 hover:underline" onClick={() => setDesfazendo(false)}>Não</button>
+          </span>
+        )}
       </div>
+      {it.ajustes && !ajustando && (
+        <p className="mt-1 text-xs text-titulo">
+          <span className="font-semibold">Ajustado{it.ajustes.por ? ` por ${it.ajustes.por}` : ""}:</span>{" "}
+          {[it.ajustes.creditoTotal != null && `crédito ${moeda(it.ajustes.creditoTotal)}`, it.ajustes.saldoDevedor != null && `saldo ${moeda(it.ajustes.saldoDevedor)}`,
+            it.ajustes.troco != null && `troco ${moeda(it.ajustes.troco)}`, it.ajustes.parcela != null && `parcela ${moeda(it.ajustes.parcela)}`,
+            it.ajustes.prazo != null && `${it.ajustes.prazo} meses`, it.ajustes.taxa != null && `taxa ${String(it.ajustes.taxa).replace(".", ",")}%`,
+            it.ajustes.carencia && `carência: ${it.ajustes.carencia}`].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {ajustando && <AjustesValores it={it} recarregar={recarregar} fechar={() => setAjustando(false)} />}
+      {erro && !aberto && <p className="mt-1 text-xs text-erro">{erro}</p>}
       {!fim && (it.previsao || ["DIGITACAO", "AUMENTO", "TEIMOSINHA", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-titulo">Previsão de liberação:</span>

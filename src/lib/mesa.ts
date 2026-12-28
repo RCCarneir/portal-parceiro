@@ -105,6 +105,8 @@ export interface ItemEsteira {
   resumo?: string;          // 20/12: composição do pedido e a soma (novo + troco da portabilidade)
   rotina?: { desbloqueado?: boolean; anuencia?: boolean };   // conferências marcadas no contrato
   previsaoInss?: boolean;     // 21/12: data do INSS (followup_averbacao), até o time colocar outra
+  ajustes?: AjustesContrato & { por?: string; em?: string; troco?: number | null };   // 28/12: valores ajustados na Mesa
+  valorOrigem?: number;       // valor antes do ajuste (Panorama/motor)
   previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
   rotinaCobrar?: boolean;
   rotinaConferir?: boolean;   // etapa de retorno em diante com marcação faltando (conta no alerta da etapa)   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)
@@ -326,6 +328,12 @@ function comMarcas(it: ItemEsteira): ItemEsteira {
       : { ...it, previsao: undefined, previsaoAviso: undefined, semPrevisao: it.etapa === "TEIMOSINHA" || undefined, ...(it.etapa === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true } : {}) };
   }
   if (it.rotina && rotinaExemplo[it.chave]) it = { ...it, rotina: { ...it.rotina, ...rotinaExemplo[it.chave] } };
+  const aj = ajustesExemplo[it.chave];
+  if (aj && Object.keys(aj).length) {
+    const troco = aj.creditoTotal && aj.saldoDevedor ? Math.round((aj.creditoTotal - aj.saldoDevedor) * 100) / 100 : null;
+    const novo = troco ?? aj.creditoTotal;
+    it = { ...it, ajustes: { ...aj, troco, por: "Você", em: new Date().toISOString() }, ...(novo ? { valor: novo, valorOrigem: it.valor } : {}) };
+  }
   if (it.rotina) it = { ...it, rotinaCobrar: cobrarRotina(it) || undefined,
     rotinaConferir: (ROTINA_COBRAR.includes(it.etapa) && Object.values(it.rotina).some((v) => !v)) || undefined };
   const m = marcadosExemplo[it.chave];
@@ -408,6 +416,8 @@ const exemplo = {
   async marcarStatus(chave: string, etapa: Etapa, motivo: string) { await espera(150); marcadosExemplo[chave] = { etapa, motivo }; return { ok: true }; },
   async previsao(chave: string, data: string) { await espera(150); previsaoExemplo[chave] = data; return { ok: true }; },
   async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
+  async ajustes(chave: string, a: AjustesContrato) { await espera(150); ajustesExemplo[chave] = a; return { ok: true }; },
+  async desfazer(chave: string): Promise<{ ok: boolean; voltouPara: string }> { await espera(150); delete marcadosExemplo[chave]; return { ok: true, voltouPara: "o status anterior" }; },
   async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
   async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
   async liberacao(): Promise<Liberacao> {
@@ -451,6 +461,8 @@ const exemplo = {
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
 
+export type AjustesContrato = { creditoTotal?: number; saldoDevedor?: number; parcela?: number; prazo?: number; taxa?: number; carencia?: string };
+const ajustesExemplo: Record<string, AjustesContrato> = {};
 export type RespostaWhats = { ok: boolean; enviado: boolean; modo: "ENSAIO" | "1"; ticket: string; canal: string; numeroFinal: string;
   mensagem: string; posse?: string; ultimaDoCliente?: string };
 const MOTIVO_RESPOSTA: Record<string, string> = {
@@ -497,6 +509,8 @@ const real: typeof exemplo = {
   pegar: (chave, soltar = false) => chamar("/esteira/pegar", { chave, soltar }),
   rotina: (chave, marcas) => chamar("/esteira/rotina", { chave, ...marcas }),
   previsao: (chave, data) => chamar("/esteira/previsao", { chave, data }),
+  ajustes: (chave, a) => chamar("/esteira/ajustes", { chave, ...a }),
+  desfazer: (chave) => chamar("/esteira/desfazer", { chave }),
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),

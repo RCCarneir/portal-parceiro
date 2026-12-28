@@ -357,6 +357,7 @@ function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarrega
   const num = (v?: number) => (v == null ? "" : String(v).replace(".", ","));
   const [f, setF] = useState({ creditoTotal: num(a.creditoTotal), saldoDevedor: num(a.saldoDevedor), parcela: num(a.parcela),
     prazo: a.prazo == null ? "" : String(a.prazo), taxa: num(a.taxa), carencia: a.carencia ?? "" });
+  const [data, setData] = useState(it.previsao ?? "");   // data de liberação: a LLM informa ao cliente (28/12, motor)
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const lerNum = (v: string) => { const t = v.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return t ? Number(t) : undefined; };
@@ -366,8 +367,12 @@ function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarrega
     setSalvando(true); setErro("");
     try {
       const v = apagar ? {} : { creditoTotal: cred, saldoDevedor: saldo, parcela: lerNum(f.parcela), prazo: lerNum(f.prazo), taxa: lerNum(f.taxa), carencia: f.carencia.trim() || undefined };
-      if (!apagar && cred != null && saldo != null && saldo > cred) { setErro("O saldo devedor está maior que o crédito total."); return; }
-      await apiMesa.ajustes(it.chave, v); fechar(); recarregar();
+      if (!apagar && troco != null && troco <= 0) { setErro("O troco ficou zero ou negativo (saldo devedor igual ou maior que o crédito total). Confira os números: com troco zero a LLM não informa valor ao cliente."); return; }
+      const mudouCarencia = !apagar && f.carencia.trim() !== (a.carencia ?? "").trim();
+      if (mudouCarencia && (!data || data === (it.previsao ?? ""))) { setErro("A carência mudou: informe também a nova data de liberação (a LLM passa essa data ao cliente)."); return; }
+      await apiMesa.ajustes(it.chave, v);
+      if (!apagar && data && data.length === 10 && data !== (it.previsao ?? "")) await apiMesa.previsao(it.chave, data);
+      fechar(); recarregar();
     } catch { setErro("Não foi possível salvar agora. Confira os números."); } finally { setSalvando(false); }
   }
   const campo = (k: keyof typeof f, rotulo: string, ph: string) => (
@@ -385,9 +390,11 @@ function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarrega
         {campo("taxa", "Taxa a.m. (%)", "ex.: 1,80")}
         {campo("carencia", "Carência", "ex.: sem carência")}
       </div>
-      <p className="text-xs text-titulo">{troco != null ? <>Troco ao cliente: <b>{moeda(troco)}</b></> : "Com crédito total e saldo devedor, a Mesa calcula o troco."}
+      <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-titulo">Data de liberação
+        <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="h-8 rounded-lg border border-borda bg-white px-2 text-xs font-normal" />
+        <span className="font-normal text-texto/70">mudou a carência? mude a data também</span></label>
+      <p className={cn("text-xs", troco != null && troco <= 0 ? "font-semibold text-erro" : "text-titulo")}>{troco != null ? (troco <= 0 ? <>Troco {moeda(troco)}: zero ou negativo. Confira o crédito total e o saldo devedor.</> : <>Troco ao cliente: <b>{moeda(troco)}</b></>) : "Com crédito total e saldo devedor, a Mesa calcula o troco."}
         {it.valorOrigem != null && <span className="text-texto/70"> · valor de origem {moeda(it.valorOrigem)}</span>}</p>
-      <p className="text-[11px] text-texto/70">A data de liberação fica no campo &quot;Previsão de liberação&quot; do contrato.</p>
       <div className="flex flex-wrap gap-2">
         <Button className="h-8 text-xs" disabled={salvando} onClick={() => salvar()}>{salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Salvar ajustes</Button>
         {it.ajustes && <button type="button" disabled={salvando} onClick={() => salvar(true)} className="text-xs font-semibold text-erro hover:underline">Apagar ajustes</button>}

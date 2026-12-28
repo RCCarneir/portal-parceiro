@@ -13,6 +13,9 @@ export interface Contrato {
   parcela: number | null;
   prazo: number | null;
   linkAssinatura: string | null;
+  detalhe?: string | null;   // 28/12: o que está acontecendo, pela etapa da Mesa
+  rotulo?: string;           // nome do passo quando a Mesa sabe mais que o status (ex.: Contrato assinado)
+  passo?: number;            // posição na barra quando difere do status
   parceiro: string | null;
   criadoEm: string;
   atualizadoEm: string;
@@ -74,6 +77,9 @@ const exemplo = {
     return [
       { id: "OP-1", status: "AGUARDANDO_ASSINATURA", produto: "INSS", valor: 8000, parcela: 190, prazo: 84,
         linkAssinatura: "#", parceiro: "Scopel Odonto", criadoEm: agora, atualizadoEm: agora },
+      { id: "C-77", status: "PROPOSTA_ENVIADA", produto: "INSS", valor: 6200, parcela: null, prazo: null, linkAssinatura: null, parceiro: null,
+        rotulo: "Contrato assinado", passo: 4, detalhe: "Contrato assinado. Aguardando a data de liberação do INSS. Previsão: 20/01/2027.",
+        criadoEm: "2026-12-10T10:00:00", atualizadoEm: "2026-12-20T10:00:00" },
       { id: "OP-0", status: "PAGA", produto: "INSS", valor: 5200, parcela: 132.4, prazo: 96,
         linkAssinatura: null, parceiro: null, criadoEm: "2026-03-10T10:00:00", atualizadoEm: "2026-03-28T15:20:00" },
     ];

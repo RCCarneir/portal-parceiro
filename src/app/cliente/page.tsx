@@ -79,7 +79,7 @@ function GuardarNoCelular() {
 
 function CartaoContrato({ c }: { c: Contrato }) {
   const s = PARA_CLIENTE[c.status];
-  const passo = ESTEIRA.indexOf(c.status);
+  const passo = c.passo ?? ESTEIRA.indexOf(c.status);
   return (
     <Card className="space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -88,7 +88,7 @@ function CartaoContrato({ c }: { c: Contrato }) {
           <p className="text-2xl font-bold text-titulo">{c.valor != null ? moeda(c.valor) : "—"}</p>
           {c.parcela != null && c.prazo != null && <p className="text-sm">{c.prazo}x de {moeda(c.parcela)}</p>}
         </div>
-        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", s.selo)}>{s.rotulo}</span>
+        <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", c.rotulo ? "bg-gelo text-marca" : s.selo)}>{c.rotulo ?? s.rotulo}</span>
       </div>
       {passo >= 0 && (
         <div aria-label={`Etapa ${passo + 1} de ${ESTEIRA.length}`} className="flex gap-1">
@@ -97,7 +97,8 @@ function CartaoContrato({ c }: { c: Contrato }) {
           ))}
         </div>
       )}
-      {s.faca && <p className="rounded-lg bg-bloco px-3 py-2 text-sm">{s.faca}</p>}
+      {c.detalhe && <p className="flex items-start gap-1.5 text-sm"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-marca" /> {c.detalhe}</p>}
+      {s.faca && !c.rotulo && (c.linkAssinatura || c.status !== "AGUARDANDO_ASSINATURA") && <p className="rounded-lg bg-bloco px-3 py-2 text-sm">{s.faca}</p>}
       {c.status === "AGUARDANDO_DOCUMENTOS" && <ComoFazer tema="extrato" />}
       {c.status === "ANUENCIA" && <ComoFazer tema="anuencia" aberto />}
       {(c.linkAssinatura || c.status === "ANUENCIA" || c.status === "AGUARDANDO_ASSINATURA") && <ComoFazer tema="desbloqueio" />}

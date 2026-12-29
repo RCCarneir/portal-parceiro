@@ -407,7 +407,8 @@ function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarrega
 
 /** Link de assinatura do contrato (28/12): o time cola aqui e o cliente vê o botão "Assinar contrato" no acesso dele. */
 function LinkAssinaturaMesa({ it, recarregar }: { it: ItemEsteira; recarregar: () => void }) {
-  const [link, setLink] = useState(it.linkAssinatura ?? "");
+  const doBanco = !!it.linkAssinatura && it.linkFonte !== undefined && it.linkFonte !== "Mesa";
+  const [link, setLink] = useState(doBanco ? "" : it.linkAssinatura ?? "");
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -424,11 +425,11 @@ function LinkAssinaturaMesa({ it, recarregar }: { it: ItemEsteira; recarregar: (
       <span className="font-semibold text-titulo">Link de assinatura:</span>
       <input type="url" value={link} onChange={(e) => { setLink(e.target.value); setOk(false); }} placeholder="https://… (cole o link do banco)"
         className="h-8 min-w-0 flex-1 rounded-lg border border-borda bg-white px-2 text-xs" />
-      <button type="button" disabled={salvando || link.trim() === (it.linkAssinatura ?? "")} onClick={() => salvar(link)}
+      <button type="button" disabled={salvando || (doBanco ? !link.trim() : link.trim() === (it.linkAssinatura ?? ""))} onClick={() => salvar(link)}
         className="rounded-lg bg-marca px-2.5 py-1 font-semibold text-white hover:opacity-90 disabled:opacity-40">Salvar</button>
-      {it.linkAssinatura && <button type="button" disabled={salvando} onClick={() => { setLink(""); salvar(""); }} className="font-semibold text-erro hover:underline">Apagar</button>}
+      {it.linkAssinatura && !doBanco && <button type="button" disabled={salvando} onClick={() => { setLink(""); salvar(""); }} className="font-semibold text-erro hover:underline">Apagar</button>}
       <span className="basis-full text-texto/70">
-        {ok ? "Salvo. " : ""}{it.linkAssinatura ? `O cliente vê o botão "Assinar contrato" no acesso dele${it.linkPor ? ` · colocado por ${it.linkPor}` : ""}.`
+        {ok ? "Salvo. " : ""}{doBanco ? <>Veio da digitação ({it.linkFonte}): <a href={it.linkAssinatura} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-marca hover:underline">{it.linkAssinatura}</a>. O cliente já vê este link. Cole outro só se o banco mandou um novo.</> : it.linkAssinatura ? `O cliente vê o botão "Assinar contrato" no acesso dele${it.linkPor ? ` · colocado por ${it.linkPor}` : ""}.`
           : "O cliente vê o botão \"Assinar contrato\" no acesso dele enquanto o contrato estiver em Assinatura."}
       </span>
       {erro && <span className="basis-full text-erro">{erro}</span>}

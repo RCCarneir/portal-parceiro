@@ -109,6 +109,7 @@ export interface ItemEsteira {
   valorOrigem?: number;       // valor antes do ajuste (Panorama/motor)
   linkAssinatura?: string;    // 28/12: link de assinatura colocado na Mesa (vai para o acesso do cliente)
   linkPor?: string;
+  linkFonte?: string;         // 29/12: Mesa (colado pelo time) ou de onde a digitação gravou (painel, Facta, Soma, QI)
   previsaoPadrao?: boolean;   // Aumento: 20/01 seguinte à entrada, até o time colocar outra data
   rotinaCobrar?: boolean;
   rotinaConferir?: boolean;   // etapa de retorno em diante com marcação faltando (conta no alerta da etapa)   // passou de D+1 na etapa sem as marcações (etapas de retorno em diante)

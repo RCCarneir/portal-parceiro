@@ -381,6 +381,17 @@ export default function MinhaMesa() {
     } catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível agora."); } finally { setPegando(""); }
   };
 
+  // 29/12 (Carrera): atalho da Mesa (/equipe/minha-mesa/?cpf=...[&reversao=1]) abre o cliente aqui para consultar e emitir
+  const [reversao, setReversao] = useState<{ contrato: string; rotulo: string }>();
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const c = soDigitos(q.get("cpf") ?? "");
+    if (c.length !== 11) return;
+    setSel(undefined); setCpfAvulso(c); setAba("esteira");
+    if (q.get("reversao")) {
+      try { const r = JSON.parse(localStorage.getItem("mesa:reversao") || "null"); if (r && r.cpf === c && Date.now() - r.em < 2 * 3600e3) setReversao(r); } catch { /* sem reversão */ }
+    }
+  }, []);
   const card = (k?.itens ?? []).find((x) => x.chave === sel);
   const cpf = card ? (card.cpf || cpfDigitado[card.chave] || "") : (cpfAvulso ?? "");
   const lerFicha = useCallback(() => { if (cpf) apiMesa.ficha(cpf).then(setFicha).catch(() => setFicha(undefined)); else setFicha(undefined); }, [cpf]);
@@ -551,6 +562,9 @@ export default function MinhaMesa() {
               )}
             </Card>
 
+            {reversao && cpf === cpfAvulso && (
+              <p className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-alerta-texto"><b>Pedido de reversão</b> do contrato {reversao.contrato} ({reversao.rotulo}). Consulte o potencial e emita: o pedido sai marcado como reversão.</p>
+            )}
             <Potencial cpf={cpf} sim={cpf ? sims[cpf] : undefined} consultar={consultar} consultando={consultando} falha={falhaSim} />
 
             <Agendar cpf={cpf} eu={eu} feito={() => { carregarTarefas(); lerFicha(); }} />
@@ -584,7 +598,7 @@ export default function MinhaMesa() {
                       <ul className="mt-1 space-y-1 text-sm">{ficha.beneficios.map((b, i) => (
                         <li key={i}><b className="text-titulo">{b.especie}</b>{b.nbFinal ? ` · final ${b.nbFinal}` : ""} · margem livre {moeda(b.margemLivre)}{b.banco ? ` · recebe no ${b.banco}` : ""}</li>))}</ul>
                     </div>)}
-                  <a href={`/equipe/mesa/?cpf=${ficha.cpf}`} className="inline-flex text-sm font-semibold text-marca underline">Abrir a ficha completa na Mesa</a>
+                  <a href={`/equipe/mesa/?cpf=${ficha.cpf}`} className="inline-flex text-sm font-semibold text-marca underline">Ver o status dos pedidos na Mesa</a>
                 </Card>
                 <Historico f={ficha} recarregar={lerFicha} />
               </div>
@@ -593,6 +607,7 @@ export default function MinhaMesa() {
         </main>
 
         <aside className="space-y-4">
+          <div id="mesa-tabelas-pedido" className="empty:hidden" />
           <Conversa c={card} />
           {card && card.ultimaDirecao === "IN" && card.semRespostaMin !== null && card.semRespostaMin >= minutos && (
             <p className="inline-flex items-center gap-1.5 rounded-lg bg-erro-suave px-3 py-2 text-sm font-semibold text-erro"><Send className="h-4 w-4" /> Cliente esperando resposta há {tempo(card.semRespostaMin)}.</p>

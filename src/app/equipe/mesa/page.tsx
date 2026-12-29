@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DadosFicha, DocumentosFicha, Grupos } from "@/components/ficha-cliente";
-import { AlertTriangle, Banknote, RefreshCw, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, EyeOff, IdCard, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Video, X, XCircle } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, EyeOff, IdCard, Layers, ListTodo, Loader2, MessageCircle, Phone, Plus, Search, ShieldAlert, Video, X, XCircle } from "lucide-react";
 import { Marca } from "@/components/marca";
-import { ResultadoSimulacao } from "@/components/resultado-simulacao";
 import { api } from "@/lib/api";
 import { apiVendas, pegarBack, type CardKanban } from "@/lib/vendas";
-import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { minhasAbas, type Aba } from "@/lib/acessos";
@@ -241,7 +239,7 @@ function ReversaoDialog({ f, it, fechar, recarregar }: { f: Ficha; it: ItemEstei
     const rotulo = o?.motivos[motivo] ?? motivo;
     localStorage.setItem("mesa:reversao", JSON.stringify({ cpf: f.cpf, contrato, motivo, nota: texto.trim(), rotulo, em: Date.now() }));
     await apiMesa.registrar(f.cpf, "NOTA", `Reversão do contrato ${contrato} (${rotulo}): ${texto.trim()}`).catch(() => undefined);
-    window.open(`/parceiro/simular/?cpf=${f.cpf}`, "_blank", "noopener");
+    window.open(`/equipe/minha-mesa/?cpf=${f.cpf}&reversao=1`, "_blank", "noopener");   // 29/12 (Carrera): pedido novo e reversão saem de Vendas
     recarregar(); fechar();
   }
   return (
@@ -267,7 +265,7 @@ function ReversaoDialog({ f, it, fechar, recarregar }: { f: Ficha; it: ItemEstei
         </label>
         <div className="flex justify-end gap-2">
           <Button variante="secundario" className="h-10 text-sm" onClick={fechar}>Cancelar</Button>
-          <Button className="h-10 text-sm" disabled={!pronto} onClick={seguir}>Continuar para a simulação</Button>
+          <Button className="h-10 text-sm" disabled={!pronto} onClick={seguir}>Continuar em Vendas</Button>
         </div>
       </div>
     </div>
@@ -810,7 +808,7 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
             <div className="mt-2"><Grupos grupos={f.propostas} /></div>
           </details>
         )}
-        <PotencialMesa cpf={f.cpf} aoConsultar={() => registrar("NOTA", "Refez a análise de crédito na Mesa (consulta no INSS)")} />
+        <AtalhoVendas cpf={f.cpf} />
         {f.esteira.some((x) => FINAIS.includes(x.etapa)) && (
           <details className="rounded-lg border border-borda bg-bloco/50 px-2.5 py-1.5">
             <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">
@@ -897,37 +895,14 @@ function FichaCliente({ f, recarregar, aoAgendar }: { f: Ficha; recarregar: () =
   );
 }
 
-/** Potencial de crédito na Mesa (21/12): a mesma simulação do parceiro e da tela Vendas, para o back office refazer a análise.
- *  Só consulta no clique (usa o INSS) e fica registrado na linha do tempo. */
-function PotencialMesa({ cpf, aoConsultar }: { cpf: string; aoConsultar: () => void }) {
-  const [sim, setSim] = useState<Simulacao>();
-  const [consultando, setConsultando] = useState(false);
-  const [falha, setFalha] = useState("");
-  useEffect(() => { setSim(undefined); setFalha(""); }, [cpf]);
-  async function consultar() {
-    setConsultando(true); setFalha("");
-    try { setSim(await api.simular(cpf)); aoConsultar(); }
-    catch (e) { setFalha(e instanceof Error ? e.message : "Não foi possível consultar agora."); }
-    finally { setConsultando(false); }
-  }
+/** 29/12 (Carrera): a Mesa conduz status e evolução dos pedidos; limite, reconsulta e pedido novo ficam em Vendas (Minha mesa). */
+function AtalhoVendas({ cpf }: { cpf: string }) {
   return (
-    <details className="rounded-xl border border-borda bg-bloco/40 p-2.5" open={!!sim || consultando}>
-      <summary className="cursor-pointer text-xs font-bold uppercase tracking-wide text-titulo">Potencial de crédito · refazer análise</summary>
-      <div className="mt-2 space-y-2">
-        {!sim ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button className="h-10 text-sm" carregando={consultando} onClick={consultar}>Ver potencial do cliente</Button>
-            <span className="text-xs text-texto/70">Consulta o benefício no INSS agora: novo, portabilidade e aumento, a mesma conta da simulação do parceiro.</span>
-          </div>
-        ) : (
-          <>
-            <div className="flex justify-end"><Button variante="secundario" className="h-9 text-sm" carregando={consultando} onClick={consultar}><RefreshCw className="h-4 w-4" /> Consultar de novo</Button></div>
-            <ResultadoSimulacao key={`${sim.id}-${sim.criadaEm}`} sim={sim} embutido />
-          </>
-        )}
-        {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
-      </div>
-    </details>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borda bg-bloco/40 p-2.5">
+      <span className="text-sm"><b className="text-titulo">Limite, reconsulta e pedido novo</b> ficam em Vendas.</span>
+      <a href={`/equipe/minha-mesa/?cpf=${cpf}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-borda bg-white px-3 text-sm font-semibold text-marca hover:bg-gelo">
+        <ExternalLink className="h-4 w-4" /> Abrir em Vendas</a>
+    </div>
   );
 }
 

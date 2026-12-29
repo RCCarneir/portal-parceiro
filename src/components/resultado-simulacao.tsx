@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { PassosDepoisDoPedido } from "@/components/passos-depois";
 import { ComoFazer } from "@/components/como-fazer";
@@ -94,6 +95,38 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
       )}
     </div>
   );
+}
+
+/** Bloco de portabilidade/aumento: uma linha por contrato, só a oferta do motor até ele mandar a lista por contrato/benefício. */
+function BlocoFixo({ titulo, itens }: { titulo: string; itens: { de: string; para: string; valor: number }[] }) {
+  return (
+    <div className="space-y-0.5">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-texto/70">{titulo}</p>
+      <div className="rounded-lg bg-bloco/60 px-2.5 py-1.5 text-xs">
+        {itens.map((x, i) => (
+          <div key={i} className="flex items-baseline justify-between gap-2 border-b border-borda/60 py-1 last:border-0">
+            <span className="min-w-0 truncate"><b className="text-titulo">{x.de}</b>{x.para ? <span className="text-texto/70"> → {x.para}</span> : null}</span>
+            <span className="whitespace-nowrap font-semibold tabular-nums text-titulo">{moeda(x.valor)}</span>
+          </div>
+        ))}
+        <p className="pt-0.5 text-[11px] text-texto/60">Tabela do motor · outras opções quando o motor mandar a lista.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Mesa larga: o quadro "Tabelas do pedido" vai para a coluna da direita (29/12, Carrera). Abaixo de 1280px fica no resumo. */
+function useAlvoLateral(ativo: boolean) {
+  const [alvo, setAlvo] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!ativo) return;
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const ver = () => setAlvo(mq.matches ? document.getElementById("mesa-tabelas-pedido") : null);
+    ver(); const t = setTimeout(ver, 300);
+    mq.addEventListener("change", ver);
+    return () => { clearTimeout(t); mq.removeEventListener("change", ver); };
+  }, [ativo]);
+  return alvo;
 }
 
 export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; onNova?: () => void; embutido?: boolean }) {
@@ -208,6 +241,35 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
       detalhe: `Pré-digitação · ${mc.prazo}x de ${moeda(mc.parcela)} · sai no reajuste` });
   }
   // o total é o que o cliente recebe hoje; o aumento aparece à parte
+  const alvoLateral = useAlvoLateral(equipe);
+  const novosRes = resumo.filter((r) => r.tipo === "NOVO");
+  const portsRes = embutido || equipe ? contratos.filter((c) => contratosMarcados.has(c.id)) : [];
+  const trocadas = novosRes.filter((r) => escolhas[r.beneficio]).length;
+  const nBlocos = novosRes.length + portsRes.length + (mc && comAumento ? 1 : 0);
+  const quadroTabelas = equipe && nBlocos > 0 ? (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-bold text-titulo">Tabelas do pedido · {nBlocos}</p>
+        <span className={cn("text-xs", trocadas ? "font-semibold text-alerta-texto" : "text-texto/70")}>{trocadas ? `${trocadas} trocada${trocadas > 1 ? "s" : ""}` : "todas a do motor"}</span>
+      </div>
+      {novosRes.map((r) => {
+        const base = baseNovo[r.beneficio];
+        return (
+          <div key={`tab-${r.beneficio}`} className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-texto/70">Novo · {r.rotulo.replace(/^Benefício /, "")}</p>
+            <EscolhaTabela cpf={sim.cpf} prazo={base?.prazo ?? 0} valorLinha={base?.valor ?? r.valor} escolha={escolhas[r.beneficio]}
+              escolher={(e) => setEscolhas((a) => { const n = { ...a }; if (e) n[r.beneficio] = e; else delete n[r.beneficio]; return n; })} />
+          </div>
+        );
+      })}
+      {[...new Set(portsRes.map((c) => c.beneficio ?? chaveUnica))].map((ben) => {
+        const cs = portsRes.filter((c) => (c.beneficio ?? chaveUnica) === ben);
+        return <BlocoFixo key={`port-${ben}`} titulo={`Portabilidade · ${bens.length ? rotuloBen(ben).replace(/^Benefício /, "") : "contratos"} · ${cs.length}`}
+          itens={cs.map((c) => ({ de: String(c.bancoAtual || `contrato ${c.id}`), para: `${an?.portabilidade?.banco || "motor"}${c.novoPrazo ? ` ${c.novoPrazo}x` : ""}`, valor: c.troco }))} />;
+      })}
+      {mc && comAumento && <BlocoFixo titulo="Aumento no reajuste" itens={[{ de: mc.banco || "Banco do motor", para: `${mc.prazo}x de ${moeda(mc.parcela)}`, valor: mc.valor }]} />}
+    </div>
+  ) : null;
   const totalPedido = resumo.filter((r) => r.tipo !== "AUMENTO").reduce((t, r) => t + r.valor, 0);
   // Minha mesa (embutido): a linha da portabilidade abre na seta e mostra cada contrato (um contrato, uma jornada), como na
   // composição da Mesa. O pedido segue igual: uma linha de portabilidade por benefício, com os contratos marcados.
@@ -524,16 +586,9 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                       </li>
                     ))}
                   </ul>
-                  {equipe && resumo.filter((r) => r.tipo === "NOVO").map((r) => {
-                    const base = baseNovo[r.beneficio];
-                    return (
-                      <div key={`tab-${r.beneficio}`}>
-                        {resumo.filter((x) => x.tipo === "NOVO").length > 1 && <p className="text-[11px] font-semibold text-titulo">{r.rotulo}</p>}
-                        <EscolhaTabela cpf={sim.cpf} prazo={base?.prazo ?? 0} valorLinha={base?.valor ?? r.valor} escolha={escolhas[r.beneficio]}
-                          escolher={(e) => setEscolhas((a) => { const n = { ...a }; if (e) n[r.beneficio] = e; else delete n[r.beneficio]; return n; })} />
-                      </div>
-                    );
-                  })}
+                  {quadroTabelas && (alvoLateral ? createPortal(<Card className="space-y-2">{quadroTabelas}</Card>, alvoLateral)
+                    : quadroTabelas)}
+                  {quadroTabelas && alvoLateral && <p className="text-xs text-texto/80">Tabelas no quadro ao lado: {trocadas ? `${trocadas} trocada${trocadas > 1 ? "s" : ""}` : "todas a do motor"}.</p>}
                   <div className="flex items-end justify-between border-t border-borda pt-2">
                     <span className="text-sm font-medium">{mc ? "Total hoje" : "Total para o cliente"}</span>
                     <span className="text-2xl font-bold text-titulo">{moeda(totalPedido)}</span>

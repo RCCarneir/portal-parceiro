@@ -1042,7 +1042,7 @@ function ToquesMesa({ f }: { f: Ficha }) {
   );
 }
 
-/** Caixa preta: regras aplicadas e tabelas por banco, para reversão (só o time vê). */
+/** Caixa preta: regras aplicadas (só o time vê). As tabelas foram para o quadro "Tabelas do pedido" (29/12). */
 function CaixaPreta({ f }: { f: Ficha }) {
   const ic = { OK: <Check className="h-4 w-4 text-sucesso-texto" />, ALERTA: <AlertTriangle className="h-4 w-4 text-alerta-texto" />, BLOQUEOU: <XCircle className="h-4 w-4 text-erro" /> };
   return (
@@ -1055,23 +1055,6 @@ function CaixaPreta({ f }: { f: Ficha }) {
             <span><b className="text-titulo">{r.regra}</b><br />{r.detalhe}</span>
           </div>
         ))}
-      </Card>
-      <Card className="space-y-2">
-        <CardTitle>Tabelas por banco</CardTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead><tr className="text-left text-texto/70"><th className="py-1 pr-2">Banco · tabela</th><th className="px-1.5">Prazo</th><th className="px-1.5">Coef.</th><th className="px-1.5">Juros</th><th className="pl-1.5 text-right">Valor</th></tr></thead>
-            <tbody>
-              {f.caixaPreta.tabelas.map((t, i) => (
-                <tr key={i} className={cn("border-t border-borda align-top", t.motivo && "text-texto/60")}>
-                  <td className="py-1.5"><b className="text-titulo">{t.banco}</b><br />{t.tabela}{t.motivo && <><br /><span className="text-erro">{t.motivo}</span></>}</td>
-                  <td className="px-1.5">{t.prazo}x</td><td className="px-1.5">{t.coeficiente.toFixed(5)}</td><td className="px-1.5">{t.taxa != null ? `${t.taxa.toFixed(2)}%` : "-"}</td>
-                  <td className="whitespace-nowrap pl-1.5 text-right font-semibold">{t.valor ? moeda(t.valor) : "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </Card>
     </div>
   );
@@ -1290,7 +1273,7 @@ export default function Mesa() {
             : atend && !cpf ? <AtendimentoSemCpf c={atend} />
             : aba !== "agenda" && <Card><p className="text-sm">Escolha um contrato na esteira (ou uma tarefa em &ldquo;Meu dia&rdquo;) para abrir a ficha.</p></Card>}
         </main>
-        <aside className="space-y-4">{ficha && <><ConversaMesa f={ficha} {...(() => {
+        <aside className="space-y-4">{ficha && <><div id="mesa-tabelas-pedido" className="empty:hidden" /><ConversaMesa f={ficha} {...(() => {
           const card = cardsWhats.find((c) => (doQuadro && doQuadro.cpf === cpf ? c.chave === doQuadro.chave : !!c.cpf && soDigitos(c.cpf) === soDigitos(cpf ?? "")));
           return { chave: doQuadro && doQuadro.cpf === cpf ? doQuadro.chave : card?.chave, card };
         })()} /><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}</aside>

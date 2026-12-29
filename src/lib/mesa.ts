@@ -201,11 +201,13 @@ const CLIENTES = [
   { cpf: "52998224725", nome: "Berenice Alves" },
   { cpf: "12345678909", nome: "Hilda Pereira" },
   { cpf: "98765432100", nome: "João Martins" },
+  { cpf: "41700000802", nome: "Celina Prado" },   // exemplo: vários pedidos de uma vez (novo + 8 portabilidades + aumento)
 ];
 const T = (id: number, tipo: TipoTarefa, titulo: string, quando: string, ci: number, statusCaso: StatusCaso, origem: "MOTOR" | "MANUAL" = "MANUAL", setor: Setor = "BACK_OFFICE", responsavel = "Maiara"): Tarefa =>
   ({ id: `T${id}`, tipo, titulo, quando, responsavel, setor, origem, feita: false, cliente: CLIENTES[ci], statusCaso });
 
 let tarefasExemplo: Tarefa[] = [
+  T(90, "RETORNO", "Montar o pedido: novo, portabilidades e aumento", hoje(10, 30), 6, "ACEITOU"),
   T(1, "DESBLOQUEIO", "Assinou ontem; falta desbloqueio no Meu INSS", hoje(9, 0, -1), 2, "DESBLOQUEIO", "MOTOR"),
   T(2, "RETORNO", "Ligar: confirmar portabilidade + refin", hoje(11, 27), 0, "ACEITOU"),
   T(3, "DOCUMENTO", "Extrato recusado (não é de hoje); pedir novo", hoje(13, 15), 1, "PENDENCIA_DOCUMENTOS", "MOTOR"),

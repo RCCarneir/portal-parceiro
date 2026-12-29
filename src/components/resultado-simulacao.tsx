@@ -13,6 +13,7 @@ import type { LinhaSelecionada, Oferta, Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 import { apiMesa, type OpcaoTabela, type TabelasNovo } from "@/lib/mesa";
+import { api } from "@/lib/api";
 
 /** O que já vem marcado quando a simulação chega: o novo nos benefícios com margem, todos os contratos e o aumento. */
 function marcadosIniciais(r: Simulacao) {
@@ -107,6 +108,9 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(ini.contratos);
   const [comAumento, setComAumento] = useState(ini.aumento);
   const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});   // 29/12: tabela escolhida pelo time, por benefício
+  // quem é do time escolhe tabela também fora da Mesa (ex.: pedido de reversão, que abre a simulação em outra aba)
+  const [equipe, setEquipe] = useState(!!embutido);
+  useEffect(() => { if (!embutido) api.eu().then((u) => setEquipe(!!u.equipe)).catch(() => undefined); }, [embutido]);
   const [faltaMotivo, setFaltaMotivo] = useState(false);
   const alvo = lerValor(alvoTxt);
   const linhas = sim.ofertas.map((o) => ajustarOferta(o, modo, alvo));
@@ -176,14 +180,14 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
     for (const b of comNovo) {
       const o = novoDe(b.chave);
       if (!novosMarcados.has(b.chave) || !o?.cabe || o.valorLiberado <= 0) continue;
-      const e = embutido ? escolhas[b.chave] : undefined;
+      const e = equipe ? escolhas[b.chave] : undefined;
       baseNovo[b.chave] = { prazo: o.prazo, valor: o.valorLiberado };
       pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: e ? e.o.prazo : o.prazo, valor: e ? e.valor : o.valorLiberado, ...(e ? { tabela: { config_id: e.o.config_id ?? 0, banco: e.o.banco, tabela: e.o.tabela, prazo: e.o.prazo, motivo: e.motivo.trim() || undefined } } : {}) });
       resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: e ? e.valor : o.valorLiberado,
         detalhe: e ? `Novo · ${e.o.prazo}x de ${moeda(Math.round(e.valor * e.o.coeficiente * 100) / 100)} · ${e.o.banco} ${e.o.tabela}` : `Novo · ${o.prazo}x de ${moeda(o.parcela)}` });
     }
   } else if (sel && novosMarcados.has(chaveUnica)) {
-    const e = embutido ? escolhas[chaveUnica] : undefined;
+    const e = equipe ? escolhas[chaveUnica] : undefined;
     baseNovo[chaveUnica] = { prazo: sel.prazo, valor: sel.valorLiberado };
     pedido.push({ tipo: "NOVO", beneficio: chaveUnica, prazo: e ? e.o.prazo : sel.prazo, valor: e ? e.valor : modo !== "limite" && alvo > 0 ? sel.valorLiberado : undefined,
       ...(e ? { tabela: { config_id: e.o.config_id ?? 0, banco: e.o.banco, tabela: e.o.tabela, prazo: e.o.prazo, motivo: e.motivo.trim() || undefined } } : {}) });
@@ -520,7 +524,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                       </li>
                     ))}
                   </ul>
-                  {embutido && resumo.filter((r) => r.tipo === "NOVO").map((r) => {
+                  {equipe && resumo.filter((r) => r.tipo === "NOVO").map((r) => {
                     const base = baseNovo[r.beneficio];
                     return (
                       <div key={`tab-${r.beneficio}`}>
@@ -548,7 +552,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                       <span className="text-lg font-bold text-titulo">{moeda(totalPedido + mc.valor)}</span>
                     </div>
                   )}
-                  {!multi && sel && novosMarcados.has(chaveUnica) && !(embutido && escolhas[chaveUnica]) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
+                  {!multi && sel && novosMarcados.has(chaveUnica) && !(equipe && escolhas[chaveUnica]) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                   <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
                   {faltaMotivo && <p className="text-xs font-semibold text-erro">A tabela escolhida libera menos que a do motor: escreva o motivo (ao menos 5 letras).</p>}
                   {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}

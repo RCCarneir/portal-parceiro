@@ -422,6 +422,7 @@ const exemplo = {
   async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
   async ajustes(chave: string, a: AjustesContrato) { await espera(150); ajustesExemplo[chave] = a; return { ok: true }; },
   async link(chave: string, link: string) { await espera(150); linksExemplo[chave] = link; return { ok: true }; },
+  async llm(): Promise<EstadoLlm> { await espera(100); return { estado: "LIGADA", lidoEm: new Date().toISOString() }; },
   async tabelasNovo(_cpf: string): Promise<TabelasNovo> {
     await espera(300);
     const o = (prazo: number, banco: string, tabela: string, cid: number, valor: number, doMotor: boolean, vmax: number | null = null): OpcaoTabela =>
@@ -479,6 +480,7 @@ const exemplo = {
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
 
+export interface EstadoLlm { estado: "LIGADA" | "DESLIGADA" | "NAO_SEI"; lidoEm: string }
 export interface OpcaoTabela { prazo: number; banco: string; tabela: string; config_id: number | null; coeficiente: number; valor_max: number;
   parcela_max: number; valor_min_tabela: number | null; valor_max_tabela: number | null; doMotor: boolean }
 export interface TabelasNovo { ok: boolean; motivo?: string; analise_id?: number; em?: string; soIletrado?: boolean; ofertas?: OpcaoTabela[] }
@@ -555,6 +557,7 @@ const real: typeof exemplo = {
   link: (chave, link) => chamar("/esteira/link", { chave, link }),
   digitar: (chave, o) => digitarReal(chave, o),
   tabelasNovo: (cpf) => chamar(`/tabelas-novo/${cpf}`),
+  llm: () => chamar("/llm"),
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),

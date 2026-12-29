@@ -10,7 +10,7 @@ import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { minhasAbas, type Aba } from "@/lib/acessos";
-import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type Liberacao, type OrigemReversao, type ItemEsteira, type RespostaDigitar, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type Liberacao, type OrigemReversao, type ItemEsteira, type RespostaDigitar, type EstadoLlm, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import Link from "next/link";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -135,6 +135,20 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
 }
 
 /** Fila da etapa: o mais parado primeiro (nas finais, o mais recente). */
+/** 29/12 (motor): LLM ligada ou desligada, lida do condutor a cada 30 s (só leitura). Sem certeza: "não sei", nunca "ligada". */
+function EstadoLlmMesa() {
+  const [e, setE] = useState<EstadoLlm["estado"]>();
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => apiMesa.llm().then((r) => vivo && setE(r.estado)).catch(() => vivo && setE("NAO_SEI"));
+    ler(); const t = setInterval(ler, 30000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+  if (!e) return null;
+  const [txt, cor] = e === "LIGADA" ? ["LLM ligada", "bg-sucesso-suave text-sucesso-texto"] : e === "DESLIGADA" ? ["LLM desligada", "bg-erro-suave text-erro"] : ["LLM: não sei", "bg-bloco text-texto/80"];
+  return <span title="Lido do servidor a cada 30 segundos. Quem liga e desliga é a direção." className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", cor)}><span className="h-1.5 w-1.5 rounded-full bg-current" />{txt}</span>;
+}
+
 function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void; respInicial?: string; pegar?: (it: ItemEsteira, soltar: boolean) => void }) {
   const [resp, setResp] = useState(respInicial);
   const [soParados, setSoParados] = useState(false);
@@ -1233,6 +1247,7 @@ export default function Mesa() {
             className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold", visao === "liberacao" ? "border-marca bg-marca text-white" : "border-borda bg-white text-marca hover:bg-gelo")}>
             <ListTodo className="h-3.5 w-3.5" /> Carteira de liberação e demandas do back office{esteira?.liberacaoConferir ? ` · ${esteira.liberacaoConferir} a conferir` : ""}
           </button>
+          <EstadoLlmMesa />
         </div>
         {esteira?.importadoEm && <p className="-mt-2 px-4 pb-2 text-[11px] text-texto/60">Panorama importado em {dia(esteira.importadoEm)} às {hora(esteira.importadoEm)}
           {esteira.faxina && esteira.faxina.recusados + esteira.faxina.motor + esteira.faxina.revisar > 0 && (

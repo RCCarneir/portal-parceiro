@@ -154,7 +154,7 @@ function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher }: {
             </div>
           );
         })}
-        {!cs.some((c) => (c.opcoes ?? []).length > 1) && <p className="pt-0.5 text-[11px] text-texto/60">Só o banco do motor passou para estes contratos.</p>}
+        {!cs.some((c) => (c.opcoes ?? []).length > 1) && <p className="pt-0.5 text-[11px] text-texto/60">Sem outros bancos para estes contratos.</p>}
       </div>
     </div>
   );

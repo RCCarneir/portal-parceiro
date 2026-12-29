@@ -39,10 +39,10 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
   const [aberto, setAberto] = useState(false);
   const [tabs, setTabs] = useState<TabelasNovo>();
   const [falha, setFalha] = useState("");
-  useEffect(() => {
-    if (!aberto || tabs) return;
+  useEffect(() => {   // 29/12 (Carrera): já mostra a primeira opção (a do motor); as outras só no gatilho
+    if (tabs) return;
     apiMesa.tabelasNovo(cpf).then(setTabs).catch(() => setFalha("Não foi possível ler as tabelas agora."));
-  }, [aberto, tabs, cpf]);
+  }, [tabs, cpf]);
   const ofs = tabs?.ofertas ?? [];
   const ref = ofs.find((x) => x.prazo === prazo && x.doMotor) ?? ofs.find((x) => x.doMotor);
   const escala = ref && ref.valor_max > 0 ? Math.min(1, valorLinha / ref.valor_max) : 1;
@@ -52,16 +52,19 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
   const menor = !!escolha?.menor;
   return (
     <div className="rounded-lg bg-bloco/60 px-2.5 py-2 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className="font-semibold text-titulo">Tabela:</span>
-        <span>{escolha ? `${escolha.o.banco} · ${escolha.o.tabela} · ${escolha.o.prazo}x (escolhida)` : "a do motor"}</span>
-        <button type="button" onClick={() => setAberto(!aberto)} className="font-semibold text-marca hover:underline">{aberto ? "Fechar" : "Trocar"}</button>
+        {escolha ? <span><b className="text-titulo">{escolha.o.banco} · {escolha.o.tabela}</b> · {escolha.o.prazo}x · {moeda(escolha.valor)} <span className="text-texto/70">(escolhida)</span></span>
+          : ref ? <span><b className="text-titulo">{ref.banco} · {ref.tabela}</b> · {ref.prazo}x · {moeda(Math.min(valorLinha, libera(ref)))} <span className="text-texto/70">(a do motor)</span></span>
+          : <span className="text-texto/70">{falha || (tabs && !tabs.ok ? "sem análise vigente do motor" : tabs ? "a do motor" : "lendo…")}</span>}
+        {ofs.length > 1 && (
+          <button type="button" onClick={() => setAberto(!aberto)} className="ml-auto font-semibold text-marca hover:underline">
+            {aberto ? "Fechar" : `Outras tabelas (${ofs.length - 1})`}</button>
+        )}
         {escolha && <button type="button" onClick={() => escolher(undefined)} className="font-semibold text-texto/70 hover:underline">Voltar à do motor</button>}
       </div>
       {aberto && (
         <div className="mt-1.5 space-y-1">
-          {!tabs && !falha && <p className="text-texto/70">Lendo as tabelas da análise do motor…</p>}
-          {tabs && !tabs.ok && <p className="text-erro">Sem análise vigente do motor ({tabs.motivo}). Consulte de novo.</p>}
           {tabs?.soIletrado && <p className="font-semibold text-alerta-texto">Cliente não alfabetizado: só a tabela de iletrado.</p>}
           {ofs.map((x) => {
             const dif = ref ? libera(x) - libera(ref) : 0;
@@ -69,7 +72,7 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
             const atual = escolha ? escolha.o.config_id === x.config_id && escolha.o.prazo === x.prazo : x.doMotor && x.prazo === prazo;
             return (
               <button key={`${x.config_id}-${x.prazo}`} type="button" disabled={!!mot}
-                onClick={() => { escolher(x.doMotor && x.prazo === prazo ? undefined : { o: x, motivo: escolha?.motivo ?? "", menor: !!ref && libera(x) < libera(ref) - 0.01, valor: r2(Math.min(valorLinha, libera(x))) }); }}
+                onClick={() => { setAberto(false); escolher(x.doMotor && x.prazo === prazo ? undefined : { o: x, motivo: escolha?.motivo ?? "", menor: !!ref && libera(x) < libera(ref) - 0.01, valor: r2(Math.min(valorLinha, libera(x))) }); }}
                 className={cn("flex w-full items-start justify-between gap-2 rounded-lg border px-2 py-1.5 text-left", atual ? "border-marca bg-gelo" : "border-borda bg-white hover:bg-gelo", mot && "opacity-50")}>
                 <span><b className="text-titulo">{x.banco} · {x.tabela}</b> · {x.prazo}x{x.doMotor ? " · a do motor neste prazo" : ""}
                   {mot && <span className="block text-erro">{mot}</span>}</span>

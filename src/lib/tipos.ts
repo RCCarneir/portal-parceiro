@@ -68,6 +68,8 @@ export interface LinhaSelecionada {
   prazo?: number;
   valor?: number;
   contratos?: string[];
+  /** 29/12: só o time (Mesa) — tabela do banco escolhida para o novo; motivo obrigatório quando libera menos que a do motor */
+  tabela?: { config_id: number; banco: string; tabela: string; prazo: number; motivo?: string };
 }
 
 export interface AnaliseMotor {

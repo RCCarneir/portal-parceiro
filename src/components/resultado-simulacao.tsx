@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, FileText, IdCard, Landmark, Smartphone } from "lucide-react";
 import { PassosDepoisDoPedido } from "@/components/passos-depois";
@@ -12,6 +12,7 @@ import { mascaraCpf, moeda } from "@/lib/formato";
 import type { LinhaSelecionada, Oferta, Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
+import { apiMesa, type OpcaoTabela, type TabelasNovo } from "@/lib/mesa";
 
 /** O que já vem marcado quando a simulação chega: o novo nos benefícios com margem, todos os contratos e o aumento. */
 function marcadosIniciais(r: Simulacao) {
@@ -29,6 +30,68 @@ function marcadosIniciais(r: Simulacao) {
  * 21/12: saiu da página /parceiro/simular para a Minha mesa do vendedor usar o mesmo quadro (embutido = sem cabeçalho
  * e sem os cartões de ajuda, numa coluna só).
  */
+/** 29/12 (Carrera + motor): o time escolhe a tabela do banco para o novo. Lista = a mesma do Gerar pedido do motor (só as
+ *  liberadas, sem cartão, iletrado só para quem não é alfabetizado). Tabela que libera menos que a do motor pede motivo. */
+type Escolha = { o: OpcaoTabela; motivo: string; menor: boolean; valor: number };
+function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
+  cpf: string; prazo: number; valorLinha: number; escolha?: Escolha; escolher: (e?: Escolha) => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [tabs, setTabs] = useState<TabelasNovo>();
+  const [falha, setFalha] = useState("");
+  useEffect(() => {
+    if (!aberto || tabs) return;
+    apiMesa.tabelasNovo(cpf).then(setTabs).catch(() => setFalha("Não foi possível ler as tabelas agora."));
+  }, [aberto, tabs, cpf]);
+  const ofs = tabs?.ofertas ?? [];
+  const ref = ofs.find((x) => x.prazo === prazo && x.doMotor) ?? ofs.find((x) => x.doMotor);
+  const escala = ref && ref.valor_max > 0 ? Math.min(1, valorLinha / ref.valor_max) : 1;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const libera = (x: OpcaoTabela) => r2(x.valor_max * escala);
+  const fora = (x: OpcaoTabela) => { const v = Math.min(valorLinha, libera(x)); return (x.valor_min_tabela && v < x.valor_min_tabela) || (x.valor_max_tabela && v > x.valor_max_tabela) ? "fora do mínimo/máximo da tabela" : ""; };
+  const menor = !!escolha?.menor;
+  return (
+    <div className="rounded-lg bg-bloco/60 px-2.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-titulo">Tabela:</span>
+        <span>{escolha ? `${escolha.o.banco} · ${escolha.o.tabela} · ${escolha.o.prazo}x (escolhida)` : "a do motor"}</span>
+        <button type="button" onClick={() => setAberto(!aberto)} className="font-semibold text-marca hover:underline">{aberto ? "Fechar" : "Trocar"}</button>
+        {escolha && <button type="button" onClick={() => escolher(undefined)} className="font-semibold text-texto/70 hover:underline">Voltar à do motor</button>}
+      </div>
+      {aberto && (
+        <div className="mt-1.5 space-y-1">
+          {!tabs && !falha && <p className="text-texto/70">Lendo as tabelas da análise do motor…</p>}
+          {tabs && !tabs.ok && <p className="text-erro">Sem análise vigente do motor ({tabs.motivo}). Consulte de novo.</p>}
+          {tabs?.soIletrado && <p className="font-semibold text-alerta-texto">Cliente não alfabetizado: só a tabela de iletrado.</p>}
+          {ofs.map((x) => {
+            const dif = ref ? libera(x) - libera(ref) : 0;
+            const mot = fora(x);
+            const atual = escolha ? escolha.o.config_id === x.config_id && escolha.o.prazo === x.prazo : x.doMotor && x.prazo === prazo;
+            return (
+              <button key={`${x.config_id}-${x.prazo}`} type="button" disabled={!!mot}
+                onClick={() => { escolher(x.doMotor && x.prazo === prazo ? undefined : { o: x, motivo: escolha?.motivo ?? "", menor: !!ref && libera(x) < libera(ref) - 0.01, valor: r2(Math.min(valorLinha, libera(x))) }); }}
+                className={cn("flex w-full items-start justify-between gap-2 rounded-lg border px-2 py-1.5 text-left", atual ? "border-marca bg-gelo" : "border-borda bg-white hover:bg-gelo", mot && "opacity-50")}>
+                <span><b className="text-titulo">{x.banco} · {x.tabela}</b> · {x.prazo}x{x.doMotor ? " · a do motor neste prazo" : ""}
+                  {mot && <span className="block text-erro">{mot}</span>}</span>
+                <span className="whitespace-nowrap text-right font-semibold tabular-nums text-titulo">{moeda(libera(x))}
+                  <span className="block text-[11px] font-normal text-texto/70">parcela {moeda(r2(libera(x) * x.coeficiente))}</span>
+                  {ref && Math.abs(dif) > 0.01 && <span className={cn("block text-[11px]", dif < 0 ? "text-erro" : "text-sucesso-texto")}>{dif < 0 ? "−" : "+"}{moeda(Math.abs(dif))} vs. motor</span>}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {escolha && menor && (
+        <label className="mt-1.5 block">
+          <span className="font-semibold text-erro">{ref ? `Libera ${moeda(libera(ref) - libera(escolha.o))} a menos que a do motor.` : "Libera menos que a do motor."} Motivo (obrigatório):</span>
+          <input value={escolha.motivo} onChange={(e) => escolher({ ...escolha, motivo: e.target.value })} placeholder="ex.: política do banco para esta espécie"
+            className="mt-1 h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs" />
+        </label>
+      )}
+    </div>
+  );
+}
+
 export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; onNova?: () => void; embutido?: boolean }) {
   const router = useRouter();
   const rota = useRota();
@@ -40,6 +103,8 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(ini.novos);
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(ini.contratos);
   const [comAumento, setComAumento] = useState(ini.aumento);
+  const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});   // 29/12: tabela escolhida pelo time, por benefício
+  const [faltaMotivo, setFaltaMotivo] = useState(false);
   const alvo = lerValor(alvoTxt);
   const linhas = sim.ofertas.map((o) => ajustarOferta(o, modo, alvo));
 
@@ -103,16 +168,24 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   type Resumo = { tipo: "NOVO" | "PORTABILIDADE" | "AUMENTO"; beneficio: string; rotulo: string; valor: number; detalhe: string };
   const resumo: Resumo[] = [];
   const pedido: LinhaSelecionada[] = [];
+  const baseNovo: Record<string, { prazo: number; valor: number }> = {};   // linha do motor, antes da tabela escolhida
   if (multi) {
     for (const b of comNovo) {
       const o = novoDe(b.chave);
       if (!novosMarcados.has(b.chave) || !o?.cabe || o.valorLiberado <= 0) continue;
-      pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: o.prazo, valor: o.valorLiberado });
-      resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: o.valorLiberado, detalhe: `Novo · ${o.prazo}x de ${moeda(o.parcela)}` });
+      const e = embutido ? escolhas[b.chave] : undefined;
+      baseNovo[b.chave] = { prazo: o.prazo, valor: o.valorLiberado };
+      pedido.push({ tipo: "NOVO", beneficio: b.chave, prazo: e ? e.o.prazo : o.prazo, valor: e ? e.valor : o.valorLiberado, ...(e ? { tabela: { config_id: e.o.config_id ?? 0, banco: e.o.banco, tabela: e.o.tabela, prazo: e.o.prazo, motivo: e.motivo.trim() || undefined } } : {}) });
+      resumo.push({ tipo: "NOVO", beneficio: b.chave, rotulo: rotuloBen(b.chave), valor: e ? e.valor : o.valorLiberado,
+        detalhe: e ? `Novo · ${e.o.prazo}x de ${moeda(Math.round(e.valor * e.o.coeficiente * 100) / 100)} · ${e.o.banco} ${e.o.tabela}` : `Novo · ${o.prazo}x de ${moeda(o.parcela)}` });
     }
   } else if (sel && novosMarcados.has(chaveUnica)) {
-    pedido.push({ tipo: "NOVO", beneficio: chaveUnica, prazo: sel.prazo, valor: modo !== "limite" && alvo > 0 ? sel.valorLiberado : undefined });
-    resumo.push({ tipo: "NOVO", beneficio: chaveUnica, rotulo: bens.length ? rotuloBen(chaveUnica) : "Empréstimo novo", valor: sel.valorLiberado, detalhe: `Novo · ${sel.prazo}x de ${moeda(sel.parcela)}` });
+    const e = embutido ? escolhas[chaveUnica] : undefined;
+    baseNovo[chaveUnica] = { prazo: sel.prazo, valor: sel.valorLiberado };
+    pedido.push({ tipo: "NOVO", beneficio: chaveUnica, prazo: e ? e.o.prazo : sel.prazo, valor: e ? e.valor : modo !== "limite" && alvo > 0 ? sel.valorLiberado : undefined,
+      ...(e ? { tabela: { config_id: e.o.config_id ?? 0, banco: e.o.banco, tabela: e.o.tabela, prazo: e.o.prazo, motivo: e.motivo.trim() || undefined } } : {}) });
+    resumo.push({ tipo: "NOVO", beneficio: chaveUnica, rotulo: bens.length ? rotuloBen(chaveUnica) : "Empréstimo novo", valor: e ? e.valor : sel.valorLiberado,
+      detalhe: e ? `Novo · ${e.o.prazo}x de ${moeda(Math.round(e.valor * e.o.coeficiente * 100) / 100)} · ${e.o.banco} ${e.o.tabela}` : `Novo · ${sel.prazo}x de ${moeda(sel.parcela)}` });
   }
   for (const chave of [...new Set(contratos.map((c) => c.beneficio ?? chaveUnica))]) {
     const cs = contratos.filter((c) => (c.beneficio ?? chaveUnica) === chave && contratosMarcados.has(c.id));
@@ -135,10 +208,14 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
     ...r, chave: `${r.tipo}-${r.beneficio}`,
     contratos: r.tipo === "PORTABILIDADE" && embutido ? contratos.filter((c) => (c.beneficio ?? chaveUnica) === r.beneficio && contratosMarcados.has(c.id)) : [],
   }));
-  const usaLinhas = multi || pedido.some((l) => l.tipo !== "NOVO");
+  const usaLinhas = multi || pedido.some((l) => l.tipo !== "NOVO" || !!l.tabela);
 
   const emitir = () => {
     if (!pedido.length) return;
+    // tabela que libera menos: sem motivo não sai (o servidor confere de novo)
+    const semMotivo = pedido.some((l) => l.tabela && escolhas[l.beneficio]?.menor && (l.tabela.motivo ?? "").length < 5);
+    setFaltaMotivo(semMotivo);
+    if (semMotivo) return;
     sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
     if (!usaLinhas && sel) {
       const valor = modo !== "limite" && alvo > 0 ? `&valor=${sel.valorLiberado}` : "";
@@ -440,6 +517,16 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                       </li>
                     ))}
                   </ul>
+                  {embutido && resumo.filter((r) => r.tipo === "NOVO").map((r) => {
+                    const base = baseNovo[r.beneficio];
+                    return (
+                      <div key={`tab-${r.beneficio}`}>
+                        {resumo.filter((x) => x.tipo === "NOVO").length > 1 && <p className="text-[11px] font-semibold text-titulo">{r.rotulo}</p>}
+                        <EscolhaTabela cpf={sim.cpf} prazo={base?.prazo ?? 0} valorLinha={base?.valor ?? r.valor} escolha={escolhas[r.beneficio]}
+                          escolher={(e) => setEscolhas((a) => { const n = { ...a }; if (e) n[r.beneficio] = e; else delete n[r.beneficio]; return n; })} />
+                      </div>
+                    );
+                  })}
                   <div className="flex items-end justify-between border-t border-borda pt-2">
                     <span className="text-sm font-medium">{mc ? "Total hoje" : "Total para o cliente"}</span>
                     <span className="text-2xl font-bold text-titulo">{moeda(totalPedido)}</span>
@@ -458,8 +545,9 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                       <span className="text-lg font-bold text-titulo">{moeda(totalPedido + mc.valor)}</span>
                     </div>
                   )}
-                  {!multi && sel && novosMarcados.has(chaveUnica) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
+                  {!multi && sel && novosMarcados.has(chaveUnica) && !(embutido && escolhas[chaveUnica]) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                   <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
+                  {faltaMotivo && <p className="text-xs font-semibold text-erro">A tabela escolhida libera menos que a do motor: escreva o motivo (ao menos 5 letras).</p>}
                   {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}
                 </>
               ) : (

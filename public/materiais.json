@@ -1,0 +1,31 @@
+{
+  "_leia": "Vídeos e passos de ajuda. Edite os links aqui; vídeo vazio não aparece. YouTube (watch, youtu.be, shorts) vira player; outro link abre em nova aba.",
+  "extrato": {
+    "titulo": "Como tirar o extrato de empréstimos no Meu INSS",
+    "video": "https://www.youtube.com/watch?v=lbo-JRoNQBk",
+    "passos": [
+      "Abra o aplicativo ou o site Meu INSS e entre com a conta gov.br do cliente.",
+      "Procure por \"Extrato de Empréstimo\" (Histórico de Empréstimo Consignado).",
+      "Escolha o benefício. Com dois benefícios, tire um extrato de cada.",
+      "Baixe o PDF de hoje e envie aqui."
+    ]
+  },
+  "desbloqueio": {
+    "titulo": "Como desbloquear o benefício para empréstimo",
+    "video": "https://youtube.com/shorts/HkHDmK_vrG0",
+    "passos": [
+      "No Meu INSS, procure por \"Desbloqueio de benefício para empréstimo\".",
+      "Escolha o benefício e confirme.",
+      "Se pedir, faça a validação facial no aplicativo gov.br."
+    ]
+  },
+  "anuencia": {
+    "titulo": "Como dar o aceite (anuência) no Meu INSS",
+    "video": "https://youtube.com/shorts/Jc2WB1VchEM",
+    "passos": [
+      "Abra o Meu INSS com a conta gov.br do cliente.",
+      "Procure a autorização pendente do empréstimo.",
+      "Confira os dados do contrato e autorize. O dinheiro é liberado depois disso."
+    ]
+  }
+}

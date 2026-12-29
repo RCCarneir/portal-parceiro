@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { dataCurta, moeda } from "@/lib/formato";
+import { dataCurta, moeda, totaisDasLinhas } from "@/lib/formato";
 import type { Pedido } from "@/lib/tipos";
 import { SeloStatus } from "./selo-status";
 
@@ -16,7 +16,13 @@ export function CartaoPedido({ pedido }: { pedido: Pedido }) {
           <SeloStatus status={pedido.status} />
         </div>
         <p className="text-sm">
-          {moeda(pedido.oferta.valorLiberado)} · {pedido.oferta.prazo}x de {moeda(pedido.oferta.parcela)}
+          {pedido.linhas && pedido.linhas.length > 1
+            ? `${pedido.linhas.length} linhas · ${moeda(totaisDasLinhas(pedido.linhas).hoje)} hoje${totaisDasLinhas(pedido.linhas).aumento ? ` + ${moeda(totaisDasLinhas(pedido.linhas).aumento)} no reajuste` : ""}`
+            : pedido.tipo === "AUMENTO"
+            ? `Pré-digitação do aumento · ${moeda(pedido.oferta.valorLiberado)} em ${pedido.oferta.prazo}x`
+            : pedido.tipo === "ANALISE"
+            ? `Análise portabilidade/refin${pedido.oferta.valorLiberado > 0 ? ` · troco estimado ${moeda(pedido.oferta.valorLiberado)}` : ""}`
+            : `${moeda(pedido.oferta.valorLiberado)} · ${pedido.oferta.prazo}x de ${moeda(pedido.oferta.parcela)}`}
         </p>
         <p className="text-xs text-texto/70">
           {pedido.protocolo} · atualizado em {dataCurta(pedido.atualizadoEm)}

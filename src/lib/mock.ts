@@ -27,6 +27,8 @@ export function ofertasPara(margem: number): Oferta[] {
     parcela: margem,
     valorLiberado: Math.floor(margem / coef / 10) * 10,
     taxaMensal: taxa,
+    cetMensal: Math.round(taxa * 1.07 * 100) / 100,
+    banco: ["BANRISUL", "C6", "PAN"][prazo % 3],
   }));
 }
 

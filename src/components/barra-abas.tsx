@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, FileText, Home } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Calculator, FileText, Home, Users } from "lucide-react";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const ABAS = [
@@ -12,10 +14,13 @@ const ABAS = [
 
 export function BarraAbas() {
   const caminho = usePathname();
+  const [gestor, setGestor] = useState(false);
+  useEffect(() => { api.eu().then((u) => setGestor(u.papel === "GESTOR")).catch(() => {}); }, []);
+  const abas = gestor ? [...ABAS, { href: "/parceiro/equipe", rotulo: "Equipe", Icone: Users }] : ABAS;
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-borda bg-white pb-[env(safe-area-inset-bottom)]">
-      <ul className="mx-auto grid max-w-lg grid-cols-3">
-        {ABAS.map(({ href, rotulo, Icone }) => {
+    <nav className="fixed inset-x-0 bottom-0 z-20 md:hidden border-t border-borda bg-white pb-[env(safe-area-inset-bottom)]">
+      <ul className={cn("mx-auto grid max-w-lg", abas.length > 3 ? "grid-cols-4" : "grid-cols-3")}>
+        {abas.map(({ href, rotulo, Icone }) => {
           const ativa = href === "/parceiro" ? caminho.replace(/\/$/, "") === "/parceiro" : caminho.startsWith(href) || (href === "/parceiro/simular" && caminho.startsWith("/parceiro/pedido/novo"));
           return (
             <li key={href}>

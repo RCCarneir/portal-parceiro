@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import { Plus, UserPlus } from "lucide-react";
 import { Marca } from "@/components/marca";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import type { Organizacao } from "@/lib/tipos";
@@ -24,7 +23,7 @@ export default function AdminParceiros() {
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-titulo">Parceiros e agentes</h1>
-          <Button className="h-11 text-base"><Plus className="h-5 w-5" /> Novo parceiro</Button>
+          <a href="/equipe/acessos/" className="inline-flex h-11 items-center gap-2 rounded-xl bg-acao px-5 text-base font-bold text-white hover:bg-acao-hover"><Plus className="h-5 w-5" /> Novo parceiro</a>
         </div>
         {orgs.map((o) => (
           <Card key={o.id} className="space-y-4">
@@ -54,7 +53,7 @@ export default function AdminParceiros() {
                 </tbody>
               </table>
             </div>
-            <Button variante="secundario" className="h-10 text-sm"><UserPlus className="h-4 w-4" /> Convidar agente</Button>
+            <a href="/equipe/acessos/" className="inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-white px-4 text-sm font-bold text-marca hover:bg-gelo"><UserPlus className="h-4 w-4" /> Convidar agente</a>
           </Card>
         ))}
       </main>

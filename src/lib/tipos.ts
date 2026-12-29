@@ -59,6 +59,17 @@ export interface BeneficioMotor {
   nbFinal?: string | null;    // 4 últimos dígitos do NB
   margem: number;
   novo?: Oferta | null;       // empréstimo novo deste benefício
+  /** 30/12: aumento do reajuste deste benefício (o mesmo do Gerar pedido do painel) */
+  aumento?: { ano?: number | null; valor: number; parcela: number; prazo: number; banco?: string | null; tabela?: string | null; recebeEm?: string | null } | null;
+}
+
+/** Aumento por benefício; sem a lista por benefício, o aumento único da análise vale para o primeiro. */
+export function aumentosDe(a?: AnaliseMotor | null): { chave: string; especie: string; nbFinal?: string | null; aumento: NonNullable<BeneficioMotor["aumento"]> }[] {
+  const bens = a?.beneficios ?? [];
+  const por = bens.filter((b) => b.aumento && b.aumento.valor > 0).map((b) => ({ chave: b.chave, especie: b.especie, nbFinal: b.nbFinal, aumento: b.aumento! }));
+  if (por.length) return por;
+  const mc = a?.margemComplementar;
+  return mc && mc.valor > 0 ? [{ chave: bens[0]?.chave ?? "REF", especie: bens[0]?.especie ?? "", nbFinal: bens[0]?.nbFinal, aumento: mc }] : [];
 }
 
 /** Uma linha do pedido: novo num benefício ou portabilidade de contratos de um benefício. */

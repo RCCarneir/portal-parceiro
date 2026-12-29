@@ -241,8 +241,12 @@ const exemplo = {
       ...(d.endsWith("01") ? {
         ofertas: [], margemDisponivel: 0,
         analise: { caminho: "SEM_OPCAO" as const, perfil: "ENDIVIDADO", motivo: "Margem toda comprometida e sem portabilidade vantajosa hoje.",
-          margemComplementar: { ano: 2027, valor: 1912.55, parcela: 45.16, prazo: 96, banco: "FACTA" },
-          beneficios: [{ chave: "REF", papel: "REF" as const, especie: "Aposentadoria por idade", nbFinal: "4410", margem: 0, novo: null }] },
+          margemComplementar: { ano: 2027, valor: 3540.25, parcela: 79.64, prazo: 108, banco: null },
+          // 30/12: dois benefícios, um aumento por benefício (como no Gerar pedido do painel)
+          beneficios: [{ chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "6931", margem: 1, novo: null,
+              aumento: { ano: 2027, valor: 1939.57, parcela: 43.7, prazo: 108, banco: "ICRED", tabela: "ICRED INSS NOVO AUMENTO TAB NORMAL 108X", recebeEm: "20/01" } },
+            { chave: "SEC", papel: "SEC" as const, especie: "Aposentadoria por invalidez", nbFinal: "5690", margem: 0.01, novo: null,
+              aumento: { ano: 2027, valor: 1600.68, parcela: 35.94, prazo: 108, banco: "FACTA", tabela: "FACTA MARGEM COMPLEMENTAR 108X", recebeEm: "20/01" } }] },
       } : {}),
     };
   },

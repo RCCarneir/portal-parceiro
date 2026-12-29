@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useRota } from "@/lib/fluxo";
 import { mascaraCpf, moeda } from "@/lib/formato";
-import type { LinhaSelecionada, Oferta, OpcaoPorta, Simulacao } from "@/lib/tipos";
+import { aumentosDe, type LinhaSelecionada, type Oferta, type OpcaoPorta, type Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 import { apiMesa, type OpcaoTabela, type TabelasNovo } from "@/lib/mesa";
@@ -218,6 +218,8 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(ini.novos);
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(ini.contratos);
   const [comAumento, setComAumento] = useState(ini.aumento);
+  const [ausMarc, setAusMarc] = useState(() => new Set(aumentosDe(sim.analise).map((x) => x.chave)));   // 30/12: um aumento por benefício
+  const alternarAu = (c: string) => setAusMarc((m) => { const n = new Set(m); if (n.has(c)) n.delete(c); else n.add(c); return n; });
   const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});
   const [escolhasPort, setEscolhasPort] = useState<Record<string, EscolhaPorta>>({});   // 30/12: banco escolhido por contrato   // 29/12: tabela escolhida pelo time, por benefício
   // quem é do time escolhe tabela também fora da Mesa (ex.: pedido de reversão, que abre a simulação em outra aba)
@@ -320,12 +322,18 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
     resumo.push({ tipo: "PORTABILIDADE", beneficio: chave, rotulo: rotuloBen(chave), valor: cs.reduce((t, c) => t + (ep(c.id)?.o.troco ?? c.troco), 0),
       detalhe: `Portabilidade · ${cs.length} contrato${cs.length > 1 ? "s" : ""} (troco)` });
   }
-  const mc = an?.margemComplementar;
-  if (mc && comAumento) {
-    pedido.push({ tipo: "AUMENTO", beneficio: chaveUnica });
-    resumo.push({ tipo: "AUMENTO", beneficio: chaveUnica, rotulo: "Aumento do reajuste", valor: mc.valor,
-      detalhe: `Pré-digitação · ${mc.prazo}x de ${moeda(mc.parcela)} · sai no reajuste` });
+  const mc0 = an?.margemComplementar;
+  const ausTodos = aumentosDe(an);
+  const porBen = ausTodos.length > 1 || !!bens.find((b) => b.aumento);
+  const ausSel = comAumento ? ausTodos.filter((x) => ausMarc.has(x.chave)) : [];
+  for (const x of ausSel) {
+    pedido.push({ tipo: "AUMENTO", beneficio: porBen ? x.chave : chaveUnica });
+    resumo.push({ tipo: "AUMENTO", beneficio: porBen ? x.chave : chaveUnica, rotulo: ausTodos.length > 1 ? `Aumento · ${rotuloBen(x.chave).replace(/^Benefício /, "")}` : "Aumento do reajuste",
+      valor: x.aumento.valor, detalhe: `Pré-digitação · ${x.aumento.prazo}x de ${moeda(x.aumento.parcela)} · sai no reajuste` });
   }
+  // total do aumento (o que está marcado); "mc" segue sendo o quadro do aumento na tela
+  const mc = mc0 ? { ...mc0, valor: ausTodos.length > 1 ? ausSel.reduce((t, x) => t + x.aumento.valor, 0) : mc0.valor,
+    parcela: ausTodos.length > 1 ? ausSel.reduce((t, x) => t + x.aumento.parcela, 0) : mc0.parcela } : mc0;
   // o total é o que o cliente recebe hoje; o aumento aparece à parte
   const alvoLateral = useAlvoLateral(equipe);
   const novosRes = resumo.filter((r) => r.tipo === "NOVO");
@@ -345,7 +353,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equipe, reversao?.banco]);
   const trocadas = novosRes.filter((r) => escolhas[r.beneficio]).length + portsRes.filter((c) => escolhasPort[c.id]).length;
-  const nBlocos = novosRes.length + portsRes.length + (mc && comAumento ? 1 : 0);
+  const nBlocos = novosRes.length + portsRes.length + ausSel.length;
   const quadroTabelas = equipe && nBlocos > 0 ? (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
@@ -369,7 +377,8 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
           cs={cs} bancoMotor={an?.portabilidade?.banco} escolhas={escolhasPort} evitar={reversao?.banco || undefined}
           escolher={(id, e) => setEscolhasPort((a) => { const n = { ...a }; if (e) n[id] = e; else delete n[id]; return n; })} />;
       })}
-      {mc && comAumento && <BlocoFixo titulo="Aumento no reajuste" itens={[{ de: mc.banco || "Banco do motor", para: `${mc.prazo}x de ${moeda(mc.parcela)}`, valor: mc.valor }]} />}
+      {ausSel.length > 0 && <BlocoFixo titulo={`Aumento no reajuste${ausSel.length > 1 ? ` · ${ausSel.length}` : ""}`}
+        itens={ausSel.map((x) => ({ de: x.aumento.banco || "Banco do motor", para: `${ausTodos.length > 1 ? `${x.especie || x.chave}${x.nbFinal ? ` ${x.nbFinal}` : ""} · ` : ""}${x.aumento.prazo}x de ${moeda(x.aumento.parcela)}`, valor: x.aumento.valor }))} />}
     </div>
   ) : null;
   const totalPedido = resumo.filter((r) => r.tipo !== "AUMENTO").reduce((t, r) => t + r.valor, 0);
@@ -414,14 +423,13 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
           <SemEmprestimoNovo analise={sim.analise} onAnalise={() => {
             sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
             router.push(rota("/parceiro/pedido/analise"));
-          }} onAumento={an?.margemComplementar ? () => {
-            const mc = an.margemComplementar!;
-            const chave = bens[0]?.chave ?? "REF";
+          }} onAumento={an?.margemComplementar ? (chaves: string[]) => {
+            const sel = aumentosDe(an).filter((x) => chaves.includes(x.chave));
             sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
-            sessionStorage.setItem("portal:linhas", JSON.stringify({
-              linhas: [{ tipo: "AUMENTO", beneficio: chave }],
-              resumo: [{ tipo: "AUMENTO", beneficio: chave, rotulo: bens.length ? rotuloBen(chave) : "Aumento do reajuste", valor: mc.valor,
-                detalhe: `Aumento (pré-digitação) · ${mc.prazo}x de ${moeda(mc.parcela)}` }],
+            sessionStorage.setItem("portal:linhas", JSON.stringify({   // 30/12: um pedido de aumento por benefício
+              linhas: sel.map((x) => ({ tipo: "AUMENTO", beneficio: x.chave })),
+              resumo: sel.map((x) => ({ tipo: "AUMENTO", beneficio: x.chave, rotulo: bens.length ? rotuloBen(x.chave) : "Aumento do reajuste", valor: x.aumento.valor,
+                detalhe: `Aumento (pré-digitação) · ${x.aumento.prazo}x de ${moeda(x.aumento.parcela)}` })),
             }));
             router.push(rota("/parceiro/pedido/novo?linhas=1"));
           } : undefined} />
@@ -647,7 +655,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: S
             )}
             </>)}
             <PortabilidadeERefin analise={sim.analise} marcados={contratosMarcados} alternar={alternar(contratosMarcados, setContratosMarcados)}
-              aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x) }} recolhivel={embutido} />
+              aumento={{ marcado: comAumento, alternar: () => setComAumento((x) => !x), marcados: ausMarc, alternarBen: alternarAu, total: ausTodos.length > 1 ? ausTodos.filter((x) => ausMarc.has(x.chave)).reduce((t, x) => t + x.aumento.valor, 0) : undefined }} recolhivel={embutido} />
             <p className="text-xs text-texto/80">Valores de referência da consulta de hoje, sujeitos à análise e à aprovação do banco.</p>
           </div>
 

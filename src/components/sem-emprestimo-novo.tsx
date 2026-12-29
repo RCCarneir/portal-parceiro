@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { moeda } from "@/lib/formato";
 import { cn } from "@/lib/utils";
-import type { AnaliseMotor } from "@/lib/tipos";
+import { aumentosDe, type AnaliseMotor } from "@/lib/tipos";
 
 /** Benefícios que o motor analisou. Ele usa o de maior margem como referência; o parceiro só confere. */
 export function BeneficiosAnalisados({ analise }: { analise?: AnaliseMotor }) {
@@ -27,9 +27,33 @@ export function BeneficiosAnalisados({ analise }: { analise?: AnaliseMotor }) {
 
 /** Sem empréstimo novo: mostra o caminho que o motor indicou em vez de encerrar. */
 /** Endividado sem oferta hoje: em vez de encerrar, oferece a pré-digitação do aumento do reajuste. */
-function AumentoPreDigitacao({ analise, onAumento }: { analise?: AnaliseMotor; onAumento?: () => void }) {
+/** Lista do aumento por benefício (30/12, Carrera): um pedido por benefício, cada um com a sua marcação. */
+function ListaAumentos({ analise, marcados, alternar }: { analise?: AnaliseMotor; marcados?: Set<string>; alternar?: (chave: string) => void }) {
+  const aus = aumentosDe(analise);
+  if (aus.length < 2) return null;
+  return (
+    <ul className="space-y-1 rounded-lg bg-white/70 p-2 text-sm">
+      {aus.map((x) => (
+        <li key={x.chave} className="flex items-center justify-between gap-2">
+          <label className="flex cursor-pointer items-center gap-2">
+            {alternar && <input type="checkbox" className="h-4 w-4 accent-marca" checked={!!marcados?.has(x.chave)} onChange={() => alternar(x.chave)} />}
+            <span><b className="text-titulo">{x.especie || x.chave}</b>{x.nbFinal ? ` · final ${x.nbFinal}` : ""}
+              <span className="block text-xs">{x.aumento.prazo}x de {moeda(x.aumento.parcela)}{x.aumento.banco ? ` · ${x.aumento.banco}` : ""}{x.aumento.recebeEm ? ` · recebe a partir de ${x.aumento.recebeEm}` : ""}</span></span>
+          </label>
+          <span className="font-semibold tabular-nums text-titulo">{moeda(x.aumento.valor)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AumentoPreDigitacao({ analise, onAumento }: { analise?: AnaliseMotor; onAumento?: (chaves: string[]) => void }) {
   const mc = analise?.margemComplementar;
+  const aus = aumentosDe(analise);
+  const [marc, setMarc] = useState(() => new Set(aus.map((x) => x.chave)));
   if (!mc || !onAumento) return null;
+  const sel = aus.filter((x) => marc.has(x.chave));
+  const total = aus.length > 1 ? sel.reduce((t, x) => t + x.aumento.valor, 0) : mc.valor;
   return (
     <Card className="space-y-3 border-sucesso/40 bg-sucesso-suave">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -38,16 +62,18 @@ function AumentoPreDigitacao({ analise, onAumento }: { analise?: AnaliseMotor; o
           <p className="text-sm">Com o reajuste de {mc.ano ?? "janeiro"} a margem do cliente cresce. Dá para deixar o pedido pré-digitado agora e ele sai quando o reajuste entrar.</p>
         </div>
         <div className="text-right">
-          <p className="text-2xl font-bold text-titulo">{moeda(mc.valor)}</p>
-          <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>
+          <p className="text-2xl font-bold text-titulo">{moeda(total)}</p>
+          {aus.length > 1 ? <p className="text-xs">{aus.length} benefícios · um pedido por benefício</p>
+            : <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>}
         </div>
       </div>
-      <Button className="w-full sm:w-auto" onClick={onAumento}>Fazer pré-digitação do aumento</Button>
+      <ListaAumentos analise={analise} marcados={marc} alternar={(c) => setMarc((m) => { const n = new Set(m); if (n.has(c)) n.delete(c); else n.add(c); return n; })} />
+      <Button className="w-full sm:w-auto" disabled={aus.length > 1 && !sel.length} onClick={() => onAumento(sel.map((x) => x.chave))}>Fazer pré-digitação do aumento</Button>
     </Card>
   );
 }
 
-export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?: AnaliseMotor; onAnalise: () => void; onAumento?: () => void }) {
+export function SemEmprestimoNovo({ analise, onAnalise, onAumento }: { analise?: AnaliseMotor; onAnalise: () => void; onAumento?: (chaves: string[]) => void }) {
   const caminho = analise?.caminho ?? "SEM_OPCAO";
   if (caminho === "PORTABILIDADE" || caminho === "EXTRATO") {
     const troco = analise?.trocoPortabilidade;
@@ -195,7 +221,7 @@ export function PortabilidadeERefin({ analise, marcados, alternar, aumento, reco
   /** Minha mesa: um quadro com uma linha por benefício e a seta para abrir os contratos */
   recolhivel?: boolean;
   /** pré-digitação do aumento junto com o pedido de hoje (opcional, desmarcada) */
-  aumento?: { marcado: boolean; alternar: () => void };
+  aumento?: { marcado: boolean; alternar: () => void; marcados?: Set<string>; alternarBen?: (chave: string) => void; total?: number };
 }) {
   const p = analise?.portabilidade;
   const mc = analise?.margemComplementar;
@@ -274,9 +300,11 @@ export function PortabilidadeERefin({ analise, marcados, alternar, aumento, reco
             )}
           </div>
           <div className="text-right">
-            <p className="text-xl font-bold text-titulo">+ {moeda(mc.valor)}</p>
-            <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>
+            <p className="text-xl font-bold text-titulo">+ {moeda(aumento?.total ?? mc.valor)}</p>
+            {aumentosDe(analise).length > 1 ? <p className="text-xs">{aumentosDe(analise).length} benefícios · um pedido por benefício</p>
+              : <p className="text-xs">{mc.prazo}x de {moeda(mc.parcela)}{mc.banco ? ` · ${mc.banco}` : ""}</p>}
           </div>
+          {aumento?.marcado && <div className="w-full"><ListaAumentos analise={analise} marcados={aumento.marcados} alternar={aumento.alternarBen} /></div>}
         </Card>
       )}
       {analise?.refin?.reducaoParcela ? (

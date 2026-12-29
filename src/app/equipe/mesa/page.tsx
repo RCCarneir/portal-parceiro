@@ -10,7 +10,7 @@ import type { Simulacao } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { minhasAbas, type Aba } from "@/lib/acessos";
-import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type Liberacao, type OrigemReversao, type ItemEsteira, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
+import { apiMesa, FINAIS, FORA, NOME_ETAPA, proximas, salaVideo, SETORES, TIPOS_TAREFA, type Esteira, type Etapa, type Ficha, type Financeiro, type Gestao, type Liberacao, type OrigemReversao, type ItemEsteira, type RespostaDigitar, type Setor, type Tarefa, type TipoTarefa } from "@/lib/mesa";
 import Link from "next/link";
 import { mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -418,6 +418,59 @@ function AjustesValores({ it, recarregar, fechar }: { it: ItemEsteira; recarrega
   );
 }
 
+/** Botão Digitar (29/12, digitação): a mesma rota do painel. Primeiro o ensaio; "Confirmar" só se voltar SIMULAVEL.
+ *  Uma chamada por clique; se der erro ou demorar, não repete sozinho. */
+function DigitarMesa({ it, recarregar }: { it: ItemEsteira; recarregar: () => void }) {
+  const [res, setRes] = useState<RespostaDigitar>();
+  const [erro, setErro] = useState("");
+  const [rodando, setRodando] = useState(false);
+  const [docOk, setDocOk] = useState(false);
+  const [cliOk, setCliOk] = useState(false);
+  const txt = res ? JSON.stringify(res.resposta) : "";
+  const pedeDoc = /documento_conferido|nota/i.test(txt);
+  const pedeCli = /cliente_informado/i.test(txt) || /PORT/i.test(it.status);
+  async function chamar(confirmar: boolean) {
+    setRodando(true); setErro("");
+    try {
+      const r = await apiMesa.digitar(it.chave, { confirmar, ...(confirmar && pedeDoc && docOk ? { documento_conferido: true } : {}), ...(confirmar && pedeCli && cliOk ? { cliente_informado: true } : {}) });
+      setRes(r); if (confirmar) recarregar();
+    } catch (e) { setErro(e instanceof Error ? e.message : "Não foi possível chamar a digitação agora."); }
+    finally { setRodando(false); }
+  }
+  const r = res?.resposta ?? {};
+  const resumo = [r.status, r.veredito !== r.status ? r.veredito : null, r.detail, r.erro, r.detalhe, r.motivo].filter((x) => x != null && x !== "").map(String).join(" · ");
+  return (
+    <div className="mt-1.5 rounded-lg border border-borda bg-bloco/50 px-2.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-titulo">Digitação no banco</span>
+        {!res?.confirmado && (
+          <button type="button" disabled={rodando} onClick={() => chamar(false)}
+            className="rounded-lg border border-marca bg-white px-2.5 py-1 font-semibold text-marca hover:bg-gelo disabled:opacity-50">{rodando && !res ? "Ensaiando…" : res ? "Ensaiar de novo" : "Digitar (ensaio)"}</button>
+        )}
+        <span className="text-texto/70">O ensaio não grava nada no banco.</span>
+      </div>
+      {res && (
+        <div className="mt-1.5 space-y-1.5">
+          <p className={cn("font-semibold", res.ok && (res.simulavel || res.confirmado) ? "text-sucesso-texto" : "text-erro")}>
+            {res.confirmado ? "Digitação enviada" : "Ensaio"} · proposta #{res.proposta} · {res.codigo || "sem resposta"}{resumo ? ` · ${resumo}` : ""}
+          </p>
+          {res.codigo === 0 && <p className="text-erro">Não houve resposta. Confira no painel de operação antes de tentar de novo.</p>}
+          {!res.confirmado && res.simulavel && res.podeConfirmar && (
+            <div className="flex flex-wrap items-center gap-3">
+              {pedeDoc && <label className="flex items-center gap-1.5"><input type="checkbox" checked={docOk} onChange={(e) => setDocOk(e.target.checked)} className="h-4 w-4 accent-marca" /> Conferi os documentos</label>}
+              {pedeCli && <label className="flex items-center gap-1.5"><input type="checkbox" checked={cliOk} onChange={(e) => setCliOk(e.target.checked)} className="h-4 w-4 accent-marca" /> Cliente informado</label>}
+              <button type="button" disabled={rodando || (pedeDoc && !docOk) || (pedeCli && !cliOk)} onClick={() => chamar(true)}
+                className="rounded-lg bg-marca px-3 py-1 font-semibold text-white hover:opacity-90 disabled:opacity-40">{rodando ? "Digitando…" : "Confirmar digitação"}</button>
+            </div>
+          )}
+          {!res.confirmado && res.simulavel && !res.podeConfirmar && <p className="text-texto/70">Por enquanto a Mesa só faz o ensaio. Para digitar de verdade, use o painel de operação.</p>}
+        </div>
+      )}
+      {erro && <p className="mt-1 text-erro">{erro}</p>}
+    </div>
+  );
+}
+
 /** Link de assinatura do contrato (28/12): o time cola aqui e o cliente vê o botão "Assinar contrato" no acesso dele. */
 function LinkAssinaturaMesa({ it, recarregar }: { it: ItemEsteira; recarregar: () => void }) {
   const doBanco = !!it.linkAssinatura && it.linkFonte !== undefined && it.linkFonte !== "Mesa";
@@ -511,6 +564,7 @@ function ContratoFicha({ it, recarregar, reverter }: { it: ItemEsteira; recarreg
         </p>
       )}
       {ajustando && <AjustesValores it={it} recarregar={recarregar} fechar={() => setAjustando(false)} />}
+      {!fim && it.origem === "MOTOR" && ["VALIDACAO", "DIGITACAO"].includes(it.etapa) && !(/aumento/i.test(it.status) && !/novo|port|compos/i.test(it.status)) && <DigitarMesa it={it} recarregar={recarregar} />}
       {!fim && (it.etapa === "ASSINATURA" || it.linkAssinatura) && <LinkAssinaturaMesa key={it.linkAssinatura ?? ""} it={it} recarregar={recarregar} />}
       {erro && !aberto && <p className="mt-1 text-xs text-erro">{erro}</p>}
       {!fim && (it.previsao || ["DIGITACAO", "AUMENTO", "TEIMOSINHA", "PENDENCIA", "REVISAR"].includes(it.etapa)) && (

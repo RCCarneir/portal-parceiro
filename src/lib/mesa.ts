@@ -314,7 +314,7 @@ const itensExemplo: ItemEsteira[] = ETAPAS_NOMES.flatMap(([et], i) =>
     return { chave: `E${i}-${j}`, etapa: et, status: STATUS_EX[et][j % STATUS_EX[et].length], cpf: c.cpf, nome: c.nome,
       banco: BANCOS_EX[(i + j) % BANCOS_EX.length], tabela: j % 2 ? "PORT + REFIN 84" : "NOVO 96", valor: 3500 + ((i * 1300 + j * 700) % 9000),
       contrato: `${700000 + i * 100 + j}`, responsavel: et === "VALIDACAO" && j < 3 ? "" : ["Maiara", "Ellen", "Rafael"][(i + j) % 3], desde: new Date(Date.now() - horas * 3600e3).toISOString(),
-      horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || undefined, ...(et === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true, previsaoAviso: avisoPrevisao(AUMENTO_EX) } : {}), origem: et === "ANUENCIA" || et === "DESISTENCIA" ? "MOTOR" : "PANORAMA",
+      horas, atrasado: !FORA.includes(et) && et !== "TEIMOSINHA" && et !== "AUMENTO" && horas > 24, semPrevisao: et === "TEIMOSINHA" || undefined, ...(et === "AUMENTO" ? { previsao: AUMENTO_EX, previsaoPadrao: true, previsaoAviso: avisoPrevisao(AUMENTO_EX) } : {}), origem: et === "ANUENCIA" || et === "DESISTENCIA" || et === "VALIDACAO" ? "MOTOR" : "PANORAMA",
       proximas: proximas(et), ...(ROTINA_EX[et] ? { rotina: Object.fromEntries(ROTINA_EX[et]!.map((k) => [k, rotinaExemplo[`E${i}-${j}`]?.[k] ?? false])) } : {}),
       ...(et === "RETORNO_INSS" || et === "RETORNO_CIP" || et === "ASSINADO" ? { diasUteis: Math.floor(horas / 24) } : {}), alerta: et === "RETORNO_INSS" && j === 0 ? "Recusa no Panorama em 17/12" : undefined,
       faxina: et === "REVISAR" ? "PARADO" : et === "RECUSADO" ? "RECUSA" : undefined,
@@ -422,6 +422,11 @@ const exemplo = {
   async rotina(chave: string, marcas: { desbloqueado?: boolean; anuencia?: boolean }) { await espera(150); rotinaExemplo[chave] = { ...rotinaExemplo[chave], ...marcas }; return { ok: true }; },
   async ajustes(chave: string, a: AjustesContrato) { await espera(150); ajustesExemplo[chave] = a; return { ok: true }; },
   async link(chave: string, link: string) { await espera(150); linksExemplo[chave] = link; return { ok: true }; },
+  async digitar(chave: string, o: OpcoesDigitar): Promise<RespostaDigitar> {
+    await espera(600);
+    return o.confirmar ? { codigo: 200, ok: true, simulavel: false, proposta: 660, confirmado: true, podeConfirmar: true, resposta: { ok: true, status: "DIGITADA", contrato: "123456" } }
+      : { codigo: 200, ok: true, simulavel: true, proposta: 660, confirmado: false, podeConfirmar: true, resposta: { ok: true, status: "SIMULAVEL", veredito: "SIMULAVEL", nota: 72, pede: "documento_conferido" } };
+  },
   async desfazer(chave: string): Promise<{ ok: boolean; voltouPara: string }> { await espera(150); delete marcadosExemplo[chave]; return { ok: true, voltouPara: "o status anterior" }; },
   async pegar(chave: string, soltar = false) { await espera(150); pegosExemplo[chave] = soltar ? "" : "Você"; return { ok: true }; },
   async financeiro(): Promise<Financeiro> { await espera(); return financeiroExemplo(); },
@@ -466,6 +471,8 @@ const exemplo = {
   async busca(q: string): Promise<{ cpf: string; nome: string }[]> { await espera(150); return CLIENTES.filter((c) => c.nome.toLowerCase().includes(q.toLowerCase()) || c.cpf.includes(q.replace(/\D/g, "") || "§")); },
 };
 
+export interface OpcoesDigitar { confirmar?: boolean; documento_conferido?: boolean; cliente_informado?: boolean }
+export interface RespostaDigitar { codigo: number; ok: boolean; simulavel: boolean; proposta: number; confirmado: boolean; podeConfirmar: boolean; resposta: Record<string, unknown> }
 export type AjustesContrato = { creditoTotal?: number; saldoDevedor?: number; parcela?: number; prazo?: number; taxa?: number; carencia?: string };
 const ajustesExemplo: Record<string, AjustesContrato> = {};
 const linksExemplo: Record<string, string> = {};
@@ -487,6 +494,23 @@ async function responderReal(c: { cpf?: string; chave?: string; texto: string })
     throw new Error(MOTIVO_RESPOSTA[d] ?? (d.startsWith("lansip_nao_aceitou") ? "A Lansip não aceitou o envio. Tente pela Lansip." : "Não foi possível enviar agora."));
   }
   return (await r.json()) as RespostaWhats;
+}
+
+export const MOTIVO_DIGITAR: Record<string, string> = {
+  digitar_desligado: "O botão Digitar ainda está desligado. Use o painel de operação.",
+  digitar_so_ensaio: "Por enquanto a Mesa só faz o ensaio. Para digitar de verdade, use o painel de operação.",
+  sem_proposta: "Este pedido ainda não tem proposta para digitar.",
+  pedido_encerrado: "Pedido encerrado (reprovado, desistência, cancelado ou pago).",
+  aumento_manual: "Pedido só de aumento: a digitação é manual na Facta.",
+  so_pedido_do_motor: "Só pedido do painel de operação (OP) é digitado por aqui.",
+};
+async function digitarReal(chave: string, o: OpcoesDigitar): Promise<RespostaDigitar> {
+  const r = await fetch("/api/portal/mesa/esteira/digitar", {
+    method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chave, ...o }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(MOTIVO_DIGITAR[String(j?.detail ?? "")] ?? "Não foi possível chamar a digitação agora.");
+  return j as RespostaDigitar;
 }
 
 async function chamar<T>(caminho: string, corpo?: unknown): Promise<T> {
@@ -518,6 +542,7 @@ const real: typeof exemplo = {
   ajustes: (chave, a) => chamar("/esteira/ajustes", { chave, ...a }),
   desfazer: (chave) => chamar("/esteira/desfazer", { chave }),
   link: (chave, link) => chamar("/esteira/link", { chave, link }),
+  digitar: (chave, o) => digitarReal(chave, o),
   baixa: (chave, obs) => chamar("/financeiro/baixa", { chave, obs }),
   gestao: () => chamar("/gestao"),
   origemReversao: (cpf, contrato) => chamar(`/reversao/${cpf}?contrato=${encodeURIComponent(contrato)}`),

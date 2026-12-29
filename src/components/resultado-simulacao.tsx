@@ -35,8 +35,12 @@ function marcadosIniciais(r: Simulacao) {
 /** 29/12 (Carrera + motor): o time escolhe a tabela do banco para o novo. Lista = a mesma do Gerar pedido do motor (só as
  *  liberadas, sem cartão, iletrado só para quem não é alfabetizado). Tabela que libera menos que a do motor pede motivo. */
 type Escolha = { o: OpcaoTabela; motivo: string; menor: boolean; valor: number };
-function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
-  cpf: string; prazo: number; valorLinha: number; escolha?: Escolha; escolher: (e?: Escolha) => void;
+/** 30/12 (Carrera): na reversão, o banco que recusou o contrato. Nome normalizado para comparar ("Banco Pan" = "PAN"). */
+const nomeBanco = (b?: string | null) => String(b ?? "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^BANCO\s+/, "").replace(/\s+(S\.?A\.?|CONSIGNADO)$/, "").trim();
+const mesmoBanco = (a?: string | null, b?: string | null) => { const x = nomeBanco(a), y = nomeBanco(b); return !!x && !!y && (x === y || x.startsWith(y + " ") || y.startsWith(x + " ")); };
+
+function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher, evitar, motivoPadrao }: {
+  cpf: string; prazo: number; valorLinha: number; escolha?: Escolha; escolher: (e?: Escolha) => void; evitar?: string; motivoPadrao?: string;
 }) {
   const [aberto, setAberto] = useState(false);
   const [tabs, setTabs] = useState<TabelasNovo>();
@@ -52,6 +56,15 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
   const libera = (x: OpcaoTabela) => r2(x.valor_max * escala);
   const fora = (x: OpcaoTabela) => { const v = Math.min(valorLinha, libera(x)); return (x.valor_min_tabela && v < x.valor_min_tabela) || (x.valor_max_tabela && v > x.valor_max_tabela) ? "fora do mínimo/máximo da tabela" : ""; };
   const menor = !!escolha?.menor;
+  // reversão: a do motor é do banco que recusou -> já escolhe a melhor de outro banco, com o motivo da reversão
+  const [auto, setAuto] = useState(false);
+  useEffect(() => {
+    if (auto || escolha || !evitar || !ref || !mesmoBanco(ref.banco, evitar)) return;
+    const alt = ofs.filter((x) => !mesmoBanco(x.banco, evitar) && !fora(x)).sort((a, b) => libera(b) - libera(a))[0];
+    setAuto(true);
+    if (alt) escolher({ o: alt, motivo: motivoPadrao ?? "", menor: libera(alt) < libera(ref) - 0.01, valor: r2(Math.min(valorLinha, libera(alt))) });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabs, evitar]);
   return (
     <div className="rounded-lg bg-bloco/60 px-2.5 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -77,6 +90,7 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
                 onClick={() => { setAberto(false); escolher(x.doMotor && x.prazo === prazo ? undefined : { o: x, motivo: escolha?.motivo ?? "", menor: !!ref && libera(x) < libera(ref) - 0.01, valor: r2(Math.min(valorLinha, libera(x))) }); }}
                 className={cn("flex w-full items-start justify-between gap-2 rounded-lg border px-2 py-1.5 text-left", atual ? "border-marca bg-gelo" : "border-borda bg-white hover:bg-gelo", mot && "opacity-50")}>
                 <span><b className="text-titulo">{x.banco} · {x.tabela}</b> · {x.prazo}x{x.doMotor ? " · a do motor neste prazo" : ""}
+                  {evitar && mesmoBanco(x.banco, evitar) && <span className="block font-semibold text-erro">recusou o contrato (reversão)</span>}
                   {mot && <span className="block text-erro">{mot}</span>}</span>
                 <span className="whitespace-nowrap text-right font-semibold tabular-nums text-titulo">{moeda(libera(x))}
                   <span className="block text-[11px] font-normal text-texto/70">parcela {moeda(r2(libera(x) * x.coeficiente))}</span>
@@ -102,8 +116,8 @@ type ContratoPorta = { id: string; bancoAtual?: string | number | null; troco: n
 
 /** 30/12 (motor): portabilidade por contrato. Uma linha por contrato com o banco do motor; "trocar" abre os bancos que o motor
  *  ranqueou para aquele contrato (uma tabela por banco). O ranking do motor é por comissão: mostra a diferença de troco para os dois lados. */
-function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher }: {
-  titulo: string; cs: ContratoPorta[]; bancoMotor?: string | null; escolhas: Record<string, EscolhaPorta>; escolher: (id: string, e?: EscolhaPorta) => void;
+function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher, evitar }: {
+  titulo: string; cs: ContratoPorta[]; bancoMotor?: string | null; escolhas: Record<string, EscolhaPorta>; escolher: (id: string, e?: EscolhaPorta) => void; evitar?: string;
 }) {
   const [aberto, setAberto] = useState("");
   const tx = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}% a.m.` : "juros não informado");
@@ -136,6 +150,7 @@ function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher }: {
                       <button key={`${o.banco}-${o.tabela}`} type="button" onClick={() => { setAberto(""); escolher(c.id, o.doMotor ? undefined : { o, motivo: e?.motivo ?? "" }); }}
                         className={cn("flex w-full items-start justify-between gap-2 rounded-lg border px-2 py-1 text-left", atual ? "border-marca bg-gelo" : "border-borda bg-white hover:bg-gelo")}>
                         <span><b className="text-titulo">{o.banco}</b>{o.tabela ? ` · ${o.tabela}` : ""}{o.novoPrazo ? ` · ${o.novoPrazo}x` : ""}{o.doMotor ? " · a do motor" : ""}
+                          {evitar && mesmoBanco(o.banco, evitar) && <span className="block font-semibold text-erro">recusou o contrato (reversão)</span>}
                           <span className="block text-[11px] text-texto/70">{tx(o.taxa)}</span></span>
                         <span className="whitespace-nowrap text-right font-semibold tabular-nums text-titulo">{moeda(o.troco)}
                           {ref && Math.abs(dif) > 0.01 && <span className={cn("block text-[11px]", dif < 0 ? "text-erro" : "text-sucesso-texto")}>{dif < 0 ? "−" : "+"}{moeda(Math.abs(dif))} de troco</span>}</span>
@@ -192,7 +207,7 @@ function useAlvoLateral(ativo: boolean) {
   return alvo;
 }
 
-export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; onNova?: () => void; embutido?: boolean }) {
+export function ResultadoSimulacao({ sim, onNova, embutido, reversao }: { sim: Simulacao; onNova?: () => void; embutido?: boolean; reversao?: { banco?: string; rotulo: string } }) {
   const router = useRouter();
   const rota = useRota();
   const [ini] = useState(() => marcadosIniciais(sim));
@@ -315,6 +330,20 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const alvoLateral = useAlvoLateral(equipe);
   const novosRes = resumo.filter((r) => r.tipo === "NOVO");
   const portsRes = embutido || equipe ? contratos.filter((c) => contratosMarcados.has(c.id)) : [];
+  // reversão: contrato cujo banco do motor é o que recusou -> já vem com o melhor troco de outro banco
+  useEffect(() => {
+    if (!equipe || !reversao?.banco) return;
+    const novas: Record<string, EscolhaPorta> = {};
+    for (const c of contratos) {
+      const ops = c.opcoes ?? [];
+      const ref = ops.find((x) => x.doMotor);
+      if (!ref || !mesmoBanco(ref.banco, reversao.banco) || escolhasPort[c.id]) continue;
+      const alt = ops.filter((x) => !mesmoBanco(x.banco, reversao.banco)).sort((a, b) => b.troco - a.troco)[0];
+      if (alt) novas[c.id] = { o: alt, motivo: `Reversão: ${reversao.rotulo}` };
+    }
+    if (Object.keys(novas).length) setEscolhasPort((a) => ({ ...novas, ...a }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [equipe, reversao?.banco]);
   const trocadas = novosRes.filter((r) => escolhas[r.beneficio]).length + portsRes.filter((c) => escolhasPort[c.id]).length;
   const nBlocos = novosRes.length + portsRes.length + (mc && comAumento ? 1 : 0);
   const quadroTabelas = equipe && nBlocos > 0 ? (
@@ -329,6 +358,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
           <div key={`tab-${r.beneficio}`} className="space-y-0.5">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-texto/70">Novo · {r.rotulo.replace(/^Benefício /, "")}</p>
             <EscolhaTabela cpf={sim.cpf} prazo={base?.prazo ?? 0} valorLinha={base?.valor ?? r.valor} escolha={escolhas[r.beneficio]}
+              evitar={reversao?.banco || undefined} motivoPadrao={reversao ? `Reversão: ${reversao.rotulo}` : undefined}
               escolher={(e) => setEscolhas((a) => { const n = { ...a }; if (e) n[r.beneficio] = e; else delete n[r.beneficio]; return n; })} />
           </div>
         );
@@ -336,7 +366,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
       {[...new Set(portsRes.map((c) => c.beneficio ?? chaveUnica))].map((ben) => {
         const cs = portsRes.filter((c) => (c.beneficio ?? chaveUnica) === ben);
         return <BlocoPorta key={`port-${ben}`} titulo={`Portabilidade · ${bens.length ? rotuloBen(ben).replace(/^Benefício /, "") : "contratos"} · ${cs.length}`}
-          cs={cs} bancoMotor={an?.portabilidade?.banco} escolhas={escolhasPort}
+          cs={cs} bancoMotor={an?.portabilidade?.banco} escolhas={escolhasPort} evitar={reversao?.banco || undefined}
           escolher={(id, e) => setEscolhasPort((a) => { const n = { ...a }; if (e) n[id] = e; else delete n[id]; return n; })} />;
       })}
       {mc && comAumento && <BlocoFixo titulo="Aumento no reajuste" itens={[{ de: mc.banco || "Banco do motor", para: `${mc.prazo}x de ${moeda(mc.parcela)}`, valor: mc.valor }]} />}

@@ -238,7 +238,7 @@ function ReversaoDialog({ f, it, fechar, recarregar }: { f: Ficha; it: ItemEstei
   const pronto = !!motivo && texto.trim().length >= 10;
   async function seguir() {
     const rotulo = o?.motivos[motivo] ?? motivo;
-    localStorage.setItem("mesa:reversao", JSON.stringify({ cpf: f.cpf, contrato, motivo, nota: texto.trim(), rotulo, em: Date.now() }));
+    localStorage.setItem("mesa:reversao", JSON.stringify({ cpf: f.cpf, contrato, banco: it.banco || "", motivo, nota: texto.trim(), rotulo, em: Date.now() }));
     await apiMesa.registrar(f.cpf, "NOTA", `Reversão do contrato ${contrato} (${rotulo}): ${texto.trim()}`).catch(() => undefined);
     window.open(`/equipe/minha-mesa/?cpf=${f.cpf}&reversao=1`, "_blank", "noopener");   // 29/12 (Carrera): pedido novo e reversão saem de Vendas
     recarregar(); fechar();

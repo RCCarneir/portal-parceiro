@@ -9,7 +9,7 @@
  * Não tem rota nova no motor: usa o kanban, a ficha e as tarefas da Mesa e a simulação do portal.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, IdCard, Clock, Hash, Layers, ListTodo, MessageCircle, Phone, RefreshCw, Search, Send, Undo2 } from "lucide-react";
+import { CalendarDays, Check, ExternalLink, IdCard, Clock, Hash, Layers, ListTodo, MessageCircle, Phone, RefreshCw, Search, Send, Undo2 } from "lucide-react";
 import { AbasEquipe } from "@/components/abas-equipe";
 import { DadosFicha, DocumentosFicha } from "@/components/ficha-cliente";
 import { ResultadoSimulacao } from "@/components/resultado-simulacao";
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
-import { CaixaPreta, ConversaMesa } from "@/components/lateral-cliente";
+import { CaixaPreta, ConversaMesa, ToquesMesa } from "@/components/lateral-cliente";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { apiMesa, type EventoFicha, type Ficha, type Tarefa, type TipoTarefa, TIPOS_TAREFA } from "@/lib/mesa";
 import type { Simulacao } from "@/lib/tipos";
@@ -190,7 +190,7 @@ function ListaTarefas({ tarefas, abrir, concluir, agenda }: { tarefas: Tarefa[];
 }
 
 /** Potencial de crédito: a mesma simulação do parceiro, consultada no clique (a consulta usa o INSS) e guardada enquanto a tela estiver aberta. */
-function Potencial({ cpf, sim, consultar, consultando, falha }: { cpf: string; sim?: Simulacao; consultar: (cpf: string) => void; consultando: boolean; falha: string }) {
+function Potencial({ cpf, sim, consultar, consultando, falha, reversao }: { cpf: string; sim?: Simulacao; consultar: (cpf: string) => void; consultando: boolean; falha: string; reversao?: { banco?: string; rotulo: string } }) {
   const [cpfTxt, setCpfTxt] = useState("");
   return (
     <Card className="space-y-3">
@@ -218,7 +218,7 @@ function Potencial({ cpf, sim, consultar, consultando, falha }: { cpf: string; s
           <span className="text-xs text-texto/70">Consulta o benefício no INSS agora, como na simulação do parceiro.</span>
         </div>
       ) : (
-        <ResultadoSimulacao key={`${sim.id}-${sim.criadaEm}`} sim={sim} embutido />
+        <ResultadoSimulacao key={`${sim.id}-${sim.criadaEm}`} sim={sim} embutido reversao={reversao} />
       )}
       {falha && <p role="alert" className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-erro">{falha}</p>}
     </Card>
@@ -386,7 +386,7 @@ export default function MinhaMesa() {
   };
 
   // 29/12 (Carrera): atalho da Mesa (/equipe/minha-mesa/?cpf=...[&reversao=1]) abre o cliente aqui para consultar e emitir
-  const [reversao, setReversao] = useState<{ contrato: string; rotulo: string }>();
+  const [reversao, setReversao] = useState<{ contrato: string; rotulo: string; banco?: string }>();
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const c = soDigitos(q.get("cpf") ?? "");
@@ -526,6 +526,9 @@ export default function MinhaMesa() {
                     {cpf && <button type="button" onClick={() => setVerDados((v) => !v)} aria-expanded={verDados}
                       className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-semibold", verDados ? "border-marca bg-marca text-white" : "border-borda bg-white text-marca hover:border-marca/40")}>
                       <IdCard className="h-4 w-4" /> Dados cadastrais</button>}
+                    {cpf && <a href={`/equipe/mesa/?cpf=${cpf}`} target="_blank" rel="noopener"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-marca/40 bg-gelo px-2.5 text-sm font-semibold text-marca hover:border-marca">
+                      <ExternalLink className="h-4 w-4" /> Status na Mesa{ficha && ficha.esteira.length ? ` · ${ficha.esteira.length}` : ""}</a>}
                   </div>
                   {(doInss || contato) && <p className="text-xs text-texto/80">{doInss ? "Nome do INSS" : ""}{doInss && contato ? " · " : ""}{contato ? `nome que deu no contato: ${contato}` : ""}</p>}
                   <p className="text-sm">{cpf ? `CPF ${mascaraCpf(cpf)}` : "CPF ainda não informado"}{card?.telefone ? ` · ${fone(card.telefone)}` : ficha?.celular ? ` · ${fone(ficha.celular)}` : ""}{card?.canal ? ` · ${card.canal}` : ""}{card?.ticket ? ` · ticket #${card.ticket}` : ""}</p>
@@ -567,9 +570,9 @@ export default function MinhaMesa() {
             </Card>
 
             {reversao && cpf === cpfAvulso && (
-              <p className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-alerta-texto"><b>Pedido de reversão</b> do contrato {reversao.contrato} ({reversao.rotulo}). Consulte o potencial e emita: o pedido sai marcado como reversão.</p>
+              <p className="rounded-lg bg-erro-suave px-3 py-2 text-sm text-alerta-texto"><b>Pedido de reversão</b> do contrato {reversao.contrato}{reversao.banco ? ` no ${reversao.banco}` : ""} ({reversao.rotulo}). Consulte o potencial: {reversao.banco ? `onde a tabela do motor for do ${reversao.banco}, já vem a próxima opção escolhida. ` : ""}O pedido sai marcado como reversão.</p>
             )}
-            <Potencial cpf={cpf} sim={cpf ? sims[cpf] : undefined} consultar={consultar} consultando={consultando} falha={falhaSim} />
+            <Potencial cpf={cpf} sim={cpf ? sims[cpf] : undefined} consultar={consultar} consultando={consultando} falha={falhaSim} reversao={reversao && cpf === cpfAvulso ? reversao : undefined} />
 
             <Agendar cpf={cpf} eu={eu} feito={() => { carregarTarefas(); lerFicha(); }} />
 
@@ -602,7 +605,7 @@ export default function MinhaMesa() {
                       <ul className="mt-1 space-y-1 text-sm">{ficha.beneficios.map((b, i) => (
                         <li key={i}><b className="text-titulo">{b.especie}</b>{b.nbFinal ? ` · final ${b.nbFinal}` : ""} · margem livre {moeda(b.margemLivre)}{b.banco ? ` · recebe no ${b.banco}` : ""}</li>))}</ul>
                     </div>)}
-                  <a href={`/equipe/mesa/?cpf=${ficha.cpf}`} className="inline-flex text-sm font-semibold text-marca underline">Ver o status dos pedidos na Mesa</a>
+                  <a href={`/equipe/mesa/?cpf=${ficha.cpf}`} target="_blank" rel="noopener" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-marca/40 bg-gelo px-3 text-sm font-semibold text-marca hover:border-marca"><ExternalLink className="h-4 w-4" /> Ver o status dos pedidos na Mesa</a>
                 </Card>
                 <Historico f={ficha} recarregar={lerFicha} />
               </div>
@@ -613,7 +616,7 @@ export default function MinhaMesa() {
         <aside className="space-y-4">
           <div id="mesa-tabelas-pedido" className="empty:hidden" />
           {ficha && ficha.cpf === cpf ? <ConversaMesa f={ficha} chave={card?.chave} card={card} /> : <Conversa c={card} />}
-          {ficha && ficha.cpf === cpf && <CaixaPreta f={ficha} />}
+          {ficha && ficha.cpf === cpf && <><ToquesMesa f={ficha} /><CaixaPreta f={ficha} /></>}
           {card && card.ultimaDirecao === "IN" && card.semRespostaMin !== null && card.semRespostaMin >= minutos && (
             <p className="inline-flex items-center gap-1.5 rounded-lg bg-erro-suave px-3 py-2 text-sm font-semibold text-erro"><Send className="h-4 w-4" /> Cliente esperando resposta há {tempo(card.semRespostaMin)}.</p>
           )}

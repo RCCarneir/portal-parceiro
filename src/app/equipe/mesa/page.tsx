@@ -138,10 +138,14 @@ function EsteiraTopo({ e, ativa, escolher }: { e?: Esteira; ativa?: Etapa; escol
 function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; aberta?: string; abrir: (it: ItemEsteira) => void; respInicial?: string; pegar?: (it: ItemEsteira, soltar: boolean) => void }) {
   const [resp, setResp] = useState(respInicial);
   const [soParados, setSoParados] = useState(false);
-  useEffect(() => { setResp(respInicial); setSoParados(false); }, [e.etapa, respInicial]);
+  // 29/12 (Sheila): na Teimosinha, a liberação mais próxima primeiro; sem data no fim
+  const temData = e.fila.some((x) => x.previsao);
+  const [porData, setPorData] = useState(e.etapa === "TEIMOSINHA");
+  useEffect(() => { setResp(respInicial); setSoParados(false); setPorData(e.etapa === "TEIMOSINHA"); }, [e.etapa, respInicial]);
   const nomes = useMemo(() => [...new Set(e.fila.map((x) => x.responsavel).filter(Boolean))].sort(), [e]);
   const lista = e.fila.filter((x) => (!resp || x.responsavel === resp) && (!soParados || x.atrasado))
-    .sort((a, b) => (e.etapa === "VALIDACAO" ? Number(!!a.responsavel) - Number(!!b.responsavel) : 0));
+    .sort((a, b) => (porData && temData ? (a.previsao ?? "9999").localeCompare(b.previsao ?? "9999")
+      : e.etapa === "VALIDACAO" ? Number(!!a.responsavel) - Number(!!b.responsavel) : 0));
   const et = e.etapas.find((x) => x.id === e.etapa);
   return (
     <div className="space-y-2">
@@ -161,6 +165,15 @@ function FilaEtapa({ e, aberta, abrir, respInicial = "", pegar }: { e: Esteira; 
           </label>
         )}
       </div>
+      {temData && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className="text-texto/70">Ordem:</span>
+          {([[true, "Liberação mais próxima"], [false, "Mais parado"]] as const).map(([v, r]) => (
+            <button key={r} type="button" onClick={() => setPorData(v)}
+              className={cn("rounded-full px-2 py-0.5 font-semibold", porData === v ? "bg-marca text-white" : "bg-bloco text-titulo hover:bg-gelo")}>{r}</button>
+          ))}
+        </div>
+      )}
       {lista.length === 0 && <p className="text-sm text-texto/70">Nada nesta etapa.</p>}
       {lista.slice(0, 300).map((it) => (
         <button key={it.chave} type="button" onClick={() => abrir(it)}

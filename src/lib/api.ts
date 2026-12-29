@@ -227,7 +227,11 @@ const exemplo = {
             ...[[393.16, 42, 42, 12349.61, 4974.79, "Banco Paraná"], [363.41, 42, 42, 11415.13, 4598.35, "Banrisul"], [257.92, 42, 42, 8101.56, 3263.56, "C6"],
               [249.23, 42, 42, 7828.6, 3153.6, "Pan"], [238, 46, 38, 5617.27, 4870.08, "Itaú"], [179.02, 42, 42, 5623.22, 2265.21, "Daycoval"], [151.4, 50, 34, 3980.1, 2747.05, "BMG"]]
               .map(([p, pg, ab, sd, tr, b], i) => ({ id: `p${i}`, beneficio: "REF", bancoAtual: b as string, parcelaAtual: p as number, parcelasPagas: pg as number, parcelasEmAberto: ab as number,
-                saldo: sd as number, troco: tr as number, novoPrazo: 108, valorCredito: (sd as number) + (tr as number) })),
+                saldo: sd as number, troco: tr as number, novoPrazo: 108, valorCredito: (sd as number) + (tr as number), tabela: "QI INSS PORT",
+                // 30/12: bancos que o motor ranqueou por contrato (só o time recebe)
+                opcoes: [{ banco: "QI TECH", tabela: "QI INSS PORT", novoPrazo: 108, troco: tr as number, taxa: 1.66, doMotor: true },
+                  ...(i % 3 === 0 ? [{ banco: "BANRISUL", tabela: "BRS PORT 96", novoPrazo: 96, troco: Math.round((tr as number) * 108) / 100, taxa: null, doMotor: false },
+                    { banco: "C6", tabela: "C6 PORT", novoPrazo: 108, troco: Math.round((tr as number) * 91) / 100, taxa: 1.72, doMotor: false }] : [])] })),
             { id: "s0", beneficio: "SEC", bancoAtual: "Mercantil", parcelaAtual: 105.35, parcelasPagas: 30, parcelasEmAberto: 54, saldo: 4005.94, troco: 2747.05, novoPrazo: 108, valorCredito: 6752.99 }] },
           margemComplementar: { ano: 2027, valor: 1483.69, parcela: 33.64, prazo: 108, banco: "HAPPY" },
           beneficios: [{ chave: "REF", papel: "REF" as const, especie: "Pensão por morte", nbFinal: "1548", margem: 26.83, novo: null },

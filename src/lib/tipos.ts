@@ -62,6 +62,8 @@ export interface BeneficioMotor {
 }
 
 /** Uma linha do pedido: novo num benefício ou portabilidade de contratos de um benefício. */
+export interface OpcaoPorta { banco: string; tabela?: string | null; novoPrazo?: number | null; troco: number; taxa?: number | null; doMotor: boolean }
+
 export interface LinhaSelecionada {
   tipo: "NOVO" | "PORTABILIDADE" | "AUMENTO";
   beneficio: string;
@@ -69,7 +71,7 @@ export interface LinhaSelecionada {
   valor?: number;
   contratos?: string[];
   /** 29/12: só o time (Mesa) — tabela do banco escolhida para o novo; motivo obrigatório quando libera menos que a do motor */
-  tabela?: { config_id: number; banco: string; tabela: string; prazo: number; motivo?: string };
+  tabela?: { config_id?: number; banco: string; tabela?: string | null; prazo?: number; motivo?: string };
 }
 
 export interface AnaliseMotor {
@@ -87,7 +89,9 @@ export interface AnaliseMotor {
   portabilidade?: {
     banco?: string | null; troco: number; saldo: number;
     contratos: { id: string; beneficio?: string | null; bancoAtual?: string | number | null; parcelaAtual?: number | null; parcelasPagas: number; parcelasEmAberto: number;
-      saldo: number; troco: number; novoPrazo?: number | null; valorCredito: number }[];
+      saldo: number; troco: number; novoPrazo?: number | null; valorCredito: number;
+      /** 30/12: tabela do motor e, só para o time, os bancos que o motor ranqueou para este contrato (uma tabela por banco) */
+      tabela?: string | null; opcoes?: OpcaoPorta[] }[];
   } | null;
   refin?: { banco?: string | null; reducaoParcela?: number | null } | null;
   margemComplementar?: { ano?: number | null; valor: number; parcela: number; prazo: number; banco?: string | null } | null;

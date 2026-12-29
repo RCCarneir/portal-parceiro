@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useRota } from "@/lib/fluxo";
 import { mascaraCpf, moeda } from "@/lib/formato";
-import type { LinhaSelecionada, Oferta, Simulacao } from "@/lib/tipos";
+import type { LinhaSelecionada, Oferta, OpcaoPorta, Simulacao } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { ajustarOferta, lerValor, type ModoSimulacao } from "@/lib/oferta";
 import { apiMesa, type OpcaoTabela, type TabelasNovo } from "@/lib/mesa";
@@ -97,7 +97,70 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher }: {
   );
 }
 
-/** Bloco de portabilidade/aumento: uma linha por contrato, só a oferta do motor até ele mandar a lista por contrato/benefício. */
+type EscolhaPorta = { o: OpcaoPorta; motivo: string };
+type ContratoPorta = { id: string; bancoAtual?: string | number | null; troco: number; novoPrazo?: number | null; tabela?: string | null; opcoes?: OpcaoPorta[] };
+
+/** 30/12 (motor): portabilidade por contrato. Uma linha por contrato com o banco do motor; "trocar" abre os bancos que o motor
+ *  ranqueou para aquele contrato (uma tabela por banco). O ranking do motor é por comissão: mostra a diferença de troco para os dois lados. */
+function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher }: {
+  titulo: string; cs: ContratoPorta[]; bancoMotor?: string | null; escolhas: Record<string, EscolhaPorta>; escolher: (id: string, e?: EscolhaPorta) => void;
+}) {
+  const [aberto, setAberto] = useState("");
+  const tx = (t?: number | null) => (t != null ? `${t.toFixed(2).replace(".", ",")}% a.m.` : "juros não informado");
+  return (
+    <div className="space-y-0.5">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-texto/70">{titulo}</p>
+      <div className="rounded-lg bg-bloco/60 px-2.5 py-1.5 text-xs">
+        {cs.map((c) => {
+          const ops = c.opcoes ?? [];
+          const ref = ops.find((o) => o.doMotor);
+          const e = escolhas[c.id];
+          const at = e?.o ?? ref;
+          const menor = !!e && !!ref && e.o.troco < ref.troco - 0.01;
+          return (
+            <div key={c.id} className="border-b border-borda/60 py-1 last:border-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0"><b className="text-titulo">{String(c.bancoAtual || "Contrato")}</b>
+                  <span className={cn(e ? "font-semibold text-alerta-texto" : "text-texto/70")}> → {at?.banco || bancoMotor || "motor"}{(at?.novoPrazo ?? c.novoPrazo) ? ` ${at?.novoPrazo ?? c.novoPrazo}x` : ""}</span>
+                  {ops.length > 1 && <button type="button" onClick={() => setAberto(aberto === c.id ? "" : c.id)} className="ml-1.5 font-semibold text-marca hover:underline">{aberto === c.id ? "fechar" : "trocar"}</button>}
+                  {e && <button type="button" onClick={() => escolher(c.id)} className="ml-1.5 font-semibold text-texto/70 hover:underline">voltar</button>}
+                </span>
+                <span className="whitespace-nowrap font-semibold tabular-nums text-titulo">{moeda(at?.troco ?? c.troco)}</span>
+              </div>
+              {aberto === c.id && (
+                <div className="mt-1 space-y-1">
+                  {ops.map((o) => {
+                    const dif = ref ? o.troco - ref.troco : 0;
+                    const atual = (e ? e.o : ref) === o;
+                    return (
+                      <button key={`${o.banco}-${o.tabela}`} type="button" onClick={() => { setAberto(""); escolher(c.id, o.doMotor ? undefined : { o, motivo: e?.motivo ?? "" }); }}
+                        className={cn("flex w-full items-start justify-between gap-2 rounded-lg border px-2 py-1 text-left", atual ? "border-marca bg-gelo" : "border-borda bg-white hover:bg-gelo")}>
+                        <span><b className="text-titulo">{o.banco}</b>{o.tabela ? ` · ${o.tabela}` : ""}{o.novoPrazo ? ` · ${o.novoPrazo}x` : ""}{o.doMotor ? " · a do motor" : ""}
+                          <span className="block text-[11px] text-texto/70">{tx(o.taxa)}</span></span>
+                        <span className="whitespace-nowrap text-right font-semibold tabular-nums text-titulo">{moeda(o.troco)}
+                          {ref && Math.abs(dif) > 0.01 && <span className={cn("block text-[11px]", dif < 0 ? "text-erro" : "text-sucesso-texto")}>{dif < 0 ? "−" : "+"}{moeda(Math.abs(dif))} de troco</span>}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {e && menor && (
+                <label className="mt-1 block">
+                  <span className="font-semibold text-erro">Troco {moeda(ref!.troco - e.o.troco)} menor que o do motor. Motivo (obrigatório):</span>
+                  <input value={e.motivo} onChange={(ev) => escolher(c.id, { ...e, motivo: ev.target.value })} placeholder="ex.: política do banco"
+                    className="mt-1 h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs" />
+                </label>
+              )}
+            </div>
+          );
+        })}
+        {!cs.some((c) => (c.opcoes ?? []).length > 1) && <p className="pt-0.5 text-[11px] text-texto/60">Só o banco do motor passou para estes contratos.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Aumento: só a oferta do motor até ele mandar a lista por benefício. */
 function BlocoFixo({ titulo, itens }: { titulo: string; itens: { de: string; para: string; valor: number }[] }) {
   return (
     <div className="space-y-0.5">
@@ -140,7 +203,8 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const [novosMarcados, setNovosMarcados] = useState<Set<string>>(ini.novos);
   const [contratosMarcados, setContratosMarcados] = useState<Set<string>>(ini.contratos);
   const [comAumento, setComAumento] = useState(ini.aumento);
-  const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});   // 29/12: tabela escolhida pelo time, por benefício
+  const [escolhas, setEscolhas] = useState<Record<string, Escolha>>({});
+  const [escolhasPort, setEscolhasPort] = useState<Record<string, EscolhaPorta>>({});   // 30/12: banco escolhido por contrato   // 29/12: tabela escolhida pelo time, por benefício
   // quem é do time escolhe tabela também fora da Mesa (ex.: pedido de reversão, que abre a simulação em outra aba)
   const [equipe, setEquipe] = useState(!!embutido);
   useEffect(() => { if (!embutido) api.eu().then((u) => setEquipe(!!u.equipe)).catch(() => undefined); }, [embutido]);
@@ -230,8 +294,15 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   for (const chave of [...new Set(contratos.map((c) => c.beneficio ?? chaveUnica))]) {
     const cs = contratos.filter((c) => (c.beneficio ?? chaveUnica) === chave && contratosMarcados.has(c.id));
     if (!cs.length) continue;
-    pedido.push({ tipo: "PORTABILIDADE", beneficio: chave, contratos: cs.map((c) => c.id) });
-    resumo.push({ tipo: "PORTABILIDADE", beneficio: chave, rotulo: rotuloBen(chave), valor: cs.reduce((t, c) => t + c.troco, 0),
+    // 30/12 (motor): a tabela vale para a linha inteira; contrato com banco trocado vira uma linha própria
+    const ep = (id: string) => (equipe ? escolhasPort[id] : undefined);
+    const doMotor = cs.filter((c) => !ep(c.id));
+    if (doMotor.length) pedido.push({ tipo: "PORTABILIDADE", beneficio: chave, contratos: doMotor.map((c) => c.id) });
+    for (const c of cs.filter((x) => ep(x.id))) {
+      const e = ep(c.id)!;
+      pedido.push({ tipo: "PORTABILIDADE", beneficio: chave, contratos: [c.id], tabela: { banco: e.o.banco, tabela: e.o.tabela ?? null, motivo: e.motivo.trim() || undefined } });
+    }
+    resumo.push({ tipo: "PORTABILIDADE", beneficio: chave, rotulo: rotuloBen(chave), valor: cs.reduce((t, c) => t + (ep(c.id)?.o.troco ?? c.troco), 0),
       detalhe: `Portabilidade · ${cs.length} contrato${cs.length > 1 ? "s" : ""} (troco)` });
   }
   const mc = an?.margemComplementar;
@@ -244,7 +315,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const alvoLateral = useAlvoLateral(equipe);
   const novosRes = resumo.filter((r) => r.tipo === "NOVO");
   const portsRes = embutido || equipe ? contratos.filter((c) => contratosMarcados.has(c.id)) : [];
-  const trocadas = novosRes.filter((r) => escolhas[r.beneficio]).length;
+  const trocadas = novosRes.filter((r) => escolhas[r.beneficio]).length + portsRes.filter((c) => escolhasPort[c.id]).length;
   const nBlocos = novosRes.length + portsRes.length + (mc && comAumento ? 1 : 0);
   const quadroTabelas = equipe && nBlocos > 0 ? (
     <div className="space-y-2">
@@ -264,8 +335,9 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
       })}
       {[...new Set(portsRes.map((c) => c.beneficio ?? chaveUnica))].map((ben) => {
         const cs = portsRes.filter((c) => (c.beneficio ?? chaveUnica) === ben);
-        return <BlocoFixo key={`port-${ben}`} titulo={`Portabilidade · ${bens.length ? rotuloBen(ben).replace(/^Benefício /, "") : "contratos"} · ${cs.length}`}
-          itens={cs.map((c) => ({ de: String(c.bancoAtual || `contrato ${c.id}`), para: `${an?.portabilidade?.banco || "motor"}${c.novoPrazo ? ` ${c.novoPrazo}x` : ""}`, valor: c.troco }))} />;
+        return <BlocoPorta key={`port-${ben}`} titulo={`Portabilidade · ${bens.length ? rotuloBen(ben).replace(/^Benefício /, "") : "contratos"} · ${cs.length}`}
+          cs={cs} bancoMotor={an?.portabilidade?.banco} escolhas={escolhasPort}
+          escolher={(id, e) => setEscolhasPort((a) => { const n = { ...a }; if (e) n[id] = e; else delete n[id]; return n; })} />;
       })}
       {mc && comAumento && <BlocoFixo titulo="Aumento no reajuste" itens={[{ de: mc.banco || "Banco do motor", para: `${mc.prazo}x de ${moeda(mc.parcela)}`, valor: mc.valor }]} />}
     </div>
@@ -282,7 +354,8 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
   const emitir = () => {
     if (!pedido.length) return;
     // tabela que libera menos: sem motivo não sai (o servidor confere de novo)
-    const semMotivo = pedido.some((l) => l.tabela && escolhas[l.beneficio]?.menor && (l.tabela.motivo ?? "").length < 5);
+    const semMotivo = pedido.some((l) => l.tipo === "NOVO" && l.tabela && escolhas[l.beneficio]?.menor && (l.tabela.motivo ?? "").length < 5)
+      || portsRes.some((c) => { const e = escolhasPort[c.id]; const ref = c.opcoes?.find((o) => o.doMotor); return !!e && !!ref && e.o.troco < ref.troco - 0.01 && e.motivo.trim().length < 5; });
     setFaltaMotivo(semMotivo);
     if (semMotivo) return;
     sessionStorage.setItem("portal:simulacao", JSON.stringify(sim));
@@ -609,7 +682,7 @@ export function ResultadoSimulacao({ sim, onNova, embutido }: { sim: Simulacao; 
                   )}
                   {!multi && sel && novosMarcados.has(chaveUnica) && !(equipe && escolhas[chaveUnica]) && <p className="text-xs">Juros do novo {pct(sel.taxaMensal)} a.m.{sel.banco ? ` · ${sel.banco}` : ""}</p>}
                   <Button className="w-full" onClick={emitir}>Emitir pedido</Button>
-                  {faltaMotivo && <p className="text-xs font-semibold text-erro">A tabela escolhida libera menos que a do motor: escreva o motivo (ao menos 5 letras).</p>}
+                  {faltaMotivo && <p className="text-xs font-semibold text-erro">A tabela escolhida libera menos (ou dá menos troco) que a do motor: escreva o motivo (ao menos 5 letras).</p>}
                   {resumo.length > 1 && <p className="text-xs text-texto/80">Um pedido só, com uma linha por benefício e produto. Cada benefício pede o seu extrato e a sua conta.</p>}
                 </>
               ) : (

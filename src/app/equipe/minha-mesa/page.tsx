@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { apiComissoes } from "@/lib/comissoes";
+import { CaixaPreta, ConversaMesa } from "@/components/lateral-cliente";
 import { cpfValido, mascaraCpf, moeda, soDigitos } from "@/lib/formato";
 import { apiMesa, type EventoFicha, type Ficha, type Tarefa, type TipoTarefa, TIPOS_TAREFA } from "@/lib/mesa";
 import type { Simulacao } from "@/lib/tipos";
@@ -198,7 +199,10 @@ function Potencial({ cpf, sim, consultar, consultando, falha }: { cpf: string; s
           <CardTitle>Potencial de crédito</CardTitle>
           <p className="text-xs text-texto/80">Consignado INSS · novo, portabilidade e aumento · a mesma conta da simulação do parceiro</p>
         </div>
-        {cpf && sim && <Button variante="secundario" className="h-9 text-sm" carregando={consultando} onClick={() => consultar(cpf)}><RefreshCw className="h-4 w-4" /> Consultar de novo</Button>}
+        {cpf && sim && <div className="flex flex-col items-end gap-0.5">
+          <Button variante="secundario" className="h-9 text-sm" carregando={consultando} onClick={() => consultar(cpf)}><RefreshCw className="h-4 w-4" /> Consultar de novo</Button>
+          <span className="max-w-64 text-right text-[11px] text-texto/70">Consulta de até 21 dias é reaproveitada, sem custo. Vencida, o birô é consultado de novo e a consulta é paga.</span>
+        </div>}
       </div>
       {!cpf ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (cpfValido(cpfTxt)) consultar(soDigitos(cpfTxt)); }}>
@@ -608,7 +612,8 @@ export default function MinhaMesa() {
 
         <aside className="space-y-4">
           <div id="mesa-tabelas-pedido" className="empty:hidden" />
-          <Conversa c={card} />
+          {ficha && ficha.cpf === cpf ? <ConversaMesa f={ficha} chave={card?.chave} card={card} /> : <Conversa c={card} />}
+          {ficha && ficha.cpf === cpf && <CaixaPreta f={ficha} />}
           {card && card.ultimaDirecao === "IN" && card.semRespostaMin !== null && card.semRespostaMin >= minutos && (
             <p className="inline-flex items-center gap-1.5 rounded-lg bg-erro-suave px-3 py-2 text-sm font-semibold text-erro"><Send className="h-4 w-4" /> Cliente esperando resposta há {tempo(card.semRespostaMin)}.</p>
           )}

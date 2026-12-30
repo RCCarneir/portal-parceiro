@@ -39,6 +39,25 @@ type Escolha = { o: OpcaoTabela; motivo: string; menor: boolean; valor: number }
 const nomeBanco = (b?: string | null) => String(b ?? "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^BANCO\s+/, "").replace(/\s+(S\.?A\.?|CONSIGNADO)$/, "").trim();
 const mesmoBanco = (a?: string | null, b?: string | null) => { const x = nomeBanco(a), y = nomeBanco(b); return !!x && !!y && (x === y || x.startsWith(y + " ") || y.startsWith(x + " ")); };
 
+/** 29/12 (Carrera, via motor): motivos sugeridos para trocar a tabela; "Outro" abre o texto. Grava o texto do motivo. */
+const MOTIVOS_TROCA = ["Política de crédito da instituição", "SRCC (restrição)", "Não Me Perturbe"];
+function MotivoTroca({ valor, mudar }: { valor: string; mudar: (m: string) => void }) {
+  const fixo = MOTIVOS_TROCA.includes(valor);
+  const [outro, setOutro] = useState(!!valor && !fixo);
+  return (
+    <span className="mt-1 block space-y-1">
+      <select value={outro ? "OUTRO" : fixo ? valor : ""} onChange={(e) => { const v = e.target.value; if (v === "OUTRO") { setOutro(true); mudar(""); } else { setOutro(false); mudar(v); } }}
+        className="h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs">
+        <option value="">Escolha o motivo</option>
+        {MOTIVOS_TROCA.map((m) => <option key={m} value={m}>{m}</option>)}
+        <option value="OUTRO">Outro (escrever)</option>
+      </select>
+      {outro && <input value={valor} onChange={(e) => mudar(e.target.value)} placeholder="Escreva o motivo" autoFocus
+        className="h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs" />}
+    </span>
+  );
+}
+
 function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher, evitar, motivoPadrao }: {
   cpf: string; prazo: number; valorLinha: number; escolha?: Escolha; escolher: (e?: Escolha) => void; evitar?: string; motivoPadrao?: string;
 }) {
@@ -101,11 +120,10 @@ function EscolhaTabela({ cpf, prazo, valorLinha, escolha, escolher, evitar, moti
         </div>
       )}
       {escolha && menor && (
-        <label className="mt-1.5 block">
+        <div className="mt-1.5 block">
           <span className="font-semibold text-erro">{ref ? `Libera ${moeda(libera(ref) - libera(escolha.o))} a menos que a do motor.` : "Libera menos que a do motor."} Motivo (obrigatório):</span>
-          <input value={escolha.motivo} onChange={(e) => escolher({ ...escolha, motivo: e.target.value })} placeholder="ex.: política do banco para esta espécie"
-            className="mt-1 h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs" />
-        </label>
+          <MotivoTroca valor={escolha.motivo} mudar={(m) => escolher({ ...escolha, motivo: m })} />
+        </div>
       )}
     </div>
   );
@@ -160,11 +178,10 @@ function BlocoPorta({ titulo, cs, bancoMotor, escolhas, escolher, evitar }: {
                 </div>
               )}
               {e && menor && (
-                <label className="mt-1 block">
+                <div className="mt-1 block">
                   <span className="font-semibold text-erro">Troco {moeda(ref!.troco - e.o.troco)} menor que o do motor. Motivo (obrigatório):</span>
-                  <input value={e.motivo} onChange={(ev) => escolher(c.id, { ...e, motivo: ev.target.value })} placeholder="ex.: política do banco"
-                    className="mt-1 h-8 w-full rounded-lg border border-borda bg-white px-2 text-xs" />
-                </label>
+                  <MotivoTroca valor={e.motivo} mudar={(m) => escolher(c.id, { ...e, motivo: m })} />
+                </div>
               )}
             </div>
           );

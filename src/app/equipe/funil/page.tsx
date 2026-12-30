@@ -289,6 +289,21 @@ export default function FunilPage() {
                     {!f.roboTime.esperandoTime.length && <li className="text-texto/70">Ninguém esperando.</li>}</ul>
                 </div>
               </Card>
+              {!!f.midia?.length && (
+              <Card className="space-y-3 overflow-x-auto">
+                <div><CardTitle>Mídia</CardTitle><p className="text-xs text-texto/70">Cada cliente conta uma vez. Quem tem marca do Google (gclid, gbraid, wbraid ou utm), mesmo de visita anterior, fica no Google e sai do WhatsApp. Sem custo de mídia por enquanto.</p></div>
+                <table className="w-full min-w-[460px] text-sm">
+                  <thead><tr className="text-left text-xs text-texto/70"><th className="py-1 font-medium">Mídia</th><th className="text-right font-medium">Movimento</th>
+                    <th className="text-right font-medium">Novos</th><th className="text-right font-medium">Responderam</th><th className="text-right font-medium">Extrato</th><th className="text-right font-medium">Pedido</th><th className="text-right font-medium">Conversão</th></tr></thead>
+                  <tbody>{f.midia.map((o) => (
+                    <tr key={o.midia} className="border-t border-borda tabular-nums"><td className="py-1.5"><span className="text-titulo">{o.midia}</span>
+                      {o.detalhe.length > 0 && <span className="block text-[11px] text-texto/60">{o.detalhe.map((d) => `${d.regra} ${d.total}`).join(" · ")}</span>}</td>
+                      <td className="text-right">{o.movimento}</td><td className="text-right">{o.novos}</td><td className="text-right">{o.responderam}</td><td className="text-right">{o.extrato}</td>
+                      <td className="text-right font-semibold text-titulo">{o.pedido}</td>
+                      <td className="text-right text-xs">{o.movimento ? `${((100 * o.pedido) / o.movimento).toFixed(1).replace(".", ",")}%` : "-"}</td></tr>
+                  ))}</tbody>
+                </table>
+              </Card>)}
               <Card className="space-y-3 overflow-x-auto">
                 <div><CardTitle>Origem</CardTitle><p className="text-xs text-texto/70">Por campanha (lote) e canal de quem se mexeu no período. Sem custo de mídia por enquanto.</p></div>
                 <table className="w-full min-w-[460px] text-sm">

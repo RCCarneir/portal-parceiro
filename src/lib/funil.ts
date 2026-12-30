@@ -35,8 +35,12 @@ export interface Funil {
   roboTime: { pedidos: number; pedidosRobo: number; pedidosTime: number; comTimePorEtapa: { id: string; nome: string; total: number }[];
     esperandoTime: { motivo: string; total: number }[] };
   origem: Origem[];
+  /** motor v42: cada cliente uma vez, Google primeiro (gclid, gbraid, wbraid, utm), depois o canal do WhatsApp */
+  midia?: Midia[];
   reguas: Regua[];
 }
+
+export type Midia = { midia: string; movimento: number; novos: number; responderam: number; extrato: number; pedido: number; detalhe: { regra: string; total: number }[] };
 
 const ha = (h: number) => new Date(Date.now() - h * 3600e3).toISOString().slice(0, 19);
 const fator = (d: Periodo) => (d === 1 ? 0.15 : d === 7 ? 1 : 3.6);
@@ -80,6 +84,13 @@ function exemploDe(dias: Periodo): Funil {
       { canal: "CAMP_6500", tipo: "Campanha", movimento: n(130), novos: n(60), responderam: n(80), extrato: n(28), pedido: n(9) },
       { canal: "CAMP_6622", tipo: "Campanha", movimento: n(62), novos: n(25), responderam: n(45), extrato: n(12), pedido: n(3) },
       { canal: "RECEPTIVO_6597", tipo: "WhatsApp", movimento: n(30), novos: n(5), responderam: n(23), extrato: n(6), pedido: n(2) },
+    ],
+    midia: [
+      { midia: "Google", movimento: n(70), novos: n(48), responderam: n(41), extrato: n(19), pedido: n(7), detalhe: [{ regra: "gclid", total: n(52) }, { regra: "gbraid", total: n(11) }, { regra: "utm paga", total: n(7) }] },
+      { midia: "WhatsApp 6805", movimento: n(150), novos: n(52), responderam: n(95), extrato: n(36), pedido: n(12), detalhe: [] },
+      { midia: "WhatsApp 6622", movimento: n(55), novos: n(20), responderam: n(40), extrato: n(10), pedido: n(3), detalhe: [] },
+      { midia: "Campanha", movimento: n(120), novos: n(55), responderam: n(70), extrato: n(25), pedido: n(8), detalhe: [] },
+      { midia: "Outros canais", movimento: n(27), novos: n(5), responderam: n(20), extrato: n(6), pedido: n(1), detalhe: [] },
     ],
     reguas: [
       { nome: "Follow D0", disparos: n(160), hoje: n(25), responderam24h: n(52), aguardando: n(20), pct: 37.1 },
